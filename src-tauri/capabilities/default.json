@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "F2Studio 默认权限：窗口基本能力 + 文件选择框",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default", "dialog:allow-open", "dialog:allow-save"]
+}
