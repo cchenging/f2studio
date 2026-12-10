@@ -1,0 +1,31 @@
+# ============ 依赖 ============
+node_modules/
+.nm_old/
+
+# ============ Rust / Tauri 构建产物（约 10.4 GB，必须忽略） ============
+src-tauri/target/
+src-tauri/target_ck/
+src-tauri/target_fp/
+
+# ============ 前端构建产物 ============
+dist/
+output/
+temp/
+*.tsbuildinfo
+
+# ============ 项目文档（不上传） ============
+docs/
+
+# ============ 运行时数据 / 日志 ============
+*.log
+src-tauri/logs/
+
+# ============ 临时文件 ============
+# 注意：这两个 exe 是 Tauri 打包时内置的资源（build.cmd 依赖 mingw dlltool 重编），
+# 仓库里必须保留，否则换台机器构建会缺文件。
+!src-tauri/resources/bin/ffmpeg.exe
+!src-tauri/resources/bin/ffprobe.exe
+
+temp_cargo.txt
+Thumbs.db
+.DS_Store
