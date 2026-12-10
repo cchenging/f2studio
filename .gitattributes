@@ -1,0 +1,3 @@
+# 大二进制文件用 Git LFS（release 打包依赖，避免普通 blob 触发 100MB 仓库规则）
+src-tauri/resources/bin/*.exe filter=lfs diff=lfs merge=lfs -text
+*.ico filter=lfs diff=lfs merge=lfs -text

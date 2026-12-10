@@ -1,0 +1,1454 @@
+//!
+//! P7-2 提示词组装器。
+//!
+//! 分镜字段（P7-1 拆出来的 action / emotion / lighting / scene_note / cast_state / camera_position）
+//! 只是素材，真正投喂模型的是把它们排成七段结构的一段话。本模块就是这一步：
+//!
+//! ①主体+锁定词 ②造型状态 ③动作表情 ④场景陈设 ⑤景别构图 ⑥光位 ⑦画风画质
+//!
+//! 纯函数 `build` 只吃「镜头行 + 角色行 + 场景行 + 画风」，给同样的输入永远给同样的文本，
+//! 所以能直接单测；命令层只负责读库 / 写回。
+//!
+//! 三条硬规则（STORYBOARD_REDESIGN §4.3，出图链后端还会再判一次重复）：
+//! 1. 锚点（`character.sheet_prompt`，空则退 `appearance`）与画风必须**原样**出现，
+//!    不改写、不加括号说明 —— 后端 `media.rs` 用 `contains` 判重，改了就会重复叠加；
+//! 2. 不在这里加任何包装前缀（风格与锚点前置由后端负责，这里加了就是两遍）；
+//! 3. 宁可偏短也不灌水：低于下限只报体检问题，绝不自动补字。
+//!
+//! 体检口径刻意与前端 `src/lib/promptcheck.ts` 对齐（阈值、归一化、禁词表都抄同一份），
+//! 免得后端说「通过」、前端飘红。两处口径要改就一起改。
+
+use rusqlite::Connection;
+use serde_json::{json, Map, Value};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use tauri::State;
+
+use crate::assets;
+use crate::db::{self, Db};
+
+/* ------------------------------------------------------------------ *
+ * 字数口径
+ * ------------------------------------------------------------------ */
+
+/// 出图提示词要求区间（STORYBOARD_REDESIGN §4.1：七段合计 110–190 字）
+pub const IMAGE_MIN: usize = 110;
+pub const IMAGE_MAX: usize = 190;
+/// 生视频提示词要求区间（60–120 字）
+pub const VIDEO_MIN: usize = 60;
+pub const VIDEO_MAX: usize = 120;
+
+/// 体检判据（与 promptcheck.LEN_LIMIT 的 min/max 一致，留容差以免差几个字就一片飘红）
+const IMAGE_CHECK: (usize, usize) = (100, 210);
+const VIDEO_CHECK: (usize, usize) = (50, 140);
+
+/// 裁剪时各段至少留这么多字，免得把一段剪成半个词
+const MIN_KEEP: usize = 8;
+
+fn clen(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// 超上限时的裁剪顺序（§4.2：场景陈设 > 光位 > 造型状态；主体与画风是锁定词，永不裁剪）
+const IMAGE_TRIM_ORDER: [&str; 3] = ["scene", "light", "cast"];
+/// 视频同理：先剪时长与运镜这类「可省」信息，绝不剪动作
+const VIDEO_TRIM_ORDER: [&str; 3] = ["duration", "camera", "emotion"];
+
+/* ------------------------------------------------------------------ *
+ * 素材读取（纯函数，不碰数据库）
+ * ------------------------------------------------------------------ */
+
+fn text(row: &Value, key: &str) -> String {
+    row.get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// 取值优先级：overrides 显式给了就用它（含显式空串 = 清空），否则读镜头行。
+fn pick(overrides: Option<&Value>, row: &Value, key: &str) -> String {
+    if let Some(o) = overrides {
+        if let Some(v) = o.get(key) {
+            return match v {
+                Value::String(s) => s.trim().to_string(),
+                Value::Null => String::new(),
+                other => other.to_string(),
+            };
+        }
+    }
+    text(row, key)
+}
+
+/// 镜头素材快照（七段里除角色/场景/画风之外的原始字段）
+#[derive(Debug, Clone, PartialEq)]
+struct Facts {
+    shot_size: String,
+    camera_position: String,
+    camera: String,
+    action: String,
+    emotion: String,
+    lighting: String,
+    scene_note: String,
+    cast_state: String,
+    description: String,
+    dialogue: String,
+    duration: f64,
+}
+
+impl Facts {
+    fn read(shot: &Value, overrides: Option<&Value>) -> Facts {
+        let duration = overrides
+            .and_then(|o| o.get("duration_sec"))
+            .and_then(|v| v.as_f64())
+            .or_else(|| shot.get("duration_sec").and_then(|v| v.as_f64()))
+            .unwrap_or(0.0);
+        Facts {
+            shot_size: pick(overrides, shot, "shot_size"),
+            camera_position: pick(overrides, shot, "camera_position"),
+            camera: pick(overrides, shot, "camera"),
+            action: pick(overrides, shot, "action"),
+            emotion: pick(overrides, shot, "emotion"),
+            lighting: pick(overrides, shot, "lighting"),
+            scene_note: pick(overrides, shot, "scene_note"),
+            cast_state: pick(overrides, shot, "cast_state"),
+            description: pick(overrides, shot, "description"),
+            dialogue: pick(overrides, shot, "dialogue"),
+            duration,
+        }
+    }
+}
+
+/// 一段提示词（key 是稳定标识，前端分段视图按它渲染）
+#[derive(Debug, Clone)]
+struct Part {
+    key: &'static str,
+    label: &'static str,
+    text: String,
+    sources: Vec<String>,
+    /// 锁定词段（主体锚点 / 画风）：永远不参与裁剪
+    locked: bool,
+    /// 该段用的是回退素材（老镜头字段为空时的兜底），前端可以打淡色提示
+    fallback: bool,
+}
+
+impl Part {
+    fn new(key: &'static str, label: &'static str, text: String, sources: Vec<&str>) -> Part {
+        Part {
+            key,
+            label,
+            text: text.trim().to_string(),
+            sources: sources.into_iter().map(|s| s.to_string()).collect(),
+            locked: false,
+            fallback: false,
+        }
+    }
+
+    fn locked(mut self) -> Part {
+        self.locked = true;
+        self
+    }
+
+    fn fallback(mut self, on: bool) -> Part {
+        self.fallback = on;
+        self
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "key": self.key,
+            "label": self.label,
+            "text": self.text,
+            "len": clen(&self.text),
+            "sources": self.sources,
+            "fallback": self.fallback,
+        })
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * 文本工具
+ * ------------------------------------------------------------------ */
+
+/// 锚点原句里角色名之后的短造型短语（视频提示词用：60–120 字塞不下 38 字的整句锚点）
+///
+/// 取「姓名之后的第一个非空分句」而不是重写锚点：既保证和锚点同源（不是自己编的造型），
+/// 又不会被「姓名，姓名」这种重复开头浪费字数。
+fn short_anchor(anchor: &str, name: &str, max: usize) -> String {
+    let a = anchor.trim();
+    let head = a
+        .split(|c: char| matches!(c, '，' | '。' | '；' | '、' | ',' | '.' | ';'))
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty() && *s != name.trim())
+        .unwrap_or(a);
+    head.chars().take(max).collect::<String>().trim().to_string()
+}
+
+/// 取「起手姿态」：有箭头就取箭头前，没有就整句（不做语义猜测，避免截错）
+fn first_half(s: &str) -> String {
+    let t = s.trim();
+    for sep in ["→", "->", "—>"] {
+        if let Some(i) = t.find(sep) {
+            return t[..i].trim().to_string();
+        }
+    }
+    t.to_string()
+}
+
+fn split_arrow(s: &str) -> Option<(String, String)> {
+    let t = s.trim();
+    for sep in ["→", "->", "—>"] {
+        if let Some(i) = t.find(sep) {
+            let a = t[..i].trim().to_string();
+            let b = t[i + sep.len()..].trim().to_string();
+            if !a.is_empty() && !b.is_empty() {
+                return Some((a, b));
+            }
+        }
+    }
+    None
+}
+
+/// 视频的情绪段：写成走向而不是两个词并排（模型对「从 A 转到 B」更稳）
+fn emotion_trend(s: &str) -> String {
+    match split_arrow(s) {
+        Some((a, b)) => format!("情绪从{a}转到{b}"),
+        None => s.trim().to_string(),
+    }
+}
+
+/// 秒数去掉多余的 .0：6 → "6"，6.5 → "6.5"
+fn sec_text(d: f64) -> String {
+    if (d.fract()).abs() < f64::EPSILON {
+        format!("{}", d as i64)
+    } else {
+        format!("{d:.1}")
+    }
+}
+
+/// 按名字找造型状态：cast_state 是 `[{"id","state"}]`，非 JSON 时当纯文本用
+fn cast_state_text(raw: &str, characters: &[Value]) -> String {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return String::new();
+    }
+    if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(raw) {
+        let mut out: Vec<String> = Vec::new();
+        for it in items {
+            let state = it.get("state").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            if state.is_empty() {
+                continue;
+            }
+            let id = it.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let name = characters
+                .iter()
+                .find(|c| text(c, "id") == id)
+                .map(|c| text(c, "name"))
+                .unwrap_or_default();
+            out.push(if name.is_empty() {
+                state
+            } else if state.starts_with(&name) {
+                state
+            } else {
+                format!("{name}，{state}")
+            });
+        }
+        return out.join("；");
+    }
+    raw.replace('\n', "，").replace('\r', "，")
+}
+
+/* ------------------------------------------------------------------ *
+ * 锚点归一化（与 promptcheck.normAnchor 同一份字符集）
+ * ------------------------------------------------------------------ */
+
+/// 比对前去掉空白与标点：锚点原句自带句末标点，模型缝进句子常把「。」改成「，」，
+/// 逐字连标点比会把本来锁住的脸判成缺锚点。词序仍需连续，所以照样能拦住换脸。
+fn norm_anchor(s: &str) -> String {
+    const STRIP: [char; 28] = [
+        '，', '。', '；', '：', '、', '！', '？', '“', '”', '‘', '’', '（', '）', '(', ')', '《', '》',
+        '【', '】', '〈', '〉', '—', '…', '·', ',', '.', '!', '?',
+    ];
+    s.chars()
+        .filter(|c| {
+            let ch = *c;
+            !ch.is_whitespace()
+                && !STRIP.contains(&ch)
+                && !matches!(ch, ';' | ':' | '"' | '\'' | '`' | '~' | '-')
+        })
+        .collect()
+}
+
+/* ------------------------------------------------------------------ *
+ * 组装
+ * ------------------------------------------------------------------ */
+
+fn assemble(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .map(|p| p.text.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<&str>>()
+        .join("，")
+}
+
+/// 把超长的段落剪到达标长度，返回（剪后总长, 裁剪记录）
+fn trim_to_fit(parts: &mut [Part], target: usize, order: &[&str]) -> (usize, Vec<Value>) {
+    let mut trimmed: Vec<Value> = Vec::new();
+    let mut total = clen(&assemble(parts));
+    if total <= target {
+        return (total, trimmed);
+    }
+    for key in order {
+        if total <= target {
+            break;
+        }
+        let idx = match parts.iter().position(|p| p.key == *key && !p.locked) {
+            Some(i) => i,
+            None => continue,
+        };
+        let cur = clen(&parts[idx].text);
+        if cur <= MIN_KEEP {
+            continue;
+        }
+        let need = total - target;
+        let take = need.min(cur - MIN_KEEP);
+        if take == 0 {
+            continue;
+        }
+        let kept: String = parts[idx].text.chars().take(cur - take).collect();
+        // 剪口别停在标点上，否则会留下「，。」这种尾巴
+        let kept = kept
+            .trim_end_matches(|c: char| matches!(c, '，' | '。' | '；' | '、' | '：' | ',' | '.' | ';'))
+            .trim()
+            .to_string();
+        let from = cur;
+        let to = clen(&kept);
+        parts[idx].text = kept;
+        total = clen(&assemble(parts));
+        trimmed.push(json!({
+            "key": parts[idx].key,
+            "from": from,
+            "to": to,
+            "dropped": from - to,
+        }));
+    }
+    (total, trimmed)
+}
+
+/// 素材指纹：镜头字段 / 角色锚点 / 场景 / 画风任一变动，指纹就变 → 提示词过期。
+///
+/// 用 `DefaultHasher`（固定种子，同一次编译内稳定）；库里的快照只做「和现在比」，
+/// 不跨版本比对，所以不需要更稳的哈希。
+fn lens_digest(facts: &Facts, characters: &[Value], location: &Value, style: &str) -> String {
+    let mut canon = String::new();
+    for f in [
+        &facts.shot_size,
+        &facts.camera_position,
+        &facts.camera,
+        &facts.action,
+        &facts.emotion,
+        &facts.lighting,
+        &facts.scene_note,
+        &facts.cast_state,
+        &facts.description,
+        &facts.dialogue,
+        &sec_text(facts.duration),
+    ] {
+        canon.push_str(f);
+        canon.push('\u{1f}');
+    }
+    for c in characters {
+        canon.push_str(&text(c, "id"));
+        canon.push('/');
+        canon.push_str(&text(c, "name"));
+        canon.push('/');
+        canon.push_str(&text(c, "sheet_prompt"));
+        canon.push('/');
+        canon.push_str(&text(c, "appearance"));
+        canon.push('\u{1f}');
+    }
+    canon.push_str(&text(location, "id"));
+    canon.push('/');
+    canon.push_str(&text(location, "appearance"));
+    canon.push('/');
+    canon.push_str(&text(location, "atmosphere"));
+    canon.push('\u{1f}');
+    canon.push_str(style);
+    let mut h = DefaultHasher::new();
+    canon.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// 组装结果（prompt / parts / len / checks / trimmed / anchors / style_applied + 元信息）
+///
+/// - `shot`：镜头行（`db::get_by_id("shot")` 的结果，未命中的列是 Null）
+/// - `characters`：已按出场顺序排好的角色行（主角在前，调用方保证）
+/// - `location`：场景行，没有绑场景时传 `Value::Null`
+/// - `style`：项目画风锚点（`project.style_prompt`）
+/// - `overrides`：前端改了几个字段但还没入库时的临时覆盖；显式空串 = 该段清空
+pub fn build(
+    target: &str,
+    shot: &Value,
+    characters: &[Value],
+    location: &Value,
+    style: &str,
+    overrides: Option<&Value>,
+) -> Value {
+    let video = target == "video";
+    let facts = Facts::read(shot, overrides);
+    let style_text = match overrides.and_then(|o| o.get("style_prompt")) {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Null) => String::new(),
+        _ => style.trim().to_string(),
+    };
+    let loc_name = text(location, "name");
+    let loc_appearance = pick(overrides, location, "appearance");
+    let loc_atmosphere = pick(overrides, location, "atmosphere");
+
+    // ---- 锚点清单：缺锚点的角色要单独列出来，前端才知道该去补哪个人 ----
+    let mut anchors: Vec<Value> = Vec::new();
+    let mut missing_anchor: Vec<Value> = Vec::new();
+    let mut subject_bits: Vec<String> = Vec::new();
+    let mut video_subject_bits: Vec<String> = Vec::new();
+    for c in characters {
+        let name = text(c, "name");
+        let anchor = {
+            let a = text(c, "sheet_prompt");
+            if a.is_empty() {
+                text(c, "appearance")
+            } else {
+                a
+            }
+        };
+        if anchor.is_empty() {
+            if !name.is_empty() {
+                missing_anchor.push(json!(name));
+                subject_bits.push(name.clone());
+                video_subject_bits.push(name);
+            }
+            continue;
+        }
+        anchors.push(json!({ "name": name, "anchor": anchor }));
+        // §4.3：姓名之后紧跟锚点原句，原样不改写
+        subject_bits.push(if name.is_empty() {
+            anchor.clone()
+        } else {
+            format!("{name}，{anchor}")
+        });
+        // 视频只有 60–120 字，用锚点的短造型短语（不锁脸，锁的是同一套造型描述）
+        let short = short_anchor(&anchor, &name, 16);
+        video_subject_bits.push(if name.is_empty() { short } else { format!("{name}，{short}") });
+    }
+
+    let mut parts: Vec<Part> = Vec::new();
+
+    if video {
+        // ---- 视频七要素：主体 / 动作 / 情绪 / 机位运动 / 时长 / 排除项 ----
+        let mut subject = Part::new("subject", "主体", video_subject_bits.join("；"), vec!["character.name", "character.sheet_prompt|appearance"])
+            .locked();
+        if characters.is_empty() && !facts.description.is_empty() {
+            subject = Part::new("subject", "主体", facts.description.clone(), vec!["shot.description"]).locked().fallback(true);
+        }
+        parts.push(subject);
+
+        let mut action = Part::new("action", "动作", facts.action.clone(), vec!["shot.action"]);
+        if action.text.is_empty() && !facts.description.is_empty() {
+            action = Part::new("action", "动作", facts.description.clone(), vec!["shot.description"]).fallback(true);
+        }
+        parts.push(action);
+
+        parts.push(Part::new("emotion", "情绪", emotion_trend(&facts.emotion), vec!["shot.emotion"]));
+
+        let mut camera = facts.camera.clone();
+        if camera.is_empty() {
+            camera = facts.camera_position.clone();
+        } else if !facts.camera_position.is_empty() && !facts.camera_position.starts_with(&camera) {
+            // 运镜 + 机位：先「怎么动」再「从哪儿拍」
+            camera = format!("{}{}", facts.camera_position, facts.camera);
+        }
+        parts.push(Part::new("camera", "机位运动", camera, vec!["shot.camera", "shot.camera_position"]));
+
+        if facts.duration > 0.0 {
+            parts.push(Part::new(
+                "duration",
+                "时长",
+                format!("时长约{}秒", sec_text(facts.duration)),
+                vec!["shot.duration_sec"],
+            ));
+        }
+        // 视频提示词允许写排除项（静帧那边反而是违规词，所以只在视频这里加）
+        parts.push(Part::new("exclude", "排除项", "画面不要分屏，也不要字幕".to_string(), vec!["固定排除项"]).locked());
+    } else {
+        // ---- 出图七段：主体 / 造型状态 / 动作表情 / 场景陈设 / 景别构图 / 光位 / 画风 ----
+        let mut subject = Part::new("subject", "主体", subject_bits.join("；"), vec!["character.name", "character.sheet_prompt|appearance"])
+            .locked();
+        if characters.is_empty() && !facts.description.is_empty() {
+            // 空镜没有角色锚点，用画面描述当主体（老镜头也能组装，不至于吐空）
+            subject = Part::new("subject", "主体", facts.description.clone(), vec!["shot.description"]).locked().fallback(true);
+        }
+        parts.push(subject);
+
+        parts.push(Part::new("cast", "造型状态", cast_state_text(&facts.cast_state, characters), vec!["shot.cast_state"]));
+
+        let a = first_half(&facts.action);
+        let e = first_half(&facts.emotion);
+        let mut action_text = [a, e]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<String>>()
+            .join("，");
+        let mut action_fallback = false;
+        if action_text.is_empty() && !facts.description.is_empty() {
+            action_text = facts.description.clone();
+            action_fallback = true;
+        }
+        parts.push(Part::new("action", "动作表情", action_text, vec!["shot.action", "shot.emotion"]).fallback(action_fallback));
+
+        let mut scene_bits: Vec<String> = Vec::new();
+        if !loc_name.is_empty() && !loc_appearance.contains(&loc_name) {
+            scene_bits.push(loc_name.clone());
+        }
+        for s in [loc_appearance, loc_atmosphere, facts.scene_note.clone()] {
+            let s = s.trim().to_string();
+            if !s.is_empty() && !scene_bits.iter().any(|x| x == &s) {
+                scene_bits.push(s);
+            }
+        }
+        parts.push(Part::new(
+            "scene",
+            "场景陈设",
+            scene_bits.join("，"),
+            vec!["location.name", "location.appearance", "location.atmosphere", "shot.scene_note"],
+        ));
+
+        let framing = [facts.shot_size.clone(), facts.camera_position.clone()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<String>>()
+            .join("，");
+        parts.push(Part::new("framing", "景别构图", framing, vec!["shot.shot_size", "shot.camera_position"]));
+
+        parts.push(Part::new("light", "光位", facts.lighting.clone(), vec!["shot.lighting"]));
+
+        parts.push(Part::new("style", "画风画质", style_text.clone(), vec!["project.style_prompt"]).locked());
+    }
+
+    // ---- 长度控制：只剪不灌 ----
+    let (band_min, band_max, trim_order) = if video {
+        (VIDEO_MIN, VIDEO_MAX, &VIDEO_TRIM_ORDER[..])
+    } else {
+        (IMAGE_MIN, IMAGE_MAX, &IMAGE_TRIM_ORDER[..])
+    };
+    let cut_target = (band_max as f64 * 0.95) as usize;
+    let (_, trimmed) = trim_to_fit(&mut parts, cut_target, trim_order);
+    let prompt = assemble(&parts);
+    let len = clen(&prompt);
+    let (check_min, check_max) = if video { VIDEO_CHECK } else { IMAGE_CHECK };
+
+    // ---- 体检（口径同 promptcheck.ts）----
+    let mut issues: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    if prompt.trim().is_empty() {
+        issues.push("空".into());
+    } else {
+        if len < check_min {
+            issues.push(format!("偏短 {len} 字"));
+        }
+        if len > check_max {
+            issues.push(format!("偏长 {len} 字"));
+        }
+        let rules: [(&[&str], &str); 2] = [
+            (
+                &["同上", "同前", "如上", "见上", "见其他视角", "保持一致", "保持不变"],
+                "跨镜指代",
+            ),
+            (&["精致", "高级感", "氛围感", "质感拉满"], "空泛形容词"),
+        ];
+        for (pat, tag) in rules {
+            if pat.iter().any(|p| prompt.contains(p)) {
+                issues.push(tag.to_string());
+            }
+        }
+        if !video && ["三视图", "多视角拼", "拼版", "分屏", "画中画", "九宫格", "四宫格"]
+            .iter()
+            .any(|p| prompt.contains(p))
+        {
+            issues.push("多视图词".into());
+        }
+        let latin = prompt.chars().filter(|c| c.is_ascii_alphabetic()).count();
+        if latin >= 2 {
+            issues.push("含英文".into());
+        }
+        let emoji = prompt.chars().any(|c| {
+            let u = c as u32;
+            (0x1F300..=0x1FAFF).contains(&u) || (0x2600..=0x27BF).contains(&u) || u == 0xFE0F
+        });
+        if emoji {
+            issues.push("含表情符号".into());
+        }
+        // 锚点逐字（归一化后）必须都在 —— 这是唯一的防换脸手段
+        let np = norm_anchor(&prompt);
+        for a in &anchors {
+            let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let anchor = a.get("anchor").and_then(|v| v.as_str()).unwrap_or("");
+            let na = norm_anchor(anchor);
+            if !na.is_empty() && !np.contains(&na) {
+                issues.push(format!("缺锚点·{name}"));
+            }
+        }
+    }
+
+    // ---- 软告警：不判失败，但值得用户看一眼 ----
+    if !video {
+        if characters.len() > 2 {
+            warnings.push(format!("角色数 {}：参考集只拼前 2 人", characters.len()));
+        }
+        if facts.lighting.is_empty() {
+            warnings.push("缺光位".into());
+        }
+        if facts.camera_position.is_empty() {
+            warnings.push("缺机位".into());
+        }
+        if facts.action.matches('→').count() > 1 {
+            warnings.push("动作含多个转折，建议一镜一个动作".into());
+        }
+        if style_text.is_empty() {
+            warnings.push("项目未设画风锚点".into());
+        }
+    } else if facts.action.is_empty() && facts.description.is_empty() {
+        warnings.push("缺动作描述".into());
+    }
+    let ok = issues.is_empty();
+
+    let meta = json!({
+        "target": if video { "video" } else { "image" },
+        "version": 1,
+        "lens": lens_digest(&facts, characters, location, &style_text),
+        "len": len,
+        "band": { "min": band_min, "max": band_max },
+        "parts": parts.iter().map(|p| p.to_json()).collect::<Vec<Value>>(),
+        "anchors": anchors.clone(),
+        "missing_anchor": missing_anchor.clone(),
+        "style_applied": !style_text.is_empty(),
+        "trimmed": trimmed.clone(),
+    });
+
+    json!({
+        "ok": ok,
+        "target": if video { "video" } else { "image" },
+        "prompt": prompt,
+        "parts": parts.iter().map(|p| p.to_json()).collect::<Vec<Value>>(),
+        "len": len,
+        "band": { "min": band_min, "max": band_max },
+        "checks": {
+            "len": len,
+            "min": check_min,
+            "max": check_max,
+            "issues": issues,
+            "warnings": warnings,
+            "ok": ok,
+        },
+        "trimmed": trimmed,
+        "anchors": anchors,
+        "missing_anchor": missing_anchor,
+        "style_applied": !style_text.is_empty(),
+        "meta": meta,
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * 库内上下文（角色 / 场景 / 画风）
+ * ------------------------------------------------------------------ */
+
+fn parse_ids(raw: &str) -> Vec<String> {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// 出场角色：按 `character_ids` 取（改名不影响已拆镜头），主角排在前（参考集只拼前 2 人）
+fn load_characters(conn: &Connection, shot: &Value, overrides: Option<&Value>) -> Result<Vec<Value>, String> {
+    let mut ids = match overrides.and_then(|o| o.get("character_ids")) {
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<String>>(),
+        Some(Value::String(s)) => parse_ids(s),
+        Some(Value::Null) => Vec::new(),
+        _ => assets::character_ids(shot),
+    };
+    let mut seen: Vec<String> = Vec::new();
+    ids.retain(|id| {
+        if seen.contains(id) {
+            false
+        } else {
+            seen.push(id.clone());
+            true
+        }
+    });
+    let mut out: Vec<Value> = Vec::new();
+    for id in ids {
+        let ch = db::get_by_id(conn, "character", &id)?;
+        if !ch.is_null() {
+            out.push(ch);
+        }
+    }
+    // 稳定排序：主角在前，其余保持 character_ids 里的原始顺序
+    out.sort_by_key(|c| {
+        let role = text(c, "role");
+        if role.contains("主角") || role.eq_ignore_ascii_case("main") {
+            0
+        } else {
+            1
+        }
+    });
+    Ok(out)
+}
+
+fn load_location(conn: &Connection, shot: &Value, overrides: Option<&Value>) -> Result<Value, String> {
+    let explicit = overrides
+        .and_then(|o| o.get("location_id"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let id = match explicit {
+        Some(id) => Some(id),
+        None => {
+            let sid = text(shot, "scene_id");
+            if sid.is_empty() {
+                None
+            } else {
+                Some(sid)
+            }
+        }
+    };
+    match id {
+        Some(id) => {
+            let row = db::get_by_id(conn, "location", &id)?;
+            Ok(row)
+        }
+        None => Ok(Value::Null),
+    }
+}
+
+fn load_style(conn: &Connection, shot: &Value) -> Result<String, String> {
+    let ep_id = text(shot, "episode_id");
+    if ep_id.is_empty() {
+        return Ok(String::new());
+    }
+    let ep = db::get_by_id(conn, "episode", &ep_id)?;
+    let proj_id = text(&ep, "project_id");
+    if proj_id.is_empty() {
+        return Ok(String::new());
+    }
+    let proj = db::get_by_id(conn, "project", &proj_id)?;
+    Ok(text(&proj, "style_prompt"))
+}
+
+/* ------------------------------------------------------------------ *
+ * 写回（prompt_auto=1 + 快照落 prompt_meta；手改过的绝不覆盖）
+ * ------------------------------------------------------------------ */
+
+/// 库里该目标已有的快照指纹（没有快照 / 解析失败都返回空串）
+fn stored_lens(shot: &Value, target: &str) -> String {
+    let raw = text(shot, "prompt_meta");
+    if raw.is_empty() {
+        return String::new();
+    }
+    serde_json::from_str::<Value>(&raw)
+        .ok()
+        .and_then(|v| v.get(target).cloned())
+        .and_then(|v| v.get("lens").and_then(|x| x.as_str()).map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
+fn target_prompt(shot: &Value, target: &str) -> String {
+    if target == "video" {
+        text(shot, "video_prompt")
+    } else {
+        text(shot, "prompt")
+    }
+}
+
+fn target_auto(shot: &Value, target: &str) -> i64 {
+    let key = if target == "video" { "video_prompt_auto" } else { "prompt_auto" };
+    shot.get(key).and_then(|v| v.as_i64()).unwrap_or(1)
+}
+
+/// 写回提示词：`prompt_auto=1`（系统产出，可被下次重装覆盖）+ 快照合并进 `prompt_meta`
+///
+/// 返回 false 表示没写（`prompt_auto=0` 的手改稿不覆盖，这是 D3 的修复点）。
+fn write_back(conn: &Connection, shot_id: &str, target: &str, prompt: &str, meta: &Value) -> Result<bool, String> {
+    let cur = db::get_by_id(conn, "shot", shot_id)?;
+    if cur.is_null() {
+        return Err("镜头不存在，可能已被删除".into());
+    }
+    // 手改保留：有文本且标记为人工 → 不覆盖（重建镜头后也不会被组装器冲掉）
+    if target_auto(&cur, target) == 0 && !target_prompt(&cur, target).is_empty() {
+        return Ok(false);
+    }
+    let mut root: Map<String, Value> = {
+        let raw = text(&cur, "prompt_meta");
+        if raw.is_empty() {
+            Map::new()
+        } else {
+            serde_json::from_str::<Value>(&raw)
+                .ok()
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default()
+        }
+    };
+    let mut snap = meta.as_object().cloned().unwrap_or_default();
+    snap.insert("built_at".into(), json!(db::now_iso()));
+    snap.insert("prompt_len".into(), json!(clen(prompt)));
+    root.insert(target.to_string(), Value::Object(snap));
+    let meta_text = Value::Object(root).to_string();
+
+    let rec = if target == "video" {
+        json!({ "id": shot_id, "video_prompt": prompt, "video_prompt_auto": 1, "prompt_meta": meta_text })
+    } else {
+        json!({ "id": shot_id, "prompt": prompt, "prompt_auto": 1, "prompt_meta": meta_text })
+    };
+    db::upsert(conn, "shot", &rec)?;
+    Ok(true)
+}
+
+/* ------------------------------------------------------------------ *
+ * 命令层
+ * ------------------------------------------------------------------ */
+
+fn norm_target(t: &str) -> Result<String, String> {
+    let t = t.trim().to_lowercase();
+    match t.as_str() {
+        "image" | "video" => Ok(t),
+        "" => Err("缺少 target（image / video）".into()),
+        other => Err(format!("不支持的 target：{other}（只支持 image / video）")),
+    }
+}
+
+fn norm_mode(m: &str) -> Result<String, String> {
+    let m = m.trim().to_lowercase();
+    match m.as_str() {
+        "dry_run" | "write" => Ok(m),
+        "" => Ok("dry_run".into()),
+        other => Err(format!("不支持的 mode：{other}（只支持 dry_run / write）")),
+    }
+}
+
+fn norm_only(o: &str) -> Result<String, String> {
+    let o = o.trim().to_lowercase();
+    match o.as_str() {
+        "missing" | "all" | "stale" => Ok(o),
+        "" => Ok("missing".into()),
+        other => Err(format!("不支持的 only：{other}（只支持 missing / all / stale）")),
+    }
+}
+
+/// 单镜组装（命令 `shot_prompt_build` 与批量命令共用同一路径，保证两者结果一字不差）
+pub fn build_shot(
+    conn: &Connection,
+    shot_id: &str,
+    target: &str,
+    mode: &str,
+    overrides: Option<&Value>,
+) -> Result<Value, String> {
+    let t = norm_target(target)?;
+    let m = norm_mode(mode)?;
+    let shot = db::get_by_id(conn, "shot", shot_id.trim())?;
+    if shot.is_null() {
+        return Err("镜头不存在，可能已被删除".into());
+    }
+    let characters = load_characters(conn, &shot, overrides)?;
+    let location = load_location(conn, &shot, overrides)?;
+    let style = load_style(conn, &shot)?;
+
+    let mut out = build(&t, &shot, &characters, &location, &style, overrides);
+
+    let lens = out
+        .get("meta")
+        .and_then(|v| v.get("lens"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let stored = stored_lens(&shot, &t);
+    // 过期 = 没组装过 / 快照指纹与当前素材对不上（字段改过却还没重装）
+    let stale = stored.is_empty() || stored != lens;
+
+    let mut written = false;
+    let mut skipped = String::new();
+    if m == "write" {
+        let prompt = out.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let meta = out.get("meta").cloned().unwrap_or(Value::Null);
+        written = write_back(conn, shot_id.trim(), &t, &prompt, &meta)?;
+        if !written {
+            skipped = "手改保留（prompt_auto=0，组装器不覆盖）".to_string();
+        }
+    }
+
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert("shot_id".into(), json!(shot_id.trim()));
+        obj.insert("index_no".into(), shot.get("index_no").cloned().unwrap_or(Value::Null));
+        obj.insert("mode".into(), json!(m));
+        obj.insert("stale".into(), json!(if written { false } else { stale }));
+        obj.insert("written".into(), json!(written));
+        obj.insert("prompt_auto".into(), json!(if written { 1 } else { target_auto(&shot, &t) }));
+        if !skipped.is_empty() {
+            obj.insert("skipped".into(), json!(skipped));
+        }
+        obj.insert("prompt_empty".into(), json!(target_prompt(&shot, &t).is_empty()));
+    }
+    Ok(out)
+}
+
+/// 本集批量组装：逐镜走同一条单镜路径，单镜失败不影响其他镜
+pub fn build_episode(
+    conn: &Connection,
+    episode_id: &str,
+    target: &str,
+    mode: &str,
+    only: &str,
+) -> Result<Value, String> {
+    let t = norm_target(target)?;
+    let m = norm_mode(mode)?;
+    let only = norm_only(only)?;
+    let ep_id = episode_id.trim();
+    let ep = db::get_by_id(conn, "episode", ep_id)?;
+    if ep.is_null() {
+        return Err("分集不存在，可能已被删除".into());
+    }
+    let shots = db::list(conn, "shot", Some("episode_id"), Some(ep_id))?;
+
+    let mut rows: Vec<Value> = Vec::new();
+    let mut total = 0usize;
+    let mut deleted = 0usize;
+    let mut skipped = 0usize;
+    let mut skipped_manual = 0usize;
+    let mut failed = 0usize;
+    let mut written = 0usize;
+    let mut ok_count = 0usize;
+    let mut in_range = 0usize;
+    let mut len_sum = 0usize;
+    let mut len_max = 0usize;
+    let mut len_min = usize::MAX;
+    let (band_min, band_max) = if t == "video" {
+        (VIDEO_MIN, VIDEO_MAX)
+    } else {
+        (IMAGE_MIN, IMAGE_MAX)
+    };
+
+    for shot in &shots {
+        if !text(shot, "deleted_at").is_empty() {
+            deleted += 1;
+            continue;
+        }
+        total += 1;
+        let sid = text(shot, "id");
+        let probe = match build_shot(conn, &sid, &t, "dry_run", None) {
+            Ok(v) => v,
+            Err(e) => {
+                failed += 1;
+                rows.push(json!({
+                    "shot_id": sid,
+                    "index_no": shot.get("index_no").cloned().unwrap_or(Value::Null),
+                    "ok": false,
+                    "len": 0,
+                    "issues": [e],
+                    "written": false,
+                }));
+                continue;
+            }
+        };
+        let stale = probe.get("stale").and_then(|v| v.as_bool()).unwrap_or(true);
+        let empty = target_prompt(shot, &t).is_empty();
+
+        // 手改稿（prompt_auto=0 且已有文本）不参与批量组装：组出来也写不进去，
+        // 列进「待处理」只会让用户白等一轮，所以单独计数并在结果里说明。
+        if target_auto(shot, &t) == 0 && !empty {
+            skipped += 1;
+            skipped_manual += 1;
+            continue;
+        }
+
+        let hit = match only.as_str() {
+            "all" => true,
+            "stale" => stale,
+            _ => empty, // missing：目标提示词还是空的才补
+        };
+        if !hit {
+            skipped += 1;
+            continue;
+        }
+
+        let mut row = probe.clone();
+        let mut row_written = false;
+        let mut row_skipped = String::new();
+        if m == "write" {
+            match build_shot(conn, &sid, &t, "write", None) {
+                Ok(v) => {
+                    row_written = v.get("written").and_then(|x| x.as_bool()).unwrap_or(false);
+                    row_skipped = v.get("skipped").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    if !row_written && row_skipped.is_empty() {
+                        row_skipped = "未写入".to_string();
+                    }
+                    row = v;
+                }
+                Err(e) => {
+                    failed += 1;
+                    rows.push(json!({
+                        "shot_id": sid,
+                        "index_no": shot.get("index_no").cloned().unwrap_or(Value::Null),
+                        "ok": false,
+                        "len": 0,
+                        "issues": [e],
+                        "written": false,
+                    }));
+                    continue;
+                }
+            }
+        }
+        if row_written {
+            written += 1;
+        }
+        let ok = row.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        if ok {
+            ok_count += 1;
+        }
+        let len = row.get("len").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        if len >= band_min && len <= band_max {
+            in_range += 1;
+        }
+        len_sum += len;
+        len_max = len_max.max(len);
+        len_min = len_min.min(len);
+        let issues = row
+            .get("checks")
+            .and_then(|c| c.get("issues"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let warnings = row
+            .get("checks")
+            .and_then(|c| c.get("warnings"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        rows.push(json!({
+            "shot_id": sid,
+            "index_no": shot.get("index_no").cloned().unwrap_or(Value::Null),
+            "ok": ok,
+            "len": len,
+            "issues": issues,
+            "warnings": warnings,
+            "stale": stale,
+            "written": row_written,
+            "skipped": if row_skipped.is_empty() { Value::Null } else { json!(row_skipped) },
+            "prompt": row.get("prompt").cloned().unwrap_or(Value::Null),
+        }));
+    }
+
+    let processed = rows.len();
+    if processed == 0 {
+        len_min = 0;
+    }
+    let ratio = if processed == 0 {
+        0.0
+    } else {
+        in_range as f64 / processed as f64
+    };
+    Ok(json!({
+        "ok": failed == 0,
+        "episode_id": ep_id,
+        "target": t,
+        "mode": m,
+        "only": only,
+        "rows": rows,
+        "stats": {
+            "total": total,
+            "processed": processed,
+            "ok": ok_count,
+            "failed": failed,
+            "written": written,
+            "skipped": skipped,
+            "skipped_manual": skipped_manual,
+            "skipped_deleted": deleted,
+            "in_range": in_range,
+            "in_range_ratio": (ratio * 100.0).round() / 100.0,
+            "len_min": len_min,
+            "len_max": len_max,
+            "len_avg": if processed == 0 { 0 } else { len_sum / processed },
+            "band": { "min": band_min, "max": band_max },
+        },
+    }))
+}
+
+/// 单镜组装提示词（`mode=write` 时写回 `shot.prompt` + `prompt_auto=1` + `prompt_meta` 快照）
+#[tauri::command(rename_all = "snake_case")]
+pub fn shot_prompt_build(
+    state: State<'_, Db>,
+    shot_id: String,
+    target: String,
+    mode: String,
+    overrides: Option<Value>,
+) -> Result<Value, String> {
+    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+    build_shot(&conn, &shot_id, &target, &mode, overrides.as_ref())
+}
+
+/// 本集批量组装（`only=missing|all|stale`，逐镜报告，单镜失败不拦其他镜）
+#[tauri::command(rename_all = "snake_case")]
+pub fn shot_prompt_build_episode(
+    state: State<'_, Db>,
+    episode_id: String,
+    target: String,
+    mode: String,
+    only: String,
+) -> Result<Value, String> {
+    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+    build_episode(&conn, &episode_id, &target, &mode, &only)
+}
+
+/* ------------------------------------------------------------------ *
+ * 单测（纯函数 + 内存库）
+ * ------------------------------------------------------------------ */
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(db::SCHEMA).unwrap();
+        conn
+    }
+
+    const ANCHOR: &str = "林渡，二十七八岁男性，窄长脸，单眼皮，眉骨高，短发略乱，常穿深灰立领外套。";
+    const STYLE: &str = "国漫厚重线条，水墨冷灰调，低饱和，胶片颗粒感";
+
+    fn character(name: &str, anchor: &str) -> Value {
+        json!({ "id": format!("ch_{name}"), "name": name, "sheet_prompt": anchor, "role": "主角" })
+    }
+
+    fn location() -> Value {
+        json!({ "id": "lo_1", "name": "山门", "appearance": "青石阶湿滑，两侧石狮斑驳", "atmosphere": "夜雨，雾气贴地" })
+    }
+
+    fn shot_row() -> Value {
+        json!({
+            "id": "sh_1",
+            "episode_id": "ep_1",
+            "index_no": 3,
+            "description": "林渡在雨里停步，抬眼看向山门",
+            "shot_size": "中景",
+            "camera_position": "平视侧面",
+            "camera": "缓推",
+            "action": "从石阶下跨上两级 → 停在门檐下侧身",
+            "emotion": "警惕 → 冷硬",
+            "lighting": "侧逆光，门灯从左后来，雨丝打亮",
+            "scene_note": "檐角滴水成线",
+            "cast_state": "[{\"id\":\"ch_林渡\",\"state\":\"外套肩头湿透\"}]",
+            "duration_sec": 5,
+        })
+    }
+
+    #[test]
+    fn image_parts_follow_seven_segments() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("image", &shot, &chars, &location(), STYLE, None);
+        let keys: Vec<String> = out["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["key"].as_str().unwrap_or("").to_string())
+            .collect();
+        assert_eq!(keys, vec!["subject", "cast", "action", "scene", "framing", "light", "style"]);
+
+        let prompt = out["prompt"].as_str().unwrap();
+        // 硬规则 1：锚点与画风原样出现
+        assert!(prompt.contains(ANCHOR), "锚点必须逐字出现：{prompt}");
+        assert!(prompt.contains(STYLE), "画风必须逐字出现：{prompt}");
+        // 硬规则 2：不加包装前缀（后端已负责前置，这里再加就重复）
+        assert!(prompt.starts_with("林渡，"), "主体段必须在最前：{prompt}");
+        assert!(!prompt.contains("请生成") && !prompt.contains("画面内容："));
+        // 七段里该有的素材都得进文本
+        for needle in ["外套肩头湿透", "跨上两级", "青石阶湿滑", "中景", "侧逆光"] {
+            assert!(prompt.contains(needle), "缺 {needle}：{prompt}");
+        }
+        assert_eq!(out["style_applied"], json!(true));
+    }
+
+    #[test]
+    fn image_length_falls_in_band_for_typical_shot() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("image", &shot, &chars, &location(), STYLE, None);
+        let len = out["len"].as_u64().unwrap() as usize;
+        assert!(len >= IMAGE_MIN && len <= IMAGE_MAX, "字数 {len} 应落在 {IMAGE_MIN}-{IMAGE_MAX}");
+        assert_eq!(out["checks"]["ok"], json!(true), "体检应通过：{}", out["checks"]);
+        assert_eq!(out["trimmed"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn overlong_scene_gets_trimmed_not_watered() {
+        let mut shot = shot_row();
+        // 造一个超长的场景陈设 + 造型状态：必须按 场景陈设 > 光位 > 造型状态 剪到达标
+        shot["scene_note"] = json!("檐角滴水成线，石阶上积着薄薄一层水光，远处灯笼在雨雾里发虚，门框木纹被雨水浸得发暗，墙角长着青苔，碎石缝里积了落叶，风把雨丝吹成斜线");
+        shot["cast_state"] = json!("[{\"id\":\"ch_林渡\",\"state\":\"外套肩头湿透、袖口滴着水、鞋面溅满泥点、发梢贴在额前，领口微微敞开，露出里面的深色衣领与一小截锁骨\"}]");
+        shot["lighting"] = json!("侧逆光，门灯从左后方打来，雨丝被照成一束一束的亮线，地面反光明显");
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("image", &shot, &chars, &location(), STYLE, None);
+        let len = out["len"].as_u64().unwrap() as usize;
+        assert!(len <= IMAGE_MAX, "剪后仍超上限：{len}");
+        let trimmed = out["trimmed"].as_array().unwrap();
+        assert!(!trimmed.is_empty(), "超长必须留下裁剪记录");
+        assert_eq!(trimmed[0]["key"], json!("scene"), "第一刀必须剪场景陈设");
+        // 锁定段不许被剪
+        let prompt = out["prompt"].as_str().unwrap();
+        assert!(prompt.contains(ANCHOR) && prompt.contains(STYLE));
+    }
+
+    #[test]
+    fn short_shot_reports_issue_without_padding() {
+        let shot = json!({ "id": "sh_2", "shot_size": "特写", "action": "抬眼", "lighting": "顺光", "camera_position": "平视正面" });
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("image", &shot, &chars, &Value::Null, "", None);
+        let prompt = out["prompt"].as_str().unwrap().to_string();
+        let issues = out["checks"]["issues"].as_array().unwrap();
+        assert!(issues.iter().any(|v| v.as_str().unwrap_or("").starts_with("偏短")), "应报偏短：{issues:?}");
+        assert_eq!(out["checks"]["ok"], json!(false));
+        // 不灌水：文本里不能出现任何填充句
+        assert_eq!(prompt, prompt.trim());
+        assert!(!prompt.contains("材质与结构交代清楚"));
+    }
+
+    #[test]
+    fn video_prompt_is_compact_and_has_no_multiview_violation() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("video", &shot, &chars, &location(), STYLE, None);
+        let prompt = out["prompt"].as_str().unwrap();
+        let len = clen(prompt);
+        assert!(len >= VIDEO_MIN && len <= VIDEO_MAX, "视频字数 {len} 应落在 {VIDEO_MIN}-{VIDEO_MAX}：{prompt}");
+        // 视频允许「不要分屏」这类排除项，体检不得因此判违规
+        assert!(prompt.contains("不要分屏"));
+        let issues = out["checks"]["issues"].as_array().unwrap();
+        assert!(!issues.iter().any(|v| v.as_str() == Some("多视图词")), "视频不该判多视图词：{issues:?}");
+        // 视频不塞整句锚点（60-120 字塞不下）
+        assert!(!prompt.contains(ANCHOR));
+        assert!(prompt.contains("林渡，"));
+        for needle in ["情绪从警惕转到冷硬", "缓推", "时长约5秒"] {
+            assert!(prompt.contains(needle), "缺 {needle}：{prompt}");
+        }
+    }
+
+    #[test]
+    fn missing_anchor_is_listed_not_invented() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", "")];
+        let out = build("image", &shot, &chars, &location(), STYLE, None);
+        assert_eq!(out["missing_anchor"], json!(["林渡"]));
+        assert_eq!(out["anchors"].as_array().unwrap().len(), 0);
+        // 缺锚点不能因此判「缺锚点·林渡」重复报错（根本没锚点可缺）
+        let issues = out["checks"]["issues"].as_array().unwrap();
+        assert!(!issues.iter().any(|v| v.as_str().unwrap_or("").starts_with("缺锚点")));
+        assert!(out["checks"]["warnings"].is_array());
+    }
+
+    #[test]
+    fn anchor_tolerates_punctuation_shift() {
+        let mut shot = shot_row();
+        shot["cast_state"] = Value::Null;
+        let chars = vec![character("林渡", ANCHOR)];
+        let out = build("image", &shot, &chars, &location(), STYLE, None);
+        // 锚点被原样带入 → 必然命中
+        let issues = out["checks"]["issues"].as_array().unwrap();
+        assert!(!issues.iter().any(|v| v.as_str().unwrap_or("").starts_with("缺锚点")));
+        // 归一化：句末标点被换成逗号也算命中
+        let norm = norm_anchor("林渡，二十七八岁男性，窄长脸，单眼皮，眉骨高，短发略乱，常穿深灰立领外套，");
+        assert!(norm_anchor(ANCHOR).is_empty() == false);
+        assert!(norm.contains(&norm_anchor(ANCHOR).chars().take(10).collect::<String>()));
+    }
+
+    #[test]
+    fn overrides_win_and_empty_string_clears_segment() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", ANCHOR)];
+        let ov = json!({ "lighting": "", "shot_size": "全景", "style_prompt": "美漫硬阴影，高对比" });
+        let out = build("image", &shot, &chars, &location(), STYLE, Some(&ov));
+        let prompt = out["prompt"].as_str().unwrap();
+        assert!(prompt.contains("全景"));
+        assert!(!prompt.contains("侧逆光"), "overrides 空串必须清空该段：{prompt}");
+        assert!(prompt.contains("美漫硬阴影，高对比"));
+        assert!(!prompt.contains(STYLE));
+        // 光位被清空后应报软告警
+        let warns = out["checks"]["warnings"].as_array().unwrap();
+        assert!(warns.iter().any(|v| v.as_str() == Some("缺光位")));
+    }
+
+    #[test]
+    fn same_input_same_text_and_digest() {
+        let shot = shot_row();
+        let chars = vec![character("林渡", ANCHOR)];
+        let a = build("image", &shot, &chars, &location(), STYLE, None);
+        let b = build("image", &shot, &chars, &location(), STYLE, None);
+        assert_eq!(a["prompt"], b["prompt"]);
+        assert_eq!(a["meta"]["lens"], b["meta"]["lens"]);
+
+        // 改一个字段 → 指纹必变（过期感知的基础）
+        let mut changed = shot.clone();
+        changed["lighting"] = json!("顶光，冷白");
+        let c = build("image", &changed, &chars, &location(), STYLE, None);
+        assert_ne!(a["meta"]["lens"], c["meta"]["lens"]);
+    }
+
+    #[test]
+    fn write_marks_auto_and_stores_snapshot() {
+        let conn = mem();
+        let p = db::upsert(&conn, "project", &json!({"title": "测试", "style_prompt": STYLE})).unwrap();
+        let e = db::upsert(&conn, "episode", &json!({"project_id": p["id"], "index_no": 1})).unwrap();
+        let ch = db::upsert(&conn, "character", &json!({
+            "project_id": p["id"], "name": "林渡", "role": "主角", "sheet_prompt": ANCHOR
+        })).unwrap();
+        let lo = db::upsert(&conn, "location", &json!({
+            "project_id": p["id"], "name": "山门", "appearance": "青石阶湿滑，两侧石狮斑驳", "atmosphere": "夜雨，雾气贴地"
+        })).unwrap();
+        let sh = db::upsert(&conn, "shot", &json!({
+            "episode_id": e["id"], "index_no": 3, "description": "林渡在雨里停步",
+            "shot_size": "中景", "camera_position": "平视侧面", "action": "跨上两级 → 停在门檐下",
+            "emotion": "警惕 → 冷硬", "lighting": "侧逆光，门灯从左后来",
+            "scene_note": "檐角滴水成线",
+            "cast_state": format!("[{{\"id\":\"{}\",\"state\":\"外套肩头湿透\"}}]", ch["id"].as_str().unwrap()),
+            "character_ids": format!("[\"{}\"]", ch["id"].as_str().unwrap()),
+            "scene_id": lo["id"],
+            "duration_sec": 5,
+        })).unwrap();
+        let sid = sh["id"].as_str().unwrap().to_string();
+
+        let dry = build_shot(&conn, &sid, "image", "dry_run", None).unwrap();
+        assert_eq!(dry["written"], json!(false));
+        assert_eq!(dry["stale"], json!(true), "首次组装前应视为过期");
+        let prompt = dry["prompt"].as_str().unwrap().to_string();
+        assert!(prompt.contains(ANCHOR) && prompt.contains(STYLE));
+
+        let wrote = build_shot(&conn, &sid, "image", "write", None).unwrap();
+        assert_eq!(wrote["written"], json!(true));
+        let after = db::get_by_id(&conn, "shot", &sid).unwrap();
+        assert_eq!(after["prompt"].as_str().unwrap(), prompt);
+        assert_eq!(after["prompt_auto"].as_i64().unwrap(), 1);
+        let meta_raw = after["prompt_meta"].as_str().unwrap();
+        let meta: Value = serde_json::from_str(meta_raw).unwrap();
+        assert_eq!(meta["image"]["target"], json!("image"));
+        assert_eq!(meta["image"]["parts"].as_array().unwrap().len(), 7);
+        assert!(meta["image"]["built_at"].as_str().unwrap().len() > 10);
+
+        // 写完再查 → 不过期
+        let again = build_shot(&conn, &sid, "image", "dry_run", None).unwrap();
+        assert_eq!(again["stale"], json!(false));
+
+        // 字段改了 → 立刻过期
+        db::upsert(&conn, "shot", &json!({ "id": sid, "lighting": "顶光，冷白" })).unwrap();
+        let dirty = build_shot(&conn, &sid, "image", "dry_run", None).unwrap();
+        assert_eq!(dirty["stale"], json!(true));
+    }
+
+    #[test]
+    fn manual_edit_is_never_overwritten() {
+        let conn = mem();
+        let p = db::upsert(&conn, "project", &json!({"title": "测试", "style_prompt": STYLE})).unwrap();
+        let e = db::upsert(&conn, "episode", &json!({"project_id": p["id"], "index_no": 1})).unwrap();
+        let sh = db::upsert(&conn, "shot", &json!({
+            "episode_id": e["id"], "index_no": 1, "shot_size": "中景",
+            "action": "抬眼", "lighting": "顺光", "camera_position": "平视正面",
+            "prompt": "我自己手写的一句话提示词，不想被覆盖",
+            "prompt_auto": 0,
+        })).unwrap();
+        let sid = sh["id"].as_str().unwrap().to_string();
+        let res = build_shot(&conn, &sid, "image", "write", None).unwrap();
+        assert_eq!(res["written"], json!(false));
+        assert!(res["skipped"].as_str().unwrap().contains("手改保留"));
+        let after = db::get_by_id(&conn, "shot", &sid).unwrap();
+        assert_eq!(after["prompt"], json!("我自己手写的一句话提示词，不想被覆盖"));
+        assert_eq!(after["prompt_auto"].as_i64().unwrap(), 0);
+        assert_eq!(after["prompt_meta"], json!(Value::Null));
+    }
+
+    #[test]
+    fn episode_batch_respects_only_and_reports_stats() {
+        let conn = mem();
+        let p = db::upsert(&conn, "project", &json!({"title": "测试", "style_prompt": STYLE})).unwrap();
+        let e = db::upsert(&conn, "episode", &json!({"project_id": p["id"], "index_no": 1})).unwrap();
+        let eid = e["id"].as_str().unwrap().to_string();
+        let ch = db::upsert(&conn, "character", &json!({
+            "project_id": p["id"], "name": "林渡", "role": "主角", "sheet_prompt": ANCHOR
+        })).unwrap();
+        let mut ids: Vec<String> = Vec::new();
+        for i in 1..=3 {
+            let sh = db::upsert(&conn, "shot", &json!({
+                "episode_id": eid, "index_no": i, "description": "林渡在雨里停步，抬眼看向山门，脚下石阶湿滑，远处灯笼发虚",
+                "shot_size": "中景", "camera_position": "平视侧面", "action": "从石阶下跨上两级 → 停在门檐下侧身",
+                "emotion": "警惕 → 冷硬", "lighting": "侧逆光，门灯从左后方打来，雨丝打亮",
+                "scene_note": "檐角滴水成线，地上积水反光",
+                "character_ids": format!("[\"{}\"]", ch["id"].as_str().unwrap()),
+            })).unwrap();
+            ids.push(sh["id"].as_str().unwrap().to_string());
+        }
+        // 三号镜软删 → 不参与
+        db::upsert(&conn, "shot", &json!({ "id": ids[2], "deleted_at": "2026-12-09T00:00:00Z" })).unwrap();
+        // 一号镜已手改 → write 时被保留
+        db::upsert(&conn, "shot", &json!({ "id": ids[0], "prompt": "手写稿", "prompt_auto": 0 })).unwrap();
+
+        // dry_run + missing：只有 2 号镜没有提示词
+        let dry = build_episode(&conn, &eid, "image", "dry_run", "missing").unwrap();
+        assert_eq!(dry["stats"]["total"], json!(2));
+        assert_eq!(dry["stats"]["processed"], json!(1));
+        assert_eq!(dry["stats"]["skipped"], json!(1));
+        assert_eq!(dry["stats"]["skipped_deleted"], json!(1));
+        assert_eq!(dry["rows"][0]["shot_id"], json!(ids[1]));
+
+        // write + all：2 号写入，1 号手改保留（不参与组装，单独计数）
+        let w = build_episode(&conn, &eid, "image", "write", "all").unwrap();
+        assert_eq!(w["stats"]["written"], json!(1));
+        assert_eq!(w["stats"]["ok"], json!(1), "只有 2 号进了组装：{}", w["rows"]);
+        assert_eq!(w["stats"]["skipped_manual"], json!(1));
+        let kept = db::get_by_id(&conn, "shot", &ids[0]).unwrap();
+        assert_eq!(kept["prompt"], json!("手写稿"));
+        let built = db::get_by_id(&conn, "shot", &ids[1]).unwrap();
+        assert!(built["prompt"].as_str().unwrap().contains(ANCHOR));
+
+        // 全部装完再跑 stale → 0 条
+        let stale_after = build_episode(&conn, &eid, "image", "dry_run", "stale").unwrap();
+        assert_eq!(stale_after["stats"]["processed"], json!(0), "已组装过且字段没变，不该再判过期");
+
+        // 改字段 → 2 号重新过期（1 号是手改稿，永远不进待处理）
+        db::upsert(&conn, "shot", &json!({ "id": ids[1], "lighting": "顶光，冷白" })).unwrap();
+        let stale_again = build_episode(&conn, &eid, "image", "dry_run", "stale").unwrap();
+        assert_eq!(stale_again["stats"]["processed"], json!(1));
+        assert_eq!(stale_again["rows"][0]["shot_id"], json!(ids[1]));
+    }
+
+    #[test]
+    fn invalid_arguments_are_rejected() {
+        let conn = mem();
+        let p = db::upsert(&conn, "project", &json!({"title": "测试"})).unwrap();
+        let e = db::upsert(&conn, "episode", &json!({"project_id": p["id"], "index_no": 1})).unwrap();
+        let eid = e["id"].as_str().unwrap().to_string();
+        assert!(build_shot(&conn, "no_such_shot", "image", "dry_run", None).is_err());
+        assert!(build_episode(&conn, "no_such_ep", "image", "dry_run", "all").is_err());
+        let sh = db::upsert(&conn, "shot", &json!({ "episode_id": eid, "index_no": 1 })).unwrap();
+        let sid = sh["id"].as_str().unwrap().to_string();
+        assert!(build_shot(&conn, &sid, "audio", "dry_run", None).unwrap_err().contains("target"));
+        assert!(build_shot(&conn, &sid, "image", "wipe", None).unwrap_err().contains("mode"));
+        assert!(build_episode(&conn, &eid, "image", "dry_run", "weird").unwrap_err().contains("only"));
+        // 空 mode 默认 dry_run，空 only 默认 missing
+        assert_eq!(build_shot(&conn, &sid, "image", "", None).unwrap()["mode"], json!("dry_run"));
+        assert_eq!(build_episode(&conn, &eid, "image", "", "").unwrap()["only"], json!("missing"));
+    }
+}

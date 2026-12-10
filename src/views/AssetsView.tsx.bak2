@@ -1,0 +1,594 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ImageIcon, Layers, Loader2, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { api, assetUrl, isTauri, type AssetView, type Character, type Shot } from "../lib/api";
+import { useApp } from "../store";
+import { Badge, Button, Card, EmptyState, Field, Input, Lightbox, Modal, SectionTitle, Textarea, Thumb } from "../components/ui";
+import { cn } from "../lib/utils";
+
+type TabKey = "character" | "prop" | "location";
+
+const TABS: { key: TabKey; label: string; desc: string }[] = [
+  { key: "character", label: "角色", desc: "一人一张设定板：一致性锚点锁住外观，5 个视角锁住角度" },
+  { key: "prop", label: "道具", desc: "反复出现的关键道具，统一描述与材质，避免前后不一致" },
+  { key: "location", label: "场景", desc: "同一场景的镜头共用场景设定板，保证空间连贯" },
+];
+
+/** 视角骨架：模型没跑或还没生成提示词时，先在界面上把位置摆出来。 */
+const VIEW_PLAN: Record<TabKey, AssetView[]> = {
+  character: [
+    { key: "front", label: "正面全身" },
+    { key: "side", label: "45° 侧面" },
+    { key: "back", label: "背面全身" },
+    { key: "face", label: "面部特写" },
+    { key: "detail", label: "服饰细节" },
+  ],
+  prop: [
+    { key: "front", label: "正面全貌" },
+    { key: "angle45", label: "45° 斜侧" },
+    { key: "detail", label: "材质细节" },
+  ],
+  location: [
+    { key: "wide", label: "大全景" },
+    { key: "reverse", label: "反打机位" },
+    { key: "detail", label: "环境细节" },
+  ],
+};
+
+interface AssetRow {
+  id: string;
+  project_id: string;
+  name: string;
+  role?: string;
+  appearance?: string;
+  ref_images?: string;
+  voice?: string;
+  sheet_prompt?: string;
+  views_json?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+function parseViews(raw: string | undefined, tab: TabKey): AssetView[] {
+  const text = String(raw ?? "").trim();
+  let list: AssetView[] = [];
+  if (text) {
+    try {
+      const v = JSON.parse(text);
+      if (Array.isArray(v)) list = v as AssetView[];
+      else if (Array.isArray(v?.views)) list = v.views as AssetView[];
+    } catch {
+      list = [];
+    }
+  }
+  // 缺视角时用骨架补齐，保证界面上每个视角都在，用户可以直接补提示词。
+  for (const base of VIEW_PLAN[tab]) {
+    if (!list.some((x) => x.key === base.key)) list.push({ ...base });
+  }
+  return list;
+}
+
+function refList(r: AssetRow) {
+  return String(r.ref_images ?? "")
+    .split(/[;\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function errText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function AssetsView() {
+  const { projectId, project, episode } = useApp();
+  const [tab, setTab] = useState<TabKey>("character");
+  const [rows, setRows] = useState<AssetRow[]>([]);
+  const [keyword, setKeyword] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [anchor, setAnchor] = useState("");
+  const [views, setViews] = useState<AssetView[]>([]);
+  const [editing, setEditing] = useState<Partial<AssetRow> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [viewBusy, setViewBusy] = useState("");
+  const [imgBusy, setImgBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const [shotTexts, setShotTexts] = useState<string[]>([]);
+  const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
+
+  const load = useCallback(async () => {
+    if (!projectId) {
+      setRows([]);
+      setSelectedId("");
+      return;
+    }
+    const list = await api.list<AssetRow>(tab, "project_id", projectId);
+    setRows(list);
+    setSelectedId((prev) => (list.some((r) => r.id === prev) ? prev : (list[0]?.id ?? "")));
+  }, [tab, projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      if (!episode) {
+        setShotTexts([]);
+        return;
+      }
+      try {
+        const shots = await api.list<Shot>("shot", "episode_id", episode.id);
+        if (alive) setShotTexts(shots.map((s) => `镜头${s.index_no}：${s.description ?? ""} ${s.dialogue ? `台词「${s.dialogue}」` : ""}`));
+      } catch {
+        if (alive) setShotTexts([]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [episode?.id]);
+
+  const selected = useMemo(() => rows.find((r) => r.id === selectedId) ?? null, [rows, selectedId]);
+
+  // 选中资产或库里数据变化时，把锚点与视角提示词同步到编辑区。
+  useEffect(() => {
+    if (!selected) {
+      setAnchor("");
+      setViews(VIEW_PLAN[tab].map((v) => ({ ...v })));
+      return;
+    }
+    setAnchor(String(selected.sheet_prompt ?? ""));
+    setViews(parseViews(selected.views_json, tab));
+  }, [selected?.id, selected?.sheet_prompt, selected?.views_json, tab]);
+
+  const filtered = useMemo(() => {
+    const k = keyword.trim();
+    if (!k) return rows;
+    return rows.filter((r) => `${r.name} ${r.role ?? ""} ${r.appearance ?? ""}`.includes(k));
+  }, [rows, keyword]);
+
+  const refCount = (name: string) => {
+    const n = String(name ?? "").trim();
+    if (!n) return 0;
+    return shotTexts.filter((t) => t.includes(n)).length;
+  };
+
+  const shotRefs = (r: AssetRow) => {
+    const n = String(r.name ?? "").trim();
+    const hits = shotTexts.filter((t) => n && t.includes(n));
+    if (hits.length === 0) return "（本集没有引用该资产的镜头）";
+    return hits.slice(0, 12).join("\n");
+  };
+
+  /** 只写提示词，不动参考图字段；保留每个视角已出的图，避免覆盖掉。 */
+  async function persist(r: AssetRow, anchorText: string, list: AssetView[]) {
+    await api.upsert<AssetRow>(tab, {
+      id: r.id,
+      sheet_prompt: anchorText,
+      views_json: JSON.stringify(list),
+    } as Partial<AssetRow>);
+  }
+
+  async function genPlan(r: AssetRow) {
+    if (planBusy) return;
+    setErr("");
+    setNote("");
+    setPlanBusy(true);
+    try {
+      const res = await api.generate("asset", {
+        project_title: project?.title ?? "",
+        genre: project?.genre ?? "",
+        platform: project?.platform ?? "",
+        style: project?.style_prompt ?? "",
+        world: project?.world ?? "",
+        asset_kind: tab,
+        asset_name: r.name,
+        asset_desc: r.appearance ?? "",
+        shot_refs: shotRefs(r),
+      });
+      const sheet = res.asset_sheet;
+      if (!sheet || !sheet.views || sheet.views.length === 0) {
+        throw new Error("模型没有返回可用的视角提示词，可再点一次，或直接在视角卡片里手写");
+      }
+      const merged = sheet.views.map((v) => ({ ...v }));
+      for (const base of VIEW_PLAN[tab]) {
+        if (!merged.some((x) => x.key === base.key)) merged.push({ ...base });
+      }
+      setAnchor(sheet.anchor ?? "");
+      setViews(merged);
+      await persist(r, sheet.anchor ?? "", merged);
+      await load();
+      setNote(`「${r.name}」提示词已生成：锚点 1 条 + ${sheet.views.length} 个视角`);
+    } catch (e) {
+      setErr(`「${r.name}」提示词生成失败：${errText(e)}`);
+    } finally {
+      setPlanBusy(false);
+    }
+  }
+
+  async function genAll(r: AssetRow) {
+    if (sheetBusy) return;
+    if (!views.some((v) => String(v.prompt ?? "").trim())) {
+      setErr("还没有视角提示词：先点「生成提示词」");
+      return;
+    }
+    setErr("");
+    setNote("");
+    setSheetBusy(true);
+    try {
+      await persist(r, anchor, views);
+      const res = await api.assetSheetGenerate(tab, r.id, undefined, "1024x1024");
+      await load();
+      setNote(
+        res.failed > 0
+          ? `「${r.name}」出图完成 ${res.done}/${res.total}，${res.failed} 张失败：${res.error}`
+          : `「${r.name}」出图完成：${res.done} 张视角图已入库`,
+      );
+      if (!res.ok && res.failed > 0) setErr(res.error || "出图失败");
+    } catch (e) {
+      setErr(`「${r.name}」出图失败：${errText(e)}`);
+    } finally {
+      setSheetBusy(false);
+    }
+  }
+
+  async function genOne(r: AssetRow, v: AssetView) {
+    if (viewBusy) return;
+    if (!String(v.prompt ?? "").trim()) {
+      setErr(`「${v.label ?? v.key}」还没有提示词，先写一句再出图`);
+      return;
+    }
+    setErr("");
+    setNote("");
+    setViewBusy(v.key);
+    try {
+      await persist(r, anchor, views);
+      const res = await api.assetSheetGenerate(tab, r.id, [{ key: v.key, label: v.label, prompt: v.prompt }], "1024x1024");
+      await load();
+      if (res.failed > 0) setErr(`「${v.label ?? v.key}」出图失败：${res.error}`);
+      else setNote(`「${v.label ?? v.key}」已重新出图`);
+    } catch (e) {
+      setErr(`「${v.label ?? v.key}」出图失败：${errText(e)}`);
+    } finally {
+      setViewBusy("");
+    }
+  }
+
+  async function genRef(r: AssetRow) {
+    if (imgBusy) return;
+    setErr("");
+    setNote("");
+    setImgBusy(true);
+    try {
+      await api.assetImageGenerate(tab, r.id);
+      await load();
+      setNote(`「${r.name}」参考图已追加一张`);
+    } catch (e) {
+      setErr(`「${r.name}」参考图生成失败：${errText(e)}`);
+    } finally {
+      setImgBusy(false);
+    }
+  }
+
+  async function saveSheet(r: AssetRow) {
+    setErr("");
+    setNote("");
+    try {
+      await persist(r, anchor, views);
+      await load();
+      setNote("提示词已保存");
+    } catch (e) {
+      setErr(`保存失败：${errText(e)}`);
+    }
+  }
+
+  function updateView(key: string, prompt: string) {
+    setViews((list) => list.map((v) => (v.key === key ? { ...v, prompt } : v)));
+  }
+
+  async function save() {
+    if (!editing || !projectId) return;
+    if (!String(editing.name ?? "").trim()) return;
+    setBusy(true);
+    try {
+      await api.upsert<AssetRow & Character>(tab, { ...editing, project_id: projectId } as Partial<AssetRow & Character>);
+      setEditing(null);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(r: AssetRow) {
+    if (!confirm(`删除「${r.name}」？`)) return;
+    await api.remove(tab, r.id);
+    setSelectedId("");
+    await load();
+  }
+
+  const meta = TABS.find((t) => t.key === tab)!;
+  const tauri = isTauri();
+  const doneViews = views.filter((v) => !!v.image).length;
+  const refs = selected ? refList(selected) : [];
+  const used = selected ? refCount(selected.name) : 0;
+
+  return (
+    <div className="space-y-3">
+      <SectionTitle extra={<span className="text-[12px] text-ink-500">{project ? String(project.title) : ""}</span>}>资产库</SectionTitle>
+
+      <div className="flex flex-wrap items-center gap-1 border-b border-ink-800">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => {
+              setTab(t.key);
+              setErr("");
+              setNote("");
+            }}
+            className={cn(
+              "f2-focus -mb-px border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+              tab === t.key ? "border-ember-500 text-ink-100" : "border-transparent text-ink-500 hover:text-ink-200",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+        <div className="ml-auto flex items-center gap-2 pb-1.5">
+          <div className="relative">
+            <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ink-500" />
+            <Input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder={`搜索${meta.label}`}
+              className="h-7 w-40 pl-6 text-[12px]"
+            />
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setEditing({ name: "", role: "", appearance: "", ref_images: "", voice: "", sheet_prompt: "", views_json: "" })}
+          >
+            <Plus size={13} /> 新增{meta.label}
+          </Button>
+        </div>
+      </div>
+
+      <p className="text-[12px] text-ink-400">{meta.desc}</p>
+
+      {err ? (
+        <div className="rounded-md border border-[#7a3b2e]/70 bg-[#2a1a16]/40 px-3 py-2 text-[12px] leading-5 text-[#e8a68c]">{err}</div>
+      ) : null}
+      {note ? (
+        <div className="rounded-md border border-ember-500/30 bg-ember-500/5 px-3 py-2 text-[12px] leading-5 text-ink-200">{note}</div>
+      ) : null}
+
+      <div className="grid gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
+        {/* 左：资产列表 */}
+        <Card className="flex max-h-[calc(100vh-260px)] flex-col overflow-hidden p-0">
+          <div className="flex items-center justify-between border-b border-ink-800 px-3 py-2">
+            <span className="text-[12px] font-medium text-ink-200">{meta.label}列表</span>
+            <span className="text-[11.5px] text-ink-500">{filtered.length} 个</span>
+          </div>
+          <div className="flex-1 space-y-1.5 overflow-auto p-2">
+            {filtered.length === 0 ? (
+              <p className="px-1 py-6 text-center text-[12px] text-ink-500">
+                {rows.length === 0 ? `还没有${meta.label}` : "没有匹配的资产"}
+              </p>
+            ) : (
+              filtered.map((r) => {
+                const first = refList(r)[0] ?? "";
+                const vs = parseViews(r.views_json, tab);
+                const imgs = vs.filter((v) => !!v.image).length;
+                const active = r.id === selectedId;
+                return (
+                  <button
+                    key={r.id}
+                    onClick={() => {
+                      setSelectedId(r.id);
+                      setErr("");
+                      setNote("");
+                    }}
+                    className={cn(
+                      "f2-focus flex w-full items-start gap-2.5 rounded-md border px-2 py-2 text-left transition-colors",
+                      active ? "border-ember-500/70 bg-ember-500/10" : "border-transparent hover:border-ink-700 hover:bg-ink-900/60",
+                    )}
+                  >
+                    <Thumb src={assetUrl(first)} width={40} height={40} rounded="rounded" placeholder="无图" className="mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[12.5px] font-medium text-ink-100">{r.name}</div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-ink-500">{r.role || r.appearance || "未填写描述"}</div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Badge tone={imgs > 0 ? "accent" : "warn"}>
+                          {imgs}/{vs.length} 视角
+                        </Badge>
+                        {imgs === 0 ? <Badge tone="warn">无图</Badge> : null}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </Card>
+
+        {/* 右：设定板工作台 */}
+        <div className="min-w-0 space-y-3">
+          {!selected ? (
+            <Card className="p-6">
+              <EmptyState
+                title={rows.length === 0 ? `还没有${meta.label}` : `选择左侧一个${meta.label}`}
+                desc={`添加${meta.label}后，点「生成提示词」得到一致性锚点与多视角提示词，再一次出齐设定板。`}
+              />
+            </Card>
+          ) : (
+            <>
+              <Card className="p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[15px] font-semibold text-ink-100">{selected.name}</span>
+                      {selected.role ? <Badge tone="neutral">{selected.role}</Badge> : null}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      <Badge tone={doneViews >= views.length && doneViews > 0 ? "accent" : doneViews > 0 ? "accent" : "warn"}>
+                        已出图 {doneViews}/{views.length}
+                      </Badge>
+                      <Badge tone={refs.length > 0 ? "neutral" : "warn"}>参考图 {refs.length} 张</Badge>
+                      <Badge tone={used > 0 ? "accent" : "neutral"}>{used > 0 ? `本集 ${used} 镜引用` : "本集未引用"}</Badge>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button variant="primary" size="sm" disabled={planBusy || !tauri} onClick={() => void genPlan(selected)} title="按资产描述 + 项目画风生成一致性锚点与各视角提示词">
+                      {planBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} 生成提示词
+                    </Button>
+                    <Button size="sm" disabled={sheetBusy || !tauri} onClick={() => void genAll(selected)} title="按每个视角的提示词逐张出图">
+                      {sheetBusy ? <Loader2 size={13} className="animate-spin" /> : <Layers size={13} />} 全部出图
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={imgBusy || !tauri} onClick={() => void genRef(selected)} title="按描述 + 画风再追加一张参考图（不做视角区分）">
+                      {imgBusy ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} 加参考图
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(selected)}>
+                      编辑
+                    </Button>
+                    <Button size="sm" variant="ghost" className="text-red-400/80 hover:text-red-300" onClick={() => void remove(selected)}>
+                      <Trash2 size={13} />
+                    </Button>
+                  </div>
+                </div>
+
+                {selected.appearance ? (
+                  <p className="mt-2.5 break-words whitespace-pre-wrap border-t border-ink-800 pt-2.5 text-[12.5px] leading-6 text-ink-300">
+                    {selected.appearance}
+                  </p>
+                ) : (
+                  <p className="mt-2.5 border-t border-ink-800 pt-2.5 text-[12px] leading-6 text-ink-500">
+                    未填写描述 —— 提示词只能靠名称推断，建议先在「编辑」里补一句外观。
+                  </p>
+                )}
+
+                <div className="mt-2.5 border-t border-ink-800 pt-2.5">
+                  <Field label="一致性锚点" hint="把不可变的外观压成一句话，出图时每张都强制前置；改这里等于改这个资产的长相">
+                    <Textarea rows={2} value={anchor} onChange={(e) => setAnchor(e.target.value)} placeholder="例如：短发黑发女性，深灰工装外套，左眉尾一道细疤，主色冷灰+暗红围巾" />
+                  </Field>
+                </div>
+              </Card>
+
+              <Card className="p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-800 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Wand2 size={14} className="text-ember-500" />
+                    <span className="text-[13px] font-semibold text-ink-100">视角设定板</span>
+                    <span className="text-[11.5px] text-ink-500">
+                      {views.length} 个视角 · 已出 {doneViews} 张
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="ghost" onClick={() => void saveSheet(selected)} disabled={!tauri}>
+                      保存提示词
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => void genAll(selected)} disabled={sheetBusy || !tauri}>
+                      {sheetBusy ? <Loader2 size={13} className="animate-spin" /> : <Layers size={13} />} 一次出齐
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                  {views.map((v) => (
+                    <div key={v.key} className="rounded-md border border-ink-800 bg-ink-950/40 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-[12.5px] font-medium text-ink-100">{v.label || v.key}</span>
+                          <span className="shrink-0 rounded border border-ink-700 px-1 py-0.5 text-[11px] text-ink-500">{v.key}</span>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!!viewBusy || !tauri}
+                          onClick={() => void genOne(selected, v)}
+                          title={v.image ? "按当前提示词重出这一张" : "出这一张"}
+                        >
+                          {viewBusy === v.key ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />}
+                        </Button>
+                      </div>
+
+                      <div className="mt-2 flex gap-2.5">
+                        <Thumb
+                          src={assetUrl(v.image ?? "")}
+                          width={112}
+                          height={112}
+                          placeholder={viewBusy === v.key ? "生成中…" : "待出图"}
+                          onExpand={v.image ? () => setZoom({ src: assetUrl(v.image ?? ""), caption: `${selected.name} · ${v.label || v.key}` }) : undefined}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <Textarea
+                            rows={5}
+                            value={String(v.prompt ?? "")}
+                            onChange={(e) => updateView(v.key, e.target.value)}
+                            placeholder="该视角的出图提示词；留空则不会出图"
+                            className="text-[11.5px] leading-5"
+                          />
+                        </div>
+                      </div>
+
+                      {v.error ? <p className="mt-1.5 break-words text-[11px] leading-4 text-red-300/90">{v.error}</p> : null}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </>
+          )}
+        </div>
+      </div>
+
+      <Modal
+        open={!!editing}
+        title={`${editing?.id ? "编辑" : "新增"}${meta.label}`}
+        onClose={() => setEditing(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditing(null)}>
+              取消
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => void save()}>
+              保存
+            </Button>
+          </>
+        }
+      >
+        <Field label="名称">
+          <Input autoFocus value={String(editing?.name ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), name: e.target.value }))} />
+        </Field>
+        {tab === "character" ? (
+          <>
+            <Field label="身份 / 定位">
+              <Input value={String(editing?.role ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), role: e.target.value }))} placeholder="主角 / 反派 / 配角" />
+            </Field>
+            <Field label="固定外观串" hint="出图时强制拼接，例如：黑发短寸，灰色工装，右眉疤">
+              <Textarea rows={3} value={String(editing?.appearance ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), appearance: e.target.value }))} />
+            </Field>
+            <Field label="参考图路径" hint="每行一个绝对路径；用设定板出图会自动写回这里">
+              <Textarea rows={3} value={String(editing?.ref_images ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), ref_images: e.target.value }))} />
+            </Field>
+            <Field label="配音音色">
+              <Input value={String(editing?.voice ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), voice: e.target.value }))} placeholder="例如：云希-青年男声" />
+            </Field>
+          </>
+        ) : (
+          <>
+            <Field label="描述">
+              <Textarea rows={4} value={String(editing?.appearance ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), appearance: e.target.value }))} />
+            </Field>
+            <Field label="参考图路径" hint="每行一个绝对路径；用设定板出图会自动写回这里">
+              <Textarea rows={3} value={String(editing?.ref_images ?? "")} onChange={(e) => setEditing((s) => ({ ...(s ?? {}), ref_images: e.target.value }))} />
+            </Field>
+          </>
+        )}
+      </Modal>
+
+      <Lightbox src={zoom?.src ?? null} caption={zoom?.caption} onClose={() => setZoom(null)} />
+    </div>
+  );
+}

@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink-950: #0b0c0e;
+  --color-ink-900: #101216;
+  --color-ink-850: #15181d;
+  --color-ink-800: #1a1e24;
+  --color-ink-700: #242a32;
+  --color-ink-600: #333b46;
+  --color-ink-500: #4a545f;
+  --color-ink-400: #6b7480;
+  --color-ink-300: #949ba5;
+  --color-ink-200: #c3c8cf;
+  --color-ink-100: #e6e9ed;
+  --color-ember-500: #e08a3c;
+  --color-ember-400: #eda65c;
+  --color-ember-300: #f4c088;
+  --font-sans: "Inter", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-600) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-ink-600);
+  border-radius: 999px;
+  border: 2px solid var(--color-ink-950);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.f2-focus:focus-visible {
+  outline: 2px solid var(--color-ember-500);
+  outline-offset: 1px;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: 13px;
+}
+
+textarea {
+  resize: vertical;
+}
