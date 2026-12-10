@@ -1,0 +1,36 @@
+{
+  "name": "f2studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "F2Studio - frame flow: local comic-drama production pipeline",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:unit": "node --test scripts/tests/parse_plan.test.mjs scripts/tests/shot_rebuild.test.mjs scripts/tests/episode_pick.test.mjs scripts/tests/character_bind.test.mjs",
+    "tauri": "tauri",
+    "dev:app": "tauri dev",
+    "build:app": "vite build && tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.1.1",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^2.6.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@tauri-apps/cli": "^2.1.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
