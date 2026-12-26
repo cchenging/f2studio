@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Activity, Copy, DatabaseBackup, FolderOpen, HardDrive, Loader2, Plus, RotateCcw, Settings2, Trash2 } from "lucide-react";
-import { Badge, Button, Card, EmptyState, Field, Input, Modal, SectionTitle, Select, toastSticky } from "../../../components/ui";
+import { Badge, Button, Card, EmptyState, Field, Input, Modal, SectionTitle, toastSticky } from "../../../components/ui";
 import { api, isTauri, type BackupResult, type ModelInfo, type ProviderConfig, type ProviderKind, type StorageInfo } from "../../../lib/api";
 import { cn, fmtSize } from "../../../lib/utils";
-import { KINDS, TIERS, WORKSTATIONS, VENDORS, dirOf, healthOf, isLocalUrl, parseTestAt, testWhenText } from "../shared";
+import { KINDS, VENDORS, dirOf, healthOf, isLocalUrl, parseTestAt, testWhenText } from "../shared";
 import type { SettingsApi } from "../useSettings";
 import { FoldNote } from "../FoldNote";
 import { SaveState } from "../SaveState";
@@ -11,16 +11,11 @@ import { applyProxyPref, loadProxyPref, saveProxyPref, type ProxyPref } from "..
 import { ProviderSection } from "./ProviderSection";
 import { ProviderModal } from "./ProviderModal";
 
-/** 模型通道组：配置总览 + 制作偏好（档位/工位）+ 通道区 + 通道弹窗 */
+/** 模型通道组：配置总览 + 网络代理 + 通道区 + 通道弹窗 */
 export function ModelPanel({ s }: { s: SettingsApi }) {
   const {
   rows,
-  tier,
-  wsModels,
-  saveTier,
-  saveWsModel,
   load,
-  kindLabel,
   } = s;
 
   // 网络代理：默认直连，只有显式开启并填地址才走代理（存 localStorage + 推给后端）
@@ -47,9 +42,6 @@ export function ModelPanel({ s }: { s: SettingsApi }) {
         <div className="flex flex-wrap items-center gap-2">
           <Settings2 size={14} className="text-ink-400" />
           <span className="text-body font-semibold text-ink-100">配置总览</span>
-          <Badge tone={TIERS.some((t) => t.key === tier) ? "accent" : "neutral"}>
-            {TIERS.find((t) => t.key === tier)?.label ?? "未选档位"}
-          </Badge>
           <span className="text-micro text-ink-500">
             共 {rows.length} 条通道 · 已启用 {rows.filter((r) => Number(r.enabled)).length} 条
           </span>
@@ -120,73 +112,6 @@ export function ModelPanel({ s }: { s: SettingsApi }) {
         <FoldNote text="默认直连：不读系统代理，也不读 HTTPS_PROXY 等环境变量。只有这里开启并填了地址时，出图 / 生视频 / 语音请求才走该代理；地址只存在本机，日志里只写「是否启用」，不写地址。" />
       </Card>
 
-      <div className="mt-6">
-        <SectionTitle band extra={<span className="text-body text-ink-500">档位决定默认取向，工位决定具体用谁</span>}>
-          制作偏好
-        </SectionTitle>
-      </div>
-
-      <SectionTitle extra={<span className="text-micro text-ink-500">只改取向，随时可换</span>}>整体档位</SectionTitle>
-
-      <Card className="space-y-2 rounded-card p-5">
-        <div className="flex flex-wrap gap-2">
-          {TIERS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => saveTier(t.key)}
-              title={t.hint}
-              className={cn(
-                "f2-focus rounded-md px-2 py-1 text-micro transition-colors",
-                tier === t.key ? "bg-white/10 text-ink-100" : "bg-ink-950/50 text-ink-400 hover:text-ink-200",
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-micro leading-4 text-ink-500">{TIERS.find((t) => t.key === tier)?.hint ?? ""}</p>
-      </Card>
-      <div className="px-1">
-        <SaveState saved={!!tier} />
-      </div>
-
-      <SectionTitle extra={<span className="text-micro text-ink-500">留空＝跟随档位</span>}>按工位配置模型</SectionTitle>
-
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
-        {WORKSTATIONS.map((w) => {
-          const options = rows.filter((r) => String(r.kind ?? "") === w.kind);
-          const picked = options.find((r) => String(r.id) === (wsModels[w.key] ?? ""));
-          return (
-            <Card key={w.key} className="space-y-2 p-4">
-              <div className="flex items-center gap-2">
-                <span className="text-micro font-medium text-ink-100">{w.label}</span>
-                {options.length === 0 ? <Badge tone="warn">缺通道</Badge> : null}
-                <span className="ml-auto text-micro text-ink-600">{kindLabel(w.kind)}</span>
-              </div>
-              <Select
-                className="h-8 w-full text-micro"
-                value={wsModels[w.key] ?? ""}
-                onChange={(e) => saveWsModel(w.key, e.target.value)}
-                title={w.hint}
-              >
-                <option value="">跟随档位自动</option>
-                {options.map((r) => (
-                  <option key={String(r.id)} value={String(r.id)}>
-                    {String(r.name ?? "")} · {String(r.model ?? "未指定模型")}
-                  </option>
-                ))}
-              </Select>
-              <p className="text-micro leading-4 text-ink-600">
-                {picked ? `当前：${String(picked.model || "未指定模型")}` : w.hint}
-              </p>
-            </Card>
-          );
-        })}
-      </div>
-      <div className="px-1">
-        <SaveState saved={Object.keys(wsModels).length > 0} />
-      </div>
       <ProviderSection s={s} />
       <ProviderModal s={s} />
     </div>

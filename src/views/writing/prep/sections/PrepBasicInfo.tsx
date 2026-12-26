@@ -121,7 +121,7 @@ export function PrepBasicInfo({
             onChange={(v) => onSaveCfg({ model_strategy: v })}
           />
           {/* 2026-12-17 按 PRD：前台不再暴露具体模型通道名（原本这里直接列出「电信 Xing4.1-Preview」），
-              通道改由「设置 → 按工位配置模型」决定，本页只保留策略档位 */}
+              通道改由用户在「设置 → 模型通道」里启用 / 设优先级选择（制作档位与按工位配置已移除），本页只保留策略档位 */}
           {noProvider ? (
             <p className="text-micro leading-4 text-ink-500">还没有可用的文字模型：到「设置」配置</p>
           ) : null}

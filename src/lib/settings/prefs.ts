@@ -28,8 +28,6 @@ export interface PrefEntry {
 /** 全部前端偏好 key（新增偏好时只改这一处） */
 export const PREF_KEYS: PrefEntry[] = [
   // ---- 模型偏好 ----
-  { key: "f2studio.tier", group: "model", label: "模型档位", note: "低/中/高三档默认选择，不涉及通道与 Key" },
-  { key: "f2studio.workstationModels", group: "model", label: "岗位默认模型", note: "各工位记忆的模型选择" },
   // ---- 技能分配 ----
   {
     key: "f2studio.crew.skills",

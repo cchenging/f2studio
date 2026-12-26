@@ -478,7 +478,7 @@ stateDiagram-v2
 | 模型通道 | `kind` 四类（text/image/video/tts），字段 `base_url`、`api_key_enc`（DPAPI 密文）、`model`、`priority`（越小越优先）、`enabled`、`timeout_sec`；命令 `providers_list`、`provider_upsert`、`provider_delete`、`provider_test`、`provider_probe`、`provider_models` |
 | 存储根 | 选择/迁移/备份/恢复；命令 `storage_info/pick_dir/open/set_root/reset_root`、`project_backup`、`project_paths_report` |
 | 网络代理 | 仅当用户在设置页显式开启并填地址才走代理（`localStorage["f2studio.net.proxy"]` → `net_proxy_set`）；后端不再读环境变量或注册表 |
-| 偏好重置 | `src/lib/settings/prefs.ts` 管理 11 个 `f2studio.*` 键，支持按组（model/skills/ui）重置并回读校验 |
+| 偏好重置 | `src/lib/settings/prefs.ts` 管理 9 个 `f2studio.*` 键（原「模型档位」「岗位默认模型」两项已随「制作偏好」区块移除），支持按组（model/skills/ui）重置并回读校验 |
 
 ---
 

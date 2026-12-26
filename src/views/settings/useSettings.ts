@@ -8,12 +8,10 @@
 import { useEffect } from "react";
 import { api } from "../../lib/api";
 import { useSettingsMaint } from "./settingsMaint";
-import { useSettingsPrefs } from "./settingsPrefs";
 import { useSettingsProviders } from "./settingsProviders";
 import { useSettingsStorage } from "./settingsStorage";
 
 export function useSettings() {
-  const prefs = useSettingsPrefs();
   const providers = useSettingsProviders();
   const storage = useSettingsStorage();
   const maint = useSettingsMaint();
@@ -48,10 +46,6 @@ export function useSettings() {
     setTesting: providers.setTesting,
     results: providers.results,
     setResults: providers.setResults,
-    tier: prefs.tier,
-    setTier: prefs.setTier,
-    wsModels: prefs.wsModels,
-    setWsModels: prefs.setWsModels,
     refProbe: maint.refProbe,
     setRefProbe: maint.setRefProbe,
     refBusy: maint.refBusy,
@@ -86,8 +80,6 @@ export function useSettings() {
     setBackupErr: storage.setBackupErr,
     backupCopied: storage.backupCopied,
     setBackupCopied: storage.setBackupCopied,
-    saveTier: prefs.saveTier,
-    saveWsModel: prefs.saveWsModel,
     load: providers.load,
     loadStore: storage.loadStore,
     list: providers.list,

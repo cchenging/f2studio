@@ -6,8 +6,6 @@ import {
   KINDS,
   ProbeState,
   blank,
-  TIERS,
-  WORKSTATIONS,
   VENDORS,
   dirOf,
   healthOf,

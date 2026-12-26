@@ -12,21 +12,6 @@ export const KINDS: { key: ProviderKind; label: string; hint: string }[] = [
 ];
 
 /** 常用厂商预设：选中即回填 base_url 与默认模型，只需再补 API Key */
-/** 制作档位（PRD 页面 8）：只改默认取向，不锁死具体通道；真正用哪条通道由下面「按工位配置」决定 */
-export const TIERS: { key: string; label: string; hint: string }[] = [
-  { key: "fast", label: "极速试稿", hint: "先用便宜快的模型把结构跑通，定稿再换高档" },
-  { key: "balanced", label: "均衡推荐", hint: "默认档：文本走快模型，画面走中档" },
-  { key: "cinema", label: "电影精修", hint: "全程高档模型，慢但稳，适合交片前重跑" },
-];
-
-/** 四个工位与通道类型的对应（PRD §3.1 剧组工位） */
-export const WORKSTATIONS: { key: string; label: string; kind: ProviderKind; hint: string }[] = [
-  { key: "writer", label: "编剧与总控", kind: "text", hint: "大纲 / 正文 / 拆镜指令" },
-  { key: "art", label: "美术与分镜生图", kind: "image", hint: "参考图 / 静帧" },
-  { key: "video", label: "摄制视频", kind: "video", hint: "图生视频（带原生音效的通道优先）" },
-  { key: "audio", label: "视听配音与音效", kind: "tts", hint: "台词配音 / 音效补全" },
-];
-
 export type Vendor = {
   key: string;
   name: string;

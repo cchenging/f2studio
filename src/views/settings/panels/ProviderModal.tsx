@@ -2,7 +2,7 @@ import { Activity, Copy, DatabaseBackup, FolderOpen, HardDrive, Loader2, Plus, R
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, SectionTitle, Select, toastSticky } from "../../../components/ui";
 import { api, isTauri, type BackupResult, type ModelInfo, type ProviderConfig, type ProviderKind, type StorageInfo } from "../../../lib/api";
 import { cn, fmtSize } from "../../../lib/utils";
-import { KINDS, TIERS, WORKSTATIONS, VENDORS, blank, dirOf, healthOf, isLocalUrl, parseTestAt, testWhenText } from "../shared";
+import { KINDS, VENDORS, blank, dirOf, healthOf, isLocalUrl, parseTestAt, testWhenText } from "../shared";
 import type { SettingsApi } from "../useSettings";
 
 /** 新增/编辑通道弹窗（原弹窗原样搬入） */
