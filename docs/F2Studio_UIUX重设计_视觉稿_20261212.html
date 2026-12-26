@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F2Studio · 部门制重设计视觉稿 v3 · 2026-12-12</title>
+<style>
+/* ============ 基础 ============ */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:#131313;color:#9a9a9a;font:13px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei","Noto Sans SC",sans-serif;padding-bottom:80px}
+.mono{font-family:ui-monospace,Consolas,"Cascadia Mono","JetBrains Mono",monospace}
+.wrap{max-width:1420px;margin:0 auto;padding:0 28px}
+a{color:#e8e8e8;text-decoration:none}
+::selection{background:#d8d8d833}
+
+/* ============ 页头 ============ */
+.hero{padding:44px 0 26px;border-bottom:1px solid #2a2a2a}
+.kicker{font:10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:#9a9a9a;margin-bottom:12px}
+h1{color:#d8d8d8;font-size:26px;font-weight:650;letter-spacing:.01em}
+.thesis{margin-top:12px;font-size:15px;color:#d8d8d8;max-width:980px}
+.thesis b{color:#d8d8d8}
+.meta-row{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font:11px/1.6 ui-monospace,Consolas,monospace;color:#9a9a9a}
+.meta-row span{border:1px solid #2a2a2a;background:#1b1b1b;padding:3px 10px;border-radius:999px}
+.meta-row em{color:#d8d8d8;font-style:normal}
+
+/* ============ 导航 ============ */
+nav.topnav{position:sticky;top:0;z-index:50;background:#131313ee;border-bottom:1px solid #2a2a2a;backdrop-filter:blur(6px)}
+nav.topnav .wrap{display:flex;gap:4px;flex-wrap:wrap;padding-top:9px;padding-bottom:9px}
+nav.topnav a{font:11px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:#9a9a9a;padding:7px 11px;border-radius:6px;border:1px solid transparent;white-space:nowrap}
+nav.topnav a:hover{color:#d8d8d8;border-color:#2a2a2a;background:#1b1b1b}
+nav.topnav a.on{color:#d8d8d8;border-color:#d8d8d844;background:#262626}
+
+/* ============ 章节 ============ */
+section{margin-top:52px}
+h2{color:#d8d8d8;font-size:19px;font-weight:640;margin:6px 0 4px}
+.lede{max-width:1020px;margin-bottom:18px;color:#9a9a9a}
+.lede b{color:#d8d8d8;font-weight:600}
+h3{color:#d8d8d8;font-size:14px;font-weight:620;margin:22px 0 8px}
+.card{background:#1b1b1b;border:1px solid #2a2a2a;border-radius:10px;padding:16px 18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+
+/* ============ 表格 ============ */
+table.tbl{width:100%;border-collapse:collapse;font-size:12px;background:#1b1b1b}
+.tbl th{color:#d8d8d8;text-align:left;font-weight:600;background:#202020;border:1px solid #2a2a2a;padding:7px 10px;white-space:nowrap}
+.tbl td{border:1px solid #2a2a2a;padding:7px 10px;vertical-align:top}
+.tbl tr:hover td{background:#202020}
+.tbl .c-new{color:#d8d8d8;font-weight:600;white-space:nowrap}
+.tbl .c-old{color:#9a9a9a}
+
+/* ============ 徽标/提示块 ============ */
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:5px;padding:1px 7px;font-size:11px;border:1px solid #2a2a2a;background:transparent;color:#9a9a9a;white-space:nowrap}
+.badge.ok{color:#679a67}
+.badge.warn{color:#d8d8d8}
+.badge.err{color:#d8d8d8}
+.badge.blue{color:#9a9a9a}
+.hint{border-left:3px solid #9a9a9a;background:#1b1b1b;padding:10px 14px;border-radius:0 8px 8px 0;font-size:12.5px;color:#9a9a9a;margin:10px 0}
+.hint b{color:#d8d8d8}
+.warnbox{border-left:3px solid #d8d8d8;background:#1b1b1b;padding:10px 14px;border-radius:0 8px 8px 0;font-size:12.5px;color:#9a9a9a;margin:10px 0}
+.warnbox b{color:#d8d8d8}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:1px;margin-right:2px}
+.dot.g{background:#679a67}.dot.o{background:#d8d8d8}.dot.r{background:transparent;border:1px solid #d8d8d8;box-sizing:border-box}.dot.k{background:#454545}.dot.b{background:#9a9a9a}
+
+/* ============ 线框：应用窗 ============ */
+.fig-cap{font:10.5px/1.5 ui-monospace,Consolas,monospace;color:#9a9a9a;letter-spacing:.05em;margin:8px 2px 14px;text-align:right}
+.wf{border:1px solid #2a2a2a;border-radius:10px;overflow:hidden;background:#131313;box-shadow:0 10px 30px #00000066}
+.wfwide{overflow-x:auto}
+.wfwide .wf-bar,.wfwide .wf-body{min-width:1240px}
+.wf-bar{display:flex;align-items:center;gap:6px;background:#202020;border-bottom:1px solid #2a2a2a;padding:6px 12px;font:10.5px/1 ui-monospace,Consolas,monospace;color:#6b6b6b}
+.wf-bar .wdot{width:9px;height:9px;border-radius:50%;background:#333333}
+.wf-bar b{color:#9a9a9a;font-weight:500}
+.wf-bar .spacer{flex:1}
+.wf-body{display:flex;min-height:520px}
+.rail{width:212px;flex:none;border-right:1px solid #2a2a2a;background:#1b1b1b;padding:10px 8px;display:flex;flex-direction:column;font-size:12px}
+.rail .brand{font:600 13px/1 ui-monospace,Consolas,monospace;color:#d8d8d8;padding:6px 8px 12px;letter-spacing:.02em}
+.rail .brand .v{color:#6b6b6b;font-weight:400;font-size:10.5px;margin-left:6px}
+.rail .g{font:10px/1 ui-monospace,Consolas,monospace;color:#6b6b6b;letter-spacing:.1em;padding:11px 8px 5px;text-transform:uppercase}
+.rail .ni{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;color:#9a9a9a;margin:1px 0}
+.rail .ni .ic{width:15px;text-align:center;flex:none;opacity:.85}
+.rail .ni.on{background:#d8d8d812;color:#d8d8d8;border:1px solid #d8d8d833}
+.rail .ni.dim{opacity:.55}
+.rail .foot{margin-top:auto;padding:10px 8px;font:10px/1.5 ui-monospace,Consolas,monospace;color:#6b6b6b;border-top:1px solid #2a2a2a}
+.stage{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;height:48px;flex:none;border-bottom:1px solid #2a2a2a;background:#1b1b1b;padding:0 14px}
+.top .crumb{font-size:12.5px;color:#d8d8d8;font-weight:600;white-space:nowrap}
+.prog5{display:flex;align-items:center;gap:0;margin:0 auto;font:11px/1 ui-monospace,Consolas,monospace;color:#6b6b6b}
+.pg{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid #2a2a2a;background:#202020;border-radius:6px;white-space:nowrap}
+.pg+.pg{border-left:none}
+.pg.done{color:#9a9a9a;border-color:#2a2a2a}
+.pg.act{color:#d8d8d8;border-color:#d8d8d855;background:#d8d8d80d}
+.pg .mini{display:inline-flex;gap:3px;margin-left:2px}
+.pg .mini i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.epsel{display:inline-flex;align-items:center;gap:6px;border:1px solid #2a2a2a;background:#202020;border-radius:6px;padding:4px 9px;font-size:11.5px;color:#d8d8d8;white-space:nowrap}
+.epsel .car{color:#6b6b6b;font-size:9px}
+.car{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;display:inline-block;vertical-align:2px;flex:none}
+.car.up{border-top:none;border-bottom:5px solid currentColor}
+.qhelp{width:17px;height:17px;border-radius:50%;border:1px solid #454545;color:#9a9a9a;font-size:10.5px;display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:help}
+.qhelp.on{border-color:#d8d8d8;color:#d8d8d8}
+.content{flex:1;padding:14px;min-width:0;background:#131313;overflow:hidden}
+
+/* ============ 线框：控件 ============ */
+.btn{display:inline-flex;align-items:center;gap:5px;border:1px solid #2a2a2a;background:#262626;color:#d8d8d8;border-radius:6px;padding:5px 11px;font-size:11.5px;white-space:nowrap}
+.btn.primary{background:#d8d8d8;color:#101010;border-color:#d8d8d8;font-weight:600}
+.btn.green{background:#d8d8d8;border-color:#d8d8d8;color:#101010}
+.btn.danger{color:#d8d8d8;border-color:#d8d8d844;background:#d8d8d80f}
+.btn.ghost{background:transparent;color:#9a9a9a}
+.btn.sm{padding:3px 8px;font-size:11px}
+.btn.dis{opacity:.45}
+.inp{display:inline-flex;align-items:center;gap:6px;border:1px solid #2a2a2a;background:#202020;border-radius:6px;padding:5px 9px;color:#6b6b6b;font-size:11.5px;min-width:0}
+.inp.w{flex:1;min-width:120px}
+.inp i{font-style:normal}
+.sel{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-width:96px;border:1px solid #2a2a2a;background:#202020;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#d8d8d8}
+.sel small{color:#6b6b6b;font-size:10px}
+.sel .car{color:#6b6b6b;font-size:9px}
+.ta{border:1px dashed #3a3a3a;background:#1b1b1b;border-radius:7px;padding:9px 11px;font-size:11px;color:#6b6b6b;line-height:1.6}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #2a2a2a;background:#202020;color:#9a9a9a;border-radius:999px;padding:3px 11px;font-size:11px;white-space:nowrap}
+.chip.on{background:#d8d8d814;border-color:#d8d8d855;color:#d8d8d8}
+.tab{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border:1px solid #2a2a2a;border-bottom:none;background:#202020;color:#9a9a9a;font-size:12px;border-radius:7px 7px 0 0}
+.tab.on{background:#262626;color:#d8d8d8;border-color:#d8d8d855;font-weight:600}
+.sw{display:inline-flex;width:30px;height:16px;border-radius:999px;background:#d8d8d833;border:1px solid #d8d8d8;position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:2px;top:1.5px;width:10px;height:10px;border-radius:50%;background:#d8d8d8}
+.sw.off{background:#333333;border-color:#454545}
+.sw.off::after{left:2px;right:auto;background:#6b6b6b}
+.cb{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#9a9a9a}
+.cb i{width:12px;height:12px;border:1px solid #454545;border-radius:3px;background:#202020;display:inline-block;flex:none}
+.cb i.on{background:#d8d8d8;border-color:#d8d8d8;position:relative}
+
+.cb i.rd{border-radius:50%}
+.pill{display:inline-flex;align-items:center;gap:5px;border:none;background:none;padding:0;font-size:11.5px;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.pill.g{color:#9a9a9a}.pill.g::before{background:#679a67}
+.pill.o{color:#9a9a9a}.pill.o::before{background:#d8d8d8}
+.pill.r{color:#d8d8d8;font-weight:600}.pill.r::before{background:transparent;border:1px solid #d8d8d8;box-sizing:border-box}
+.pill.k{color:#9a9a9a}.pill.k::before{background:#454545}
+.pill.b{color:#9a9a9a}.pill.b::before{background:#9a9a9a}
+.wbox{border:1px solid #2a2a2a;background:#1b1b1b;border-radius:9px}
+.wbox.hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #2a2a2a;background:#202020;border-radius:9px 9px 0 0;font-size:12px;color:#d8d8d8;font-weight:600}
+.rowsub{font-size:10.5px;color:#6b6b6b;font-weight:400}
+.row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #242424;font-size:12px;color:#9a9a9a}
+.row:last-child{border-bottom:none}
+.row:hover{background:#202020}
+.row .grow{flex:1;min-width:0}
+.row .name{color:#d8d8d8;font-weight:600}
+.thumb{flex:none;border:1px dashed #454545;background:#1a1a1a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#6b6b6b;font-size:12px;overflow:hidden}
+.thumb.t64{width:64px;height:64px;font-size:16px}
+.thumb.t40{width:40px;height:40px;font-size:11px}
+.thumb.t96{width:112px;height:63px;font-size:12px}
+.thumb.t916{width:52px;height:92px;font-size:11px}
+.thumb.ph{border-style:solid;border-color:#2a2a2a;background:#262626;color:#6b6b6b}
+.nb{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;border-radius:50%;background:#d8d8d8;color:#101010;font:700 10px/1 ui-monospace,Consolas,monospace;flex:none;vertical-align:2px;margin-left:4px}
+.nb.line{position:static}
+.klabel{font:10px/1 ui-monospace,Consolas,monospace;color:#6b6b6b;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+
+/* ============ 标注列表 ============ */
+.ann{background:#1b1b1b;border:1px solid #2a2a2a;border-radius:10px;padding:14px 16px;margin-top:14px}
+.ann h4{font:11px/1 ui-monospace,Consolas,monospace;color:#9a9a9a;letter-spacing:.14em;margin-bottom:10px;text-transform:uppercase}
+.ann li{list-style:none;display:flex;gap:9px;margin:7px 0;font-size:12.5px;align-items:flex-start}
+.ann li .n{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;border-radius:50%;background:#d8d8d8;color:#101010;font:700 10.5px/1 ui-monospace,Consolas,monospace;flex:none;margin-top:2px}
+.ann li b{color:#d8d8d8}
+.ann li .vs{color:#d8d8d8}
+.ann li .to{color:#d8d8d8}
+.ann li em{color:#9a9a9a;font-style:normal}
+code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:#202020;border:1px solid #2a2a2a;border-radius:4px;padding:0 5px;color:#d8d8d8}
+
+/* ============ 前后对比 ============ */
+.vs-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.vs-col h3{margin-top:0;display:flex;align-items:center;gap:8px;font-size:14px}
+.vs-col.before h3{color:#d8d8d8}
+.vs-col.after h3{color:#d8d8d8}
+.wf.dim{opacity:.75}
+.ro-tag{position:absolute;top:38px;left:50%;transform:translateX(-50%);z-index:5;border:1px solid #d8d8d855;color:#d8d8d8;background:#131313cc;border-radius:999px;padding:3px 14px;font:11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.2em}
+.vs-list{margin-top:12px;font-size:12.5px}
+.vs-list li{list-style:none;margin:7px 0;display:flex;gap:8px;align-items:flex-start}
+.vs-tag{flex:none;border-radius:5px;padding:1px 8px;font:10.5px/1.7 ui-monospace,Consolas,monospace;letter-spacing:.05em}
+.vs-tag.fix{background:#d8d8d80d;color:#d8d8d8;border:1px solid #d8d8d833}
+.vs-tag.mv{background:#d8d8d814;color:#d8d8d8;border:1px dashed #d8d8d855}
+.vs-tag.cut{background:#d8d8d815;color:#d8d8d8;border:1px solid #d8d8d844}
+.vs-tag.keep{background:#202020;color:#9a9a9a;border:1px solid #2a2a2a}
+
+/* ============ 令牌色板 ============ */
+.swatch{display:inline-flex;align-items:center;gap:7px;margin:0 14px 8px 0;font:11px/1 ui-monospace,Consolas,monospace;color:#9a9a9a}
+.swatch i{width:26px;height:18px;border-radius:4px;border:1px solid #454545;display:inline-block}
+.empty-demo{border:1px dashed #454545;border-radius:9px;background:#1b1b1b;padding:26px;text-align:center;color:#9a9a9a;font-size:12px}
+.empty-demo .big{font-size:22px;color:#6b6b6b;margin-bottom:6px}
+.gridlay{display:grid;gap:8px}
+.split-h{display:flex;gap:12px}
+.split-h>*{min-width:0}
+footer{margin-top:64px;border-top:1px solid #2a2a2a;padding-top:18px;font:11px/1.7 ui-monospace,Consolas,monospace;color:#6b6b6b}
+@media (max-width:1000px){.vs-grid,.grid2,.grid3{grid-template-columns:1fr}.rail{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ================= 页头：方案总览 ================= -->
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">F2STUDIO · ROLE-BASED LAYOUT REDESIGN · WIREFRAME SPEC v3 · 2026-12-12</div>
+    <h1>F2Studio 部门制重设计视觉稿</h1>
+    <p class="thesis"><b>主张：菜单即岗位——每个一级入口对应一个真实职务的工作台，打开后 3 行内必须能操作。</b><br>
+    11 个菜单重排为 <b>10 个一级项（8 个职务部门 + 技能包 + 设置）</b>；筹备+剧本合并为「编剧」，v2 起以项目为单位把全季集数按分节纵向铺开、就地编辑、支持批量补齐；选角从只读看板重做为可操作工作台（改名「选角导演」）；资产页收窄为「美术指导（场景+道具）」，说明文字全部收进「?」帮助浮层。控件名逐项核对自 <code>src/views/*.tsx</code>，线框里没有虚构功能。</p>
+    <div class="meta-row">
+      <span>交付性质：<em>纯前端导航+布局重构</em>，不动后端/库表/提示词</span>
+      <span>画布基准：<em>1360 × 900</em>应用窗</span>
+      <span>回应反馈：<em>选角空白 / 说明墙 / 菜单不像部门 / 逐集选择低效</em></span>
+      <span>修订：<em>v3</em>（v2：去图标装饰与营销腔 · 部门改职务名 · 技能包/设置提为一级 · 项目级铺开+批量；v3：黑白为主色 · 绿色仅作状态点缀）</span>
+      <span>口径文档：<em>F2Studio_专业部门与流程.md</em></span>
+</div>
+
+    <div style="margin-top:22px">
+      <div class="kicker" style="margin-bottom:8px">00 / 一级菜单 · 阶段映射总表</div>
+      <table class="tbl">
+        <tr><th style="width:110px">一级菜单</th><th style="width:130px">覆盖原菜单</th><th style="width:96px">层级</th><th>核心工作区（全部为真实控件）</th><th style="width:120px">五段进度归属</th></tr>
+        <tr><td class="c-new">制片人</td><td class="c-old">项目</td><td>项目级</td><td>立项/建集 · 开工检查五项（通道→项目→建集→剧本→选角定妆） · 剧集健康列表 · 备份与存储 · 全局画风提示词</td><td>—（不计入）</td></tr>
+        <tr><td class="c-new">编剧</td><td class="c-old">筹备＋剧本<em>（合并）</em></td><td>项目级铺开<br>按集操作</td><td>项目级步骤 选题 / 世界观设定 / 分集规划 ·「剧本」视图＝全季按集分节纵向铺开、集内左大纲右正文就地编辑 · 页顶常驻操作栏（选中集单集组 + 批量组带真实计数与预检） · 左缘集号锚点导航</td><td><span class="dot g"></span>剧本</td></tr>
+        <tr><td class="c-new">选角导演</td><td class="c-old">选角<em>（重做）</em></td><td>项目级</td><td>角色卡墙（2列·缩略图64px·无按集前置） · 详情抽屉（小传/外观锚点/三视图/候选对比·设为定妆/音色） · 「本集出场」仅为筛选之一</td><td><span class="dot o"></span>选角</td></tr>
+        <tr><td class="c-new">美术指导</td><td class="c-old">资产<em>（改名收窄）</em></td><td>项目级</td><td>只管场景+道具：卡片库 · 搜索/筛选 · 详情抽屉（提示词/参考图/主图）</td><td>并入选角段（美术前置）</td></tr>
+        <tr><td class="c-new">分镜师</td><td class="c-old">分镜</td><td>项目铺开<br>按集操作</td><td>整季镜头按集头分隔顺序铺开 · 卡片/表格/画布三视图 · 拆镜写入 · 重组提示词 · 跨集复制 · 生产向导（只读） · 四节点确认条</td><td><span class="dot o"></span>分镜</td></tr>
+        <tr><td class="c-new">摄影</td><td class="c-old">摄制</td><td>项目级队列</td><td>静帧/视频/配音三产线 tab · 范围默认全项目（行带集列） · 批量出图/配音/生视频 · 候选版本 · 任务面板</td><td><span class="dot b"></span>摄制<em>（3 小点）</em></td></tr>
+        <tr><td class="c-new">剪辑</td><td class="c-old">成片</td><td>按集交付</td><td>合成前缺项 · 逐镜时间轴（转场/叠化/字幕/音效） · 合成参数 · 成片结果</td><td><span class="dot k"></span>成片</td></tr>
+        <tr><td class="c-new">场务</td><td class="c-old">生成记录</td><td>项目级</td><td>任务台账（重试/取消/异常展开） · 待确认变更（接受/回退） · 脏标记链路</td><td>—（不计入）</td></tr>
+        <tr><td class="c-new">技能包</td><td class="c-old">技能包<em>（提为一级）</em></td><td>全局</td><td>11 份阶段提示词只读预览 + 复制（不提供在线编辑）</td><td>—（不计入）</td></tr>
+        <tr><td class="c-new">设置</td><td class="c-old">设置<em>（提为一级）</em></td><td>全局</td><td>模型通道四类 tab/健康四态 · 存储位置/备份 · 全局开关</td><td>—（不计入）</td></tr>
+</table>
+</div>
+
+    <div class="grid3" style="margin-top:16px;grid-template-columns:repeat(4,1fr)">
+      <div class="card"><b style="color:#d8d8d8">铁律 1 说明收进「?」</b><br><span style="font-size:12px">说明性文字一律折叠到标题旁的帮助浮层；首屏 3 行内必须出现可操作区。现资产页的 6 层说明全部入浮层。</span></div>
+      <div class="card"><b style="color:#d8d8d8">铁律 2 尺寸下限</b><br><span style="font-size:12px">列表列宽 ≥340px · 缩略图 ≥64px · 原生 select 一律换成可搜索下拉。现搜索框 180px、行图 40px 全部升格。</span></div>
+      <div class="card"><b style="color:#d8d8d8">铁律 3 空态带主按钮</b><br><span style="font-size:12px">每个空状态必须给出下一步的主操作按钮，不是纯文字。选角导演空态直接顶「＋ 新建角色」。</span></div>
+      <div class="card"><b style="color:#d8d8d8">铁律 4 项目级铺开 + 克制表达</b><br><span style="font-size:12px">集数/镜头/角色默认按项目全量纵向铺开，不以「先选一集」为前提；状态一律「文字＋色点」，不用 emoji、不留彩色胶囊墙（对齐 DaVinci / Premiere 的密度）。</span></div>
+</div>
+</div>
+</header>
+
+<!-- ================= v2 变更记录 ================= -->
+<section id="s-changelog" style="padding-top:34px">
+  <div class="kicker">CHANGE LOG · v2–v3 · 2026-12-12</div>
+  <h2>变更记录（v2 重画 + v3 配色，本轮用户反馈 → 落点）</h2>
+  <p class="lede">1–6 为 v2 相对 v1 的全部改动；7 为 v3 配色轮。正文各节已按此同步重做，非局部补丁。</p>
+  <table class="tbl">
+    <tr><th style="width:180px">变更</th><th>内容</th><th style="width:150px">落点章节</th></tr>
+    <tr><td>1. 视觉去装饰</td><td>全稿图标/表情符号清零，导航与按钮改纯文字；配色由橙色工具风改为中性灰阶 + 单一低饱和强调色（v3 定为状态绿，见第 7 行），状态一律「文字＋色点」；文案去营销腔（删「一键」「帮你」类句式与堆叠横幅）。</td><td>全文 + 01 布局规范（token 表）</td></tr>
+    <tr><td>2. 部门名 → 职务名</td><td>制片办→制片人 · 编剧部→编剧 · 选角部→选角导演 · 美术组→美术指导 · 分镜师（不变） · 摄制组→摄影 · 后期部→剪辑 · 场务台账→场务。</td><td>侧栏、标注、对比图、路由与风险节全量同步</td></tr>
+    <tr><td>3. 技能包/设置提级</td><td>撤销「工具」分组，技能包、设置成为两个独立一级项；侧栏共 10 个一级项。</td><td>11 技能包·设置 / 12 导航与路由</td></tr>
+    <tr><td>4. 编剧页重做</td><td>废除「选一集→左大纲右正文」：全季集数按集分节纵向铺开、集内左大纲(1/3)右正文(2/3)就地编辑；操作按钮不再每集重复，改为页顶常驻操作栏——点集即选中，单集组作用于选中集，批量组带真实计数与预检；左缘集号锚点导航；项目共性信息收顶部只出现一次。</td><td>03 编剧（整节重画）</td></tr>
+    <tr><td>5. 项目级铺开贯彻</td><td>选角导演卡墙无按集前置；分镜师整季镜头按集头分隔铺开；摄影任务队列默认全项目范围；门禁 门 2→3 / 3→4 / 4→5 改为<b>按集独立放行</b>（第 1 集定稿即可进分镜，不等全季）。</td><td>04 / 07 / 08 / 13</td></tr>
+    <tr><td>6. 版本与口径</td><td>标题、页脚升 v2；新增本节；旧版备份为 _v1_backup.html（仅评审辅助，非交付物）。</td><td>页首 / 页尾</td></tr>
+    <tr><td>7. v3 配色（两轮反馈：「用黑白配色，绿色为点缀」→「黑白为主色，绿色参照现软件的用法」）</td><td>界面全部交给黑白灰：强调/选中/主按钮/链接/焦点一律<b>白色反相</b>（主按钮白底黑字、选中=白字+白描边）；<b>绿色退到纯状态语义</b>——只标「就绪/完成/通过/已采用」（色点+状态文字），密度与现软件 emerald 用法一致；进行中=白点、缺项/失败/危险=白字加粗+空心点、未开始/未知=灰点；红 #b05c5c、琥珀、蓝 #4f7ca8/#8fb4d9 全部退场，全稿唯一彩色为状态绿；次文/弱文去蓝味（#9a9a9a/#6b6b6b）。</td><td>01 token 表 + 全文</td></tr>
+  </table>
+</section>
+
+<!-- ================= 导航 ================= -->
+<nav class="topnav" id="topnav">
+  <div class="wrap">
+    <a href="#s-rules">01 布局规范</a>
+    <a href="#s-producer">02 制片人</a>
+    <a href="#s-writer">03 编剧</a>
+    <a href="#s-casting">04 选角导演</a>
+    <a href="#s-compare">05 选角前后对比</a>
+    <a href="#s-art">06 美术指导</a>
+    <a href="#s-board">07 分镜师</a>
+    <a href="#s-shoot">08 摄影</a>
+    <a href="#s-post">09 剪辑</a>
+    <a href="#s-ledger">10 场务</a>
+    <a href="#s-tools">11 技能包 · 设置</a>
+    <a href="#s-routing">12 导航与路由</a>
+    <a href="#s-risk">13 未改动与风险</a>
+</div>
+</nav>
+<main class="wrap">
+
+<!-- ==================================================== -->
+<!-- 01 全局布局规范 -->
+<!-- ==================================================== -->
+<section id="s-rules">
+  <div class="kicker">01 / GLOBAL LAYOUT SPEC</div>
+  <h2>全局布局规范：四条铁律 + 项目级铺开 + 视觉 token</h2>
+  <p class="lede">下面每个职务页线框都遵守同一骨架：<b>左职务栏（212px）→ 顶栏（五段进度＋集锚点）→ 页头（一行：标题＋状态＋「?」）→ 工作区</b>。说明性文字只出现在「?」浮层或折叠内，主区第一屏永远是可操作控件；列表默认呈现项目全量、纵向滚动，「集」只作锚点与筛选，不作进入前提。</p>
+
+  <div class="wf" style="min-width:0">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>app-shell 骨架（所有部门页共用）</b><span class="spacer"></span><span>1360 × 900 基准窗</span></div>
+    <div class="wf-body" style="min-height:400px">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0 本地单机</span></div>
+        <div class="g">制片</div>
+        <div class="ni dim">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni on">编剧</div>
+        <div class="ni dim">选角导演</div>
+        <div class="ni dim">美术指导</div>
+        <div class="ni dim">分镜师</div>
+        <div class="ni dim">摄影</div>
+        <div class="ni dim">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni dim">场务</div>
+        <div class="ni dim">技能包</div>
+        <div class="ni dim">设置</div>
+        <div class="foot">Scope 徽标：全局 · 项目 · 剧集</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">编剧</span>
+          <span class="epsel">第 3 集 · 大漠夜袭<span class="car"></span></span>
+          <div class="prog5">
+            <span class="pg act">剧本 <span class="mini"><i style="background:#679a67"></i><i style="background:#679a67"></i><i style="background:#d8d8d8"></i></span></span>
+            <span class="pg">选角</span>
+            <span class="pg">分镜</span>
+            <span class="pg">摄制 <span class="mini"><i style="background:#679a67" title="静帧"></i><i style="background:#679a67" title="视频"></i><i style="background:#454545" title="配音"></i></span></span>
+            <span class="pg">成片</span>
+</div>
+          <span class="qhelp on" title="本页帮助浮层：这个部门管什么、顺序与门控口径、常见问题">?</span>
+</div>
+        <div class="content">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;font-size:11.5px">
+            <div class="wbox" style="padding:12px"><span class="nb" style="margin:0 6px 0 0">1</span><b style="color:#d8d8d8">首屏 3 行内见操作</b><br><span class="rowsub">第一屏必须有按钮/输入框/列表行，说明全部进「?」浮层<span class="nb">2</span></span></div>
+            <div class="wbox" style="padding:12px"><span class="nb" style="margin:0 6px 0 0">3</span><b style="color:#d8d8d8">尺寸下限</b><br><span class="rowsub">列表列 ≥340px · 缩略图 ≥64px · 原生 select → 可搜索下拉</span></div>
+            <div class="wbox" style="padding:12px"><span class="nb" style="margin:0 6px 0 0">4</span><b style="color:#d8d8d8">空态 = 主按钮</b><br><span class="rowsub">没数据时展示下一步按钮（可搜索下拉<span class="nb">5</span>示意）</span></div>
+            <div class="wbox" style="padding:12px"><span class="nb" style="margin:0 6px 0 0">6</span><b style="color:#d8d8d8">状态 = 文字 + 色点</b><br><span class="rowsub">绿=就绪/完成（全稿唯一彩色）· 白=进行/当前 · 空心点=缺项/待处理 · 灰=未开始；不用 emoji、不堆彩色胶囊<span class="nb">7</span></span></div>
+</div>
+          <div style="display:flex;gap:10px;margin-top:10px">
+            <div class="empty-demo" style="flex:1">这个项目还没有角色<br><span class="btn primary" style="margin-top:8px">＋ 新建角色</span></div>
+            <div style="flex:1">
+              <div class="klabel">可搜索下拉（替代原生 select）</div>
+              <div class="sel" style="width:100%"><span>搜索通道 / 输入即筛…</span><span class="car"></span></div>
+              <div class="wbox" style="margin-top:4px;box-shadow:0 8px 20px #000a">
+                <div class="row" style="background:#d8d8d80a"><span class="grow"><b style="color:#d8d8d8">DeepSeek · 文本</b> <span class="pill g">可用</span></span><span class="rowsub">1203ms</span></div>
+                <div class="row"><span class="grow">Ollama · qwen2.5 <span class="pill k">未测</span></span></div>
+                <div class="row"><span class="grow">电信 Xing-Video <span class="pill r">不通</span></span><span class="rowsub">鉴权失败</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">骨架示意 · 顶栏五段进度常驻；集选择器只做锚点跳转与「当前集」参照，不是进入工作区的前提（v2）</div>
+
+  <div class="ann">
+    <h4>全局规范标注</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>首屏可操作区前置</b>。<span class="vs">现状：资产页首屏被开工检查条/蓝色横幅/入门折叠/口径说明/出场清单 6 层说明占满才见工作区。</span><span class="to">改后：页头只留「标题＋状态徽章＋?」一行，第 2 行即工具条，第 3 行即列表。</span></span></li>
+      <li><span class="n">2</span><span><b>「?」帮助浮层</b>：承载「这个部门管什么 / 顺序与门控口径 / 术语解释」。浮层内容就是现在散落在各页的说明文字原文，零删除、只收纳。浮层内可放跳转按钮（如「去设置补通道」）。</span></li>
+      <li><span class="n">3</span><span><b>尺寸下限</b>：列宽 ≥340px、缩略图 ≥64px。<span class="vs">现状：三栏 grid-cols-[300px_1fr_344px]、搜索框 180px、角色行缩略图 40px。</span><span class="to">改后：左列表列 344px 起、搜索框占满工具条、卡片缩略图 64px（美术指导场景/道具封面 112×63）。</span></span></li>
+      <li><span class="n">4</span><span><b>空态带主操作</b>。<span class="vs">现状：选角页弱匹配为 0 时整页只剩「这个项目还没有角色」文字。</span><span class="to">改后：每个空态给唯一主按钮，文案即下一步动作。</span></span></li>
+      <li><span class="n">5</span><span><b>可搜索下拉</b>统一组件：通道选择（现散布在筹备/剧本/摄制多页的原生 <code>&lt;select&gt;</code>）换成「搜索+健康态」下拉；视频/语音通道没有可用项时行内直接给「去设置新增」。</span></li>
+      <li><span class="n">6</span><span><b>状态表达收敛</b>：状态一律「文字＋色点」呈现（绿=就绪/完成/通过——全稿唯一彩色，密度对齐现软件 emerald 的用法；白=进行中/当前；空心点+加粗白字=缺项/失败/危险；灰=未开始/未知），界面强调（选中/主按钮/链接/焦点）一律用白的反相，不用彩色；去掉 emoji 图标、满屏彩色胶囊与说明横幅的堆叠。界面图标统一为单色细线或纯文字（对齐 DaVinci / Premiere / Avid 的密度与克制）。</span></li>
+      <li><span class="n">7</span><span><b>以项目为单位铺开</b>：列表与工作区默认呈现项目全量（全季集数、全项目队列），纵向滚动代替「先选一集」；集选择器仅作定位锚点；批量入口按缺口计数聚合（缺 N → 全部生成）。</span></li>
+</ul>
+</div>
+
+  <h3>视觉 token（v3 色板：黑白为主，绿只作状态点缀；去蓝/红/琥珀）</h3>
+  <div class="card">
+    <div class="rowsub" style="margin-bottom:6px">底色与边框（由浅入深的层叠关系不变，色相去暖）：</div>
+    <span class="swatch"><i style="background:#131313"></i>#131313 画布底</span>
+    <span class="swatch"><i style="background:#1b1b1b"></i>#1b1b1b 面板</span>
+    <span class="swatch"><i style="background:#202020"></i>#202020 表层/行 hover</span>
+    <span class="swatch"><i style="background:#262626"></i>#262626 控件底</span>
+    <span class="swatch"><i style="background:#2a2a2a"></i>#2a2a2a 边框/分隔</span>
+    <div class="rowsub" style="margin:8px 0 6px">文字三档（层级只靠明度，不靠颜色）：</div>
+    <span class="swatch"><i style="background:#d8d8d8"></i>#d8d8d8 主文（标题/选中/数值）</span>
+    <span class="swatch"><i style="background:#9a9a9a"></i>#9a9a9a 次文（正文/控件）</span>
+    <span class="swatch"><i style="background:#6b6b6b"></i>#6b6b6b 弱文（占位/辅助）</span>
+    <div class="rowsub" style="margin:8px 0 6px">强调与语义（v3：界面只靠黑白灰；彩色仅一族——绿色只出现在「就绪/完成/通过/已采用」状态位，参照现软件 emerald 的用法，不做界面强调）：</div>
+    <span class="swatch"><i style="background:#d8d8d8;border:1px solid #454545"></i>#d8d8d8 白＝界面强调（选中/主按钮/焦点——主按钮白底黑字反相）</span>
+    <span class="swatch"><i style="background:#e8e8e8"></i>#e8e8e8 链接/hover（近白）</span>
+    <span class="swatch"><i style="background:#679a67"></i>#679a67 状态绿（仅就绪/完成/通过/已采用：色点＋状态文字，全稿唯一彩色）</span>
+    <span class="swatch"><i style="background:transparent;border:1px solid #d8d8d8"></i>空心点＋加粗白字＝缺项/失败/危险（不用红）</span>
+    <span class="swatch"><i style="background:#454545"></i>#454545 灰点（未开始/未知）</span>
+    <div class="rowsub" style="margin-top:8px">字号四级：<b style="color:#d8d8d8">20px</b> 页面标题 · <b style="color:#d8d8d8">16px</b> 区块标题 · <b style="color:#d8d8d8">13px</b> 正文/控件 · <b style="color:#d8d8d8">12px</b> 辅助/标注。未测/未知用灰并写明「未知 · 需确认」，不假装。</div>
+    <div class="rowsub" style="margin-top:8px"><b style="color:#d8d8d8">映射到现有 Tailwind token（按角色改值、不改结构）：</b>accent 系两个值（原橙色强调）→ 界面白：主按钮/选中 #d8d8d8、链接/hover #e8e8e8（反相白承担强调，不用彩色）；ready 系绿色值 → 状态绿 #679a67——<b>保持现软件 emerald 的状态语义与密度不动</b>（就绪/完成/通过/已采用的色点与状态文字，全稿唯一彩色）；error 系红色值 → 白字加粗+空心点（不用红底红字）；背景系四级（canvas / panel / surface / control）→ #131313 / #1b1b1b / #202020 / #262626；border 系边框值 → #2a2a2a；text 系次文/主文两档 → #9a9a9a / #d8d8d8，另加弱文档 #6b6b6b；进行中语义点用白点。实现时只改 tailwind.config 的 CSS 变量与少量类名，不动组件结构。禁止大面积纯白块与彩色徽章堆叠；除绿色一族外全稿不出现其他彩相。</div>
+  </div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 02 制片人 -->
+<!-- ==================================================== -->
+<section id="s-producer">
+  <div class="kicker">02 / PRODUCER OFFICE — 原「项目」</div>
+  <h2>制片人：立项、全局健康、备份、数据</h2>
+  <p class="lede">项目级总控台。回答三个问题：<b>这个项目的钱和数据在哪（存储/备份）、离开工还差几步（开工检查五项）、各集推进到哪了（集列表健康列）</b>。原项目页的「九阶段静态条」已删（源码注释：避免误导），本页用真实进度取代。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>制片人</b><span class="spacer"></span><span>1360×900 · 全局 + 项目 双层</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div>
+        <div class="ni on">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">制片人 <span class="nb">1</span></span>
+          <span class="epsel">大漠镖局 · 12 集<span class="car"></span></span>
+          <div class="prog5">
+            <span class="pg">剧本</span><span class="pg">选角</span><span class="pg">分镜</span><span class="pg">摄制 <span class="mini"><i style="background:#454545"></i><i style="background:#454545"></i><i style="background:#454545"></i></span></span><span class="pg">成片</span>
+</div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div style="display:grid;grid-template-columns:minmax(340px,430px) 1fr;gap:12px">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;gap:8px"><span class="btn primary">＋ 新建项目 <span class="nb">2</span></span><span class="btn">编辑项目</span><span class="btn danger">删除</span></div>
+              <div class="wbox">
+                <div class="wbox hd">开工检查 · 通道→项目→建集→剧本→选角定妆 <span class="nb" style="margin-left:auto">3</span></div>
+                <div class="row"><span class="pill g">完成</span><span class="grow">通道 · 已启用 文本2 图2 视频1 语音1</span><span class="btn sm ghost">去设置</span></div>
+                <div class="row"><span class="pill g">完成</span><span class="grow">项目 · 当前「大漠镖局」</span><span class="btn sm ghost">项目</span></div>
+                <div class="row"><span class="pill g">完成</span><span class="grow">建集 · 共 12 集</span><span class="btn sm ghost">分集规划</span></div>
+                <div class="row"><span class="pill o">进行中</span><span class="grow">剧本 · 第3集正文还是空的</span><span class="btn sm">去写剧本 <span class="nb">4</span></span></div>
+                <div class="row"><span class="pill r">未开始</span><span class="grow">选角定妆 · 待定妆：林渡、老镖头</span><span class="btn sm">去选角</span></div>
+</div>
+              <div class="empty-demo" style="padding:16px"><span class="rowsub">全部完成且用户收起后 → 顶栏一条「开工检查已收起 · 点此展开」，不常驻（现状行为保留）</span></div>
+</div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="wbox" style="flex:1">
+                <div class="wbox hd">本剧 · 剧集列表（列宽≥340）<span class="nb" style="margin-left:auto">5</span><span class="btn sm" style="margin-left:8px">＋ 添加 <span class="nb">6</span></span></div>
+                <div class="row" style="background:#202020;font-size:10.5px;color:#6b6b6b"><span style="width:44px">集号</span><span class="grow">标题</span><span style="width:64px">正文</span><span style="width:64px">分镜</span><span style="width:88px">五段进度</span><span style="width:96px">操作</span></div>
+                <div class="row"><span style="width:44px">01</span><span class="grow name">沙海迷城</span><span style="width:64px">1124 字</span><span style="width:64px">18 镜</span><span style="width:88px"><span class="dot g" title="剧本"></span><span class="dot g" title="选角"></span><span class="dot g" title="分镜"></span><span class="dot o" title="摄制：静帧done视频run"></span><span class="dot k" title="成片"></span></span><span style="width:96px"><span class="btn sm ghost">进入</span></span></div>
+                <div class="row"><span style="width:44px">02</span><span class="grow name">镖魂初醒</span><span style="width:64px">986 字</span><span style="width:64px">21 镜</span><span style="width:88px"><span class="dot g"></span><span class="dot g"></span><span class="dot o"></span><span class="dot k"></span><span class="dot k"></span></span><span style="width:96px"><span class="btn sm ghost">进入</span></span></div>
+                <div class="row"><span style="width:44px">03</span><span class="grow name">大漠夜袭 <span class="pill b">当前</span></span><span style="width:64px;color:#d8d8d8">空</span><span style="width:64px">—</span><span style="width:88px"><span class="dot o"></span><span class="dot k"></span><span class="dot k"></span><span class="dot k"></span><span class="dot k"></span></span><span style="width:96px"><span class="btn sm ghost">进入</span> <span class="btn sm ghost danger">删除</span></span></div>
+                <div class="rowsub" style="padding:6px 12px">删除集 confirm：级联移除其下镜头与产物（后端软删，台账可查）</div>
+</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="wbox" style="padding:12px"><span class="klabel">数据与备份 <span class="nb">7</span></span><span class="rowsub">db 42.7MB · C:\…\data</span><br><span class="btn sm" style="margin-top:6px">备份项目</span> <span class="btn sm ghost">打开数据目录</span> <span class="btn sm ghost">切换存储位置</span></div>
+                <div class="wbox" style="padding:12px"><span class="klabel">全局画风提示词 <span class="nb">8</span></span><div class="ta" style="margin-top:6px">国漫厚涂，大漠黄昏，暖橙色调…</div><span class="rowsub">「编辑项目」弹窗内字段，拼进出图提示词前缀；改动会标脏下游</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">制片人线框 · 编号 1–8 对应下方标注 · 左：项目级总控；右：集列表 + 数据区</div>
+  <div class="ann">
+    <h4>交互标注 · 制片人</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>页头一行化</b>：面包屑「制片人」+ 当前项目选择器常驻。<em>与现状差</em>：原项目页顶部多条说明条收进 <span class="qhelp" style="width:14px;height:14px;font-size:9px">?</span>。</span></li>
+      <li><span class="n">2</span><span><b>＋ 新建项目</b>（主按钮，真实文案「新建项目」）。弹窗一次填全字段（源码纪律：不再建完还编辑两次），含「全局画风提示词」。</span></li>
+      <li><span class="n">3</span><span><b>开工检查五项</b>：复用 <code>StartChecklist</code>的真实数据链（通道→项目→建集→剧本→选角定妆），每项带状态＋<em>跳转</em>按钮。跳转仍走 <code>f2-goto</code>事件，prep 类落点带步骤（见路由节）。<em>与现状差</em>：从资产/项目页顶部横幅升级为制片人页主区，且可在设置里全局开关。</span></li>
+      <li><span class="n">4</span><span><b>「去写剧本」直达编剧·剧本视图并滚动定位到该集正文区块</b>——原「去写剧本」跳筹备再切剧本的两次跳转合并为一次。</span></li>
+      <li><span class="n">5</span><span><b>剧集列表列宽 ≥340px</b>，五段进度用五个状态小点悬出段名；空/0 值直接白字加粗显示「空」，不伪装完成（源码纪律：0 不等于完成）。<em>与现状差</em>：现项目页集卡只有状态标记，看不出卡在哪段。</span></li>
+      <li><span class="n">6</span><span><b>＋ 添加（建集）</b>：建集校验沿用真实规则——占位文本、同名、集号冲突不许静默落库，行内提示。</span></li>
+      <li><span class="n">7</span><span><b>数据与备份</b>：「备份项目」调后端 <code>project_backup</code>（先 checkpoint 再 VACUUM INTO 出单文件快照 <code>project.备份-YYYYMMDD-HHmmss.db</code>，完成后给「已校验：备份库项目数与源库一致」徽标 + 打开所在目录）。<em>与现状差</em>：从设置页深处提到制片人首屏，备份是制片职责。</span></li>
+      <li><span class="n">8</span><span><b>全局画风提示词</b>只读摘要 + 点击进弹窗编辑；改动后下游资产/静帧标 stale（联动场务页脏标记链）。</span></li>
+</ul>
+</div>
+</section>
+<!-- ==================================================== -->
+<!-- 03 编剧 -->
+<!-- ==================================================== -->
+<!-- ==================================================== -->
+<!-- 03 编剧 -->
+<!-- ==================================================== -->
+<section id="s-writer">
+  <div class="kicker">03 / SCREENWRITER — 原「筹备」＋「剧本」</div>
+  <h2>编剧：全季按集铺开 + 顶部常驻操作栏，选中哪集就操作哪集</h2>
+  <p class="lede">「筹备」「剧本」两个菜单合并为一个入口。前三个步骤 tab 仍是项目级（选题 / 世界观设定 / 分集规划，原控件整体搬迁）；原「单集大纲 / 正文 / 定稿」三步不再做成先选一集的左右双栏，而是<b>「剧本」视图内全季集数按集分节、纵向铺开、就地编辑</b>。点任一集区块＝选中该集，页顶常驻操作栏随即对它生效；缺项统计与批量补齐聚合到项目层。画风、集数、角色引用等项目共性信息只在顶部共用区出现一次。</p>
+
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>编剧 ·「剧本」视图 — 全季 12 集铺开（当前选中 EP03）</b><span class="spacer"></span><span>1360 × 900</span></div>
+    <div class="wf-body" style="min-height:660px">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0 本地单机</span></div>
+        <div class="g">制片</div>
+        <div class="ni dim">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni on">编剧</div>
+        <div class="ni dim">选角导演</div>
+        <div class="ni dim">美术指导</div>
+        <div class="ni dim">分镜师</div>
+        <div class="ni dim">摄影</div>
+        <div class="ni dim">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni dim">场务</div>
+        <div class="ni dim">技能包</div>
+        <div class="ni dim">设置</div>
+        <div class="foot">Scope 徽标：全局 · 项目 · 剧集</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">编剧 · 剧本</span>
+          <span class="epsel">定位 EP03<span class="car"></span></span>
+          <div class="prog5">
+            <span class="pg act">剧本 5/12 <span class="mini"><i style="background:#679a67" title="大纲"></i><i style="background:#679a67" title="正文"></i><i style="background:#d8d8d8" title="定稿"></i></span><span class="nb">7</span></span>
+            <span class="pg">选角 12/20</span>
+            <span class="pg">分镜 18 镜</span>
+            <span class="pg">摄制 <span class="mini"><i style="background:#679a67" title="静帧"></i><i style="background:#d8d8d8" title="视频"></i><i style="background:#454545" title="配音"></i></span></span>
+            <span class="pg">成片</span>
+</div>
+          <span class="qhelp" title="本页帮助浮层：步骤口径、状态机、门 2→3 规则">?</span>
+</div>
+        <div class="content">
+          <div style="display:flex;gap:6px;margin-bottom:10px">
+            <span class="tab">选题</span><span class="tab">世界观设定</span><span class="tab">分集规划<span class="nb">2</span></span><span class="tab on">剧本 · 全季 12 集<span class="nb">1</span></span>
+</div>
+
+          <div style="display:flex;gap:12px;align-items:center;border:1px solid #2a2a2a;background:#1b1b1b;border-radius:8px;padding:8px 12px;font-size:11.5px;margin-bottom:8px">
+            <span class="klabel" style="margin:0">项目共用区<span class="nb">2</span></span>
+            <span style="color:#d8d8d8;font-weight:600">沙海迷城 · 12 集</span>
+            <span>画风：写实厚涂沙漠风（全局提示词，<b style="color:#d8d8d8">在此编辑</b>，各集不重复）</span>
+            <span>角色 20（已定妆 12，<b style="color:#d8d8d8">选角导演</b>）</span>
+            <span>状态：定稿 4 · 缺正文 7 · 缺大纲 5</span>
+</div>
+
+          <div style="position:sticky;border:1px solid #d8d8d844;background:#202020;border-radius:8px;padding:9px 12px;font-size:11.5px;margin-bottom:10px">
+            <span class="klabel" style="margin:0">常驻操作栏 · sticky<span class="nb">3</span></span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+              <span style="color:#d8d8d8;font-weight:600">选中：EP03 大漠夜袭</span><span class="pill o">正文编辑中</span>
+              <span class="btn sm">生成大纲（重跑）</span><span class="btn sm">生成正文（重跑）</span><span class="btn sm primary">定稿（体检后锁）</span><span class="btn sm ghost">解锁</span><span class="btn sm danger">删除本集</span>
+              <span style="flex:1"></span>
+              <span class="rowsub">项目批量</span>
+              <span class="btn sm">补齐全部缺大纲（5）</span><span class="btn sm">补齐全部缺正文（7）</span><span class="btn sm">全部定稿（可锁 4）</span>
+</div>
+            <div class="rowsub" style="margin-top:5px">批量提交前 SubmitForecast 预告「7 条任务 × text 通道」＋「中止」；单集任务是独立 job，可在场务页重试/取消。</div>
+</div>
+
+          <div style="display:flex;gap:10px">
+            <div style="flex:none;width:52px;border:1px dashed #3a3a3a;border-radius:8px;padding:6px 0;font:10.5px/1 ui-monospace,Consolas,monospace;color:#6b6b6b;text-align:center"><span class="klabel" style="margin:0 0 4px">锚点<span class="nb">4</span></span><div style="margin-top:6px">EP01</div><div style="margin-top:5px">EP02</div><div style="margin-top:5px;color:#d8d8d8;font-weight:700;border:1px solid #d8d8d855;border-radius:4px;padding:1px 0">EP03</div><div style="margin-top:5px">EP04</div><div style="margin-top:5px;color:#454545">EP05</div><div style="margin-top:3px;color:#454545">…EP12</div></div>
+
+            <div style="flex:1;min-width:0">
+              <div style="border:1px solid #2a2a2a;background:#1b1b1b;border-radius:8px;padding:7px 12px;font-size:11.5px;display:flex;gap:10px;align-items:center;margin-bottom:8px">
+                <b style="color:#d8d8d8">EP01 · 入沙海</b><span class="pill g">已定稿</span><span class="rowsub">大纲 386 字 · 正文 2,910 字 · script_hash a1f3…（只读）</span><span class="rowsub" style="margin-left:auto">需改动：选中本集，顶部栏「解锁」</span>
+</div>
+
+              <div style="border:1px solid #2a2a2a;background:#1b1b1b;border-radius:8px;padding:9px 12px;font-size:11.5px;margin-bottom:8px">
+                <div style="display:flex;gap:10px;align-items:center;margin-bottom:7px"><b style="color:#d8d8d8">EP02 · 沙底回声</b><span class="pill o">已有大纲</span><span class="rowsub">大纲 412 字 · 正文未写</span></div>
+                <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px">
+                  <div class="ta" style="min-height:150px">节拍：1 沙暴后坠坑 · 2 初见壁画 · 3 水源陷阱 · 4 队友分歧 · 5 钩子：壁画人名＝外婆<br><span class="rowsub">就地编辑 · min-height 360px（示意压缩）</span></div>
+                  <div class="empty-demo" style="padding:16px;border-style:dashed;font-size:11.5px">本集正文为空<br><span class="btn primary sm" style="margin-top:6px">生成正文 · EP02<span class="nb">6</span></span><div class="rowsub" style="margin-top:5px">空态例外：主按钮留在缺的那格里</div></div>
+</div>
+</div>
+
+              <div style="border:1px solid #d8d8d844;background:#1b1b1b;border-left:3px solid #d8d8d8;border-radius:8px;padding:9px 12px;font-size:11.5px;margin-bottom:8px">
+                <div style="display:flex;gap:10px;align-items:center;margin-bottom:7px"><b style="color:#d8d8d8">EP03 · 大漠夜袭</b><span class="pill o">正文编辑中</span><span class="rowsub">3,468 字 · 8 场</span><span class="badge">已选中 · 操作栏作用于本集<span class="nb">5</span></span></div>
+                <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px">
+                  <div class="ta" style="min-height:210px;border-style:dashed">1 夜袭营地：骆驼惊群，林去追<br>2 沙丘伏线：手电闪过＝有人先到<br>3 分屏：外婆手记 vs 现场壁画<br>4 冲突：队长下令弃装备<br>5 钩子：手记夹层掉出旧照片<br><span class="rowsub">大纲列＝1/3 宽 · 点入即编辑，随滚动保持可见</span></div>
+                  <div style="min-height:210px;border:1px solid #2a2a2a;border-radius:7px;background:#161616;padding:9px 11px;font:11px/1.75 ui-monospace,Consolas,monospace;color:#9a9a9a">
+                    <div style="color:#d8d8d8">场 3-1 · 夜 · 外 · 营地边缘</div>
+                    <div>林（低声）：那边有人先到了。</div>
+                    <div>队长（按住她手腕）：先报人数。</div>
+                    <div>（手电光在沙丘脊线一闪。）</div>
+                    <div>场 3-2 · 夜 · 外 · 沙丘背风坡 ……</div>
+                    <div style="color:#6b6b6b">场 3-3 · 场 3-4 · 场 3-5 …（略）</div>
+                    <div style="margin-top:6px"><span class="btn sm">展开全部 8 场 · 就地编辑</span><span class="rowsub" style="margin-left:8px">正文列＝2/3 宽 · 首屏 8–10 行摘要<span class="nb">5</span></span></div>
+</div>
+</div>
+</div>
+              <div class="rowsub" style="text-align:center">EP04 – EP12 同构继续铺开（上下滚动）· 每集状态 draft → outlined → scripted → locked，仅集头显示一次 · 字段与 invoke 均沿用<span class="nb">8</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">编剧 ·「剧本」视图线框 · 编号 1–8</div>
+
+  <div class="ann"><h4>交互标注 · 编剧</h4><ul>
+    <li><span class="n">1</span><span><b>步骤 tab 合并</b>：选题 / 世界观设定 / 分集规划三个项目级步骤照搬 PrepView 全部控件（目标平台、题材预设、生成设定、导出立项单等）；原「单集大纲 / 正文 / 定稿」三个剧集级步骤合并为「剧本 · 全季」视图。<em>与现状差</em>：现在筹备、剧本是两个菜单，且剧本页必须先选一集。</span></li>
+    <li><span class="n">2</span><span><b>项目共用区（共性共用）</b>：画风提示词、集数、角色引用、状态计数各只出现一次；画风改动仍走全局 project meta（现实现），点「选角导演」跳角色总览。<em>与现状差</em>：v1 稿每集头部重复操作按钮与信息，视觉噪音大——已按评审意见收拢。</span></li>
+    <li><span class="n">3</span><span><b>常驻操作栏（本轮定稿的交互模型）</b>：点任一集区块＝选中它（区块转强调色描边、左侧锚点高亮、栏内显示「选中：EPxx 标题」）；「生成大纲 / 生成正文 / 定稿 / 解锁 / 删除本集」五个单集按钮作用于选中集，未选中时置灰。批量组按项目缺口计数，SubmitForecast 先报「N 条 × 通道」再执行；定稿前弹 StepGate 体检（真实弹窗），过门口径按集判定。<em>与现状差</em>：现在每集的操作散在左右栏内部，一次只能处理一集，也看不到全季缺口。</span></li>
+    <li><span class="n">4</span><span><b>集锚点列</b>：EP 号竖排常驻左缘，点击=滚动跳转，滚动位置高亮「可视集」；选中集（操作对象）与可视集（滚动位置）是两个状态，强调色只描选中集。窄窗口折叠为顶部横排。<em>与现状差</em>：现在集切换靠顶栏下拉逐集选。</span></li>
+    <li><span class="n">5</span><span><b>集内左右分栏 + 高度下限</b>：左＝大纲（约 1/3 宽，min-height 360px，节拍列表就地编辑），右＝正文（约 2/3 宽，min-height 360px，首屏 8–10 行摘要，「展开全部 · 就地编辑」进入全文编辑态）。已定稿集折叠成单行只读，不占屏幕。<em>与现状差</em>：直接回应「宽度够高度不够、看不到内容」——区块高度按一屏 2–3 集设计，大纲正文并排同时可见。</span></li>
+    <li><span class="n">6</span><span><b>空态例外</b>：某集大纲或正文为空时，缺的那一格内保留唯一主按钮（如「生成正文 · EP02」），作用对象就是本集；有内容的集不重复放按钮，统一走顶部操作栏——铁律「空态带主操作」与「操作常驻一处」各管各的场景。</span></li>
+    <li><span class="n">7</span><span><b>门 2→3 按集放行</b>：任一集正文非空且 status=locked 即进选角/分镜视野（script_hash 按集记录，沿用现有字段），其余集不阻塞；顶栏进度「剧本 5/12」即定稿集数，mini 三点=大纲/正文/定稿的整季完成度。<em>与现状差</em>：现在门禁按“本集”跑，v2 把“可逐集放行”写明并铺到顶栏。</span></li>
+    <li><span class="n">8</span><span><b>只改呈现，不改数据</b>：outline / script / script_hash / status 字段与 invoke 全不动；「全季铺开」只是把 ScriptView 的单集视图变成按集列表渲染＋选中态上移，保存防抖与冲突提示沿用现有实现；长季（几十集）需虚拟滚动（见风险节）。</span></li>
+</ul></div>
+</section>
+<!-- ==================================================== -->
+<!-- 04 选角导演 -->
+<!-- ==================================================== -->
+<section id="s-casting">
+  <div class="kicker">04 / CASTING DIRECTOR — 重做：从只读看板到角色工作台</div>
+  <h2>选角导演：可操作的角色工作台</h2>
+  <p class="lede">现「选角」是只读看板：全页仅「刷新 / 去资产页编辑 / 去分镜」三个跳转，行内操作只有「去定妆」；弱匹配为 0 命中时整页空白。重做后与美术指导同构——<b>卡墙 + 右侧抽屉</b>：建角色、写小传、钉锚点、出三视图、比候选、设定妆，全部在本页闭环，无需先选集。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>选角导演 · 当前视图：角色卡墙 + 林渡详情抽屉</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni on">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">选角导演</span>
+          <span class="epsel">第 3 集 · 大漠夜袭<span class="car"></span><span class="nb">1</span></span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg act">选角 3/5</span><span class="pg">分镜</span><span class="pg">摄制 <span class="mini"><i style="background:#454545"></i><i style="background:#454545"></i><i style="background:#454545"></i></span></span><span class="pg">成片</span></div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div style="display:grid;grid-template-columns:minmax(430px,1fr) 380px;gap:12px">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="inp w">搜索角色名 / 定位 / 锚点关键词<span class="nb">2</span></span>
+                <span class="btn primary">＋ 新建角色<span class="nb">3</span></span>
+</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <span class="chip on">全部 9</span><span class="chip">就绪 3</span><span class="chip">未就绪 6</span><span class="chip">本集出场 5<span class="nb">4</span></span><span class="chip">未定妆 2</span>
+                <span class="rowsub" style="margin-left:auto">定妆进度 3 / 9 · 本集门禁 3 / 5 <span class="nb">5</span></span>
+</div>
+              <div class="gridlay" style="grid-template-columns:1fr 1fr">
+                <div class="wbox" style="padding:10px;border-color:#679a6788;background:#262626">
+                  <div style="display:flex;gap:10px"><span class="thumb t64"></span>
+                    <div class="grow"><b style="color:#d8d8d8">林渡</b> <span class="nb">6</span><br>
+                      <span class="rowsub">主角 · 年轻刀客</span><br>
+                      <span class="pill g">就绪</span> <span class="pill b">本集出场</span></div>
+</div>
+                  <div class="rowsub" style="margin-top:8px">锚点 · 23s前改 · 出图 4/5 视角 · 定妆：正面全身 <br><span class="btn sm ghost">打开详情</span></div>
+</div>
+                <div class="wbox" style="padding:10px">
+                  <div style="display:flex;gap:10px"><span class="thumb t64"></span>
+                    <div class="grow"><b style="color:#d8d8d8">老镖头</b><br><span class="rowsub">配角 · 镖局头目</span><br><span class="pill o">缺定妆</span> <span class="pill b">本集出场</span></div>
+</div>
+                  <div class="rowsub" style="margin-top:8px">锚点 · 出图 0/5 视角<br><span class="btn sm">出三视图定妆</span></div>
+</div>
+                <div class="wbox" style="padding:10px">
+                  <div style="display:flex;gap:10px"><span class="thumb t64"></span>
+                    <div class="grow"><b style="color:#d8d8d8">沙盗首领</b><br><span class="rowsub">反派</span><br><span class="pill r">缺锚点</span></div>
+</div>
+                  <div class="rowsub" style="margin-top:8px">就绪=锚点+定妆，两项皆缺 · 出图 0/5<br><span class="btn sm ghost">补锚点</span></div>
+</div>
+                <div class="wbox" style="padding:10px;border-style:dashed;display:flex;align-items:center;justify-content:center;min-height:104px;color:#6b6b6b;font-size:11.5px">＋ 新建角色（卡墙末尾常驻占位卡）<span class="nb">7</span></div>
+</div>
+              <div class="rowsub">行式列表为次视图（工具条右侧「卡墙/列表」小切换，列宽同样 ≥340px）</div>
+</div>
+            <div class="wbox" style="border-color:#2a2a2a;box-shadow:-8px 0 24px #0008">
+              <div class="wbox hd">林渡 · 详情抽屉<span class="pill g" style="margin-left:8px">就绪</span><span class="nb" style="margin-left:auto">8</span><span style="color:#6b6b6b">×</span></div>
+              <div style="padding:10px 12px;display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:hidden">
+                <div>
+                  <div class="klabel">小传（身份/性格/目标）<span class="nb">9</span></div>
+                  <div class="ta" style="min-height:52px">年轻刀客，沉默寡言，为查镖失之夜…（世界观入库自动预填，可改）</div>
+</div>
+                <div>
+                  <div class="klabel">外观锚点（40–70 字 · 逐字进每条出图提示词）<span class="nb">10</span></div>
+                  <div class="ta" style="min-height:44px;border-style:solid;color:#9a9a9a">黑发束红绳，左眉断痕，青布镖师服，窄刀…</div>
+                  <div style="display:flex;gap:6px;margin-top:6px"><span class="btn sm primary">保存锚点</span><span class="btn sm ghost">从设定重新带入</span></div>
+</div>
+                <div>
+                  <div class="klabel">定妆（三视图）<span class="nb">11</span></div>
+                  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+                    <div style="text-align:center"><span class="thumb ph" style="width:100%;height:74px;font-size:10px">正面全身</span><span class="pill g" style="margin-top:3px">当前定妆</span></div>
+                    <div style="text-align:center"><span class="thumb ph" style="width:100%;height:74px;font-size:10px">45°侧面</span></div>
+                    <div style="text-align:center"><span class="thumb ph" style="width:100%;height:74px;font-size:10px">背面全身</span></div>
+                    <div style="text-align:center;border:1px dashed #454545;border-radius:6px;padding-top:24px" class="rowsub">＋补视角</div>
+</div>
+                  <div style="display:flex;gap:6px;margin-top:7px"><span class="btn sm green">出三视图定妆</span><span class="btn sm ghost">追加参考图</span><span class="rowsub" style="align-self:center">第一张自动设为定妆</span></div>
+</div>
+                <div>
+                  <div class="klabel">候选图并排对比 · 选「设为定妆」<span class="nb">12</span></div>
+                  <div style="display:flex;gap:6px">
+                    <span class="thumb ph" style="width:74px;height:98px;font-size:10px;border-color:#679a67">候选A 已采用</span>
+                    <span class="thumb ph" style="width:74px;height:98px;font-size:10px">候选B</span>
+                    <span class="thumb ph" style="width:74px;height:98px;font-size:10px">候选C</span>
+                    <span class="thumb ph" style="width:74px;height:98px;font-size:9px">分镜回流·草案</span>
+</div>
+                  <div class="rowsub" style="margin-top:5px">单击选中 · 双击看大图 · 按钮「设为定妆」（拼片需二次确认）· 每版留档不删</div>
+</div>
+                <div style="border-top:1px solid #242424;padding-top:8px">
+                  <div class="klabel">音色（配音产线用）<span class="nb">13</span></div>
+                  <div style="display:flex;gap:6px"><span class="sel" style="flex:1"><small>配音音色</small>男声·低沉<span class="car"></span></span><span class="btn sm ghost">试听</span></div>
+</div>
+                <div style="display:flex;gap:8px;margin-top:auto">
+                  <span class="btn ghost sm">查出场集</span><span class="btn ghost sm">去分镜</span><span class="rowsub" style="align-self:center">定妆状态实时回写门禁 2→3</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">选角导演线框 · 左：2 列角色卡墙（缩略图 64px）＋全宽搜索＋筛选 chip；右：详情抽屉 · 编号 1–13</div>
+  <div class="ann">
+    <h4>交互标注 · 选角导演</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>顶栏集选择器＝锚点参照（v2）</b>：角色是项目级资产，本页全量铺开、无按集前置；顶栏集只提供「本集出场」chip 的计数对象与门禁参照，切集不锁编辑。</span></li>
+      <li><span class="n">2</span><span><b>全宽搜索框</b>（≥列表列宽 340px，替代现 180px 小框）：搜名称/定位/锚点文本，即输即筛。</span></li>
+      <li><span class="n">3</span><span><b>＋ 新建角色</b>主按钮常驻工具条——现选角页零创建入口（要建角色必须跳资产页），重做后本页闭环。</span></li>
+      <li><span class="n">4</span><span><b>筛选 chip</b>：全部 / 就绪 / 未就绪 / 本集出场 / 未定妆，替代现「本集出场|全季角色|未就绪」三 tab，可叠加搜索词。</span></li>
+      <li><span class="n">5</span><span><b>定妆进度 + 本集门禁</b>双计数上头栏；顶栏五段进度「2 选角」段同步显示 3/5——按集独立计数（EP01 有自己的出场名单与门禁，不等同季）。门禁 2→3 口径不变：<em>该集出场角色逐一有 casting_ref（锚点非空且定妆已采用）</em>；ref_images 非空≠已定妆（现口径写进「?」浮层）。</span></li>
+      <li><span class="n">6</span><span><b>角色卡</b>（2 列、缩略图 64px）：名称、定位、就绪徽章（<span class="pill g">就绪</span>=锚点+定妆齐 / <span class="pill o">缺定妆</span> / <span class="pill r">缺锚点</span>）、本集出场徽章、出图 n/m 视角、锚点修改时间；缺哪项徽章即哪项，<em>点徽章直达抽屉对应小节</em>。</span></li>
+      <li><span class="n">7</span><span><b>卡墙末尾占位卡</b>「＋新建角色」：非空态也给创建入口，滚动到底不迷路。</span></li>
+      <li><span class="n">8</span><span><b>详情抽屉</b>（点卡片滑入，宽 380px，× 或 Esc 关闭）：以下 9–13 全在其中。</span></li>
+      <li><span class="n">9</span><span><b>小传编辑</b>：身份/性格/目标——世界观设定步（编剧2）入库的角色自动预填，这里只是终稿位；现选角页此列只读、要「去资产页编辑」。</span></li>
+      <li><span class="n">10</span><span><b>外观锚点 textarea</b>（40–70 字，hint 照搬资产页现文案「压成一句话逐字进提示词」）；保存即写 <code>appearance_prompt</code>，锚点变更将下游静帧标 stale（联动场务）。资产页右栏的「统一补锚点」入口保留在 chip 行右侧的批量菜单里。</span></li>
+      <li><span class="n">11</span><span><b>出三视图定妆</b>（真实按钮名，正/3⁄4侧/背三视角，第一张自动设为定妆）＋「追加参考图」「补视角」（面部特写/服饰细节，现视角骨架原样）。执行走图像通道，busy 态显示「生成中」。</span></li>
+      <li><span class="n">12</span><span><b>候选对比条</b>：同一视角多版并排（每版留档，含分镜页回流的「草案」），单击选中、按钮「设为定妆」；对宽高比≥1.4 且宽≥1200 的拼片给二次确认（现有防误伤逻辑）。「已采用」徽章与定妆徽章语义分离：定妆=门禁采用版，已采用=分镜当前用版图。</span></li>
+      <li><span class="n">13</span><span><b>音色</b>：角色级音色选择+试听（现资产页右栏字段整体搬入），决定摄影配音产线的角色默认音色。</span></li>
+</ul>
+</div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 05 选角导演 改造前后对比 -->
+<!-- ==================================================== -->
+<section id="s-compare">
+  <div class="kicker">05 / CASTING DIRECTOR — BEFORE vs AFTER</div>
+  <h2>选角导演：改造前 vs 改造后（对应反馈一「选角到底什么用，里面也不能操作」）</h2>
+  <div class="vs-grid">
+    <div class="vs-col before">
+      <h3>改造前 · 只读看板（CastingView 现状）</h3>
+      <div class="wf dim" style="position:relative;min-height:430px">
+        <div class="ro-tag">只 读</div>
+        <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>选角看板</b><span class="spacer"></span><span class="badge">已定妆 3/5</span></div>
+        <div class="content" style="padding:12px">
+          <div class="rowsub" style="margin-bottom:8px">页面按钮仅有：「刷新」「去资产页编辑」「去分镜」——<b style="color:#d8d8d8">全页 0 个编辑控件</b></div>
+          <div class="wbox">
+            <div class="wbox hd">状态条：已定稿 / 正文已有尚未定稿 / 还没有剧本正文 <span class="btn sm ghost" style="margin-left:auto">去看剧本</span><span class="btn sm ghost">去剧本定稿</span></div>
+            <div class="row" style="background:#202020;font-size:10.5px;color:#6b6b6b"><span class="grow">角色</span><span style="width:90px">定位</span><span style="width:90px">外观锚点</span><span style="width:70px">定妆</span><span class="grow">外观描述</span><span style="width:120px">操作</span></div>
+            <div class="row"><span class="grow name">林渡</span><span style="width:90px">主角</span><span style="width:90px"><span class="pill g">已有锚点</span></span><span style="width:70px"><span class="pill g">已定妆</span></span><span class="grow rowsub">黑发束红绳，左眉断痕…（截断省略号）</span><span style="width:120px"><span class="btn sm ghost">去定妆</span></span></div>
+            <div class="row"><span class="grow name">老镖头</span><span style="width:90px">配角</span><span style="width:90px"><span class="pill g">已有锚点</span></span><span style="width:70px"><span class="pill o">未定妆</span></span><span class="grow"></span><span style="width:120px"><span class="btn sm ghost">去定妆</span></span></div>
+</div>
+          <div class="empty-demo" style="margin-top:10px;border-style:solid;background:transparent">
+            <b style="color:#d8d8d8">最痛路径复现</b>：出场判定=正文含角色名弱匹配；弱匹配 0 命中（没剧本/改名/群像戏）时——「本集出场 0」，表体空白，仅剩一行文字 <b style="color:#d8d8d8">「这个项目还没有角色 · 去资产页建角色」</b>，无筛选可用、无卡片、无按钮语义。<span class="nb">A</span>
+</div>
+</div>
+</div>
+      <ul class="vs-list">
+        <li><span class="vs-tag cut">问题 A</span><span>「本集出场」弱匹配失败即全页空白——打开什么都看不见，这正是「选角到底什么用」的直接来源。</span></li>
+        <li><span class="vs-tag cut">问题 B</span><span>所有操作都是「去别的页」：编辑去资产页、定妆去资产页、写正文去剧本页——本页只剩看。</span></li>
+        <li><span class="vs-tag cut">问题 C</span><span>表格行缩略图缺失、描述截断，「外观锚点」列只有「有/无」两态标记，看不到内容。</span></li>
+</ul>
+</div>
+    <div class="vs-col after">
+      <h3>改造后 · 可操作工作台（完整线框见 04 节）</h3>
+      <div class="wf" style="min-height:430px">
+        <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>选角导演</b><span class="spacer"></span><span class="pill g">门禁 3/5</span></div>
+        <div class="content" style="padding:12px">
+          <div style="display:flex;gap:8px;margin-bottom:8px"><span class="inp w">搜索角色名 / 定位 / 锚点</span><span class="btn primary">＋ 新建角色</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:8px"><span class="chip on">全部 9</span><span class="chip">就绪 3</span><span class="chip">未就绪 6</span><span class="chip">本集出场 5</span><span class="chip">未定妆 2</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="wbox" style="padding:9px"><div style="display:flex;gap:8px"><span class="thumb t64"></span><div><b style="color:#d8d8d8">林渡</b> <span class="pill g">就绪</span><br><span class="pill b">本集出场</span> <span class="rowsub">出图 4/5</span></div></div><span class="btn sm" style="margin-top:7px;width:100%;justify-content:center">打开详情</span></div>
+            <div class="wbox" style="padding:9px"><div style="display:flex;gap:8px"><span class="thumb t64"></span><div><b style="color:#d8d8d8">老镖头</b> <span class="pill o">缺定妆</span><br><span class="pill b">本集出场</span></div></div><span class="btn sm green" style="margin-top:7px;width:100%;justify-content:center">出三视图定妆</span></div>
+</div>
+          <div class="empty-demo" style="margin-top:8px;padding:14px">
+            弱匹配 0 命中时：默认退回「全部」视图继续可干活 + 顶部一条横幅「本集出场名单待确认」＋按钮「按正文重算出场」＋「手动勾选出场角色」<span class="nb">D</span>
+</div>
+</div>
+</div>
+      <ul class="vs-list">
+        <li><span class="vs-tag fix">修复 A</span><span>页面主体永远是全项目角色卡墙，「本集出场」只是筛选 chip 之一——<b>弱匹配失败不再导致空白页</b>，只影响徽章与横幅。</span></li>
+        <li><span class="vs-tag fix">修复 B</span><span>建角色/编小传/写锚点/出三视图/设定妆/选音色全部本页闭环；「去资产页编辑」按钮删除，资产页角色 tab 同时撤下（搬入本页）。</span></li>
+        <li><span class="vs-tag fix">修复 C</span><span>缩略图 64px 有图即显定妆图；锚点悬出全文；每卡直接暴露缺项徽章，点徽章直达抽屉小节。</span></li>
+        <li><span class="vs-tag keep">保留</span><span>「已定妆 X/Y」门禁口径、正文弱匹配算法、跳转聚焦角色的 sessionStorage 机制（现有键沿用，语义不变，落点改为本页抽屉）。</span></li>
+</ul>
+</div>
+</div>
+  <div class="hint" style="margin-top:14px"><b>D · 出场名单兜底</b>：「按正文重算出场」即现有弱匹配重跑；「手动勾选出场角色」把判定权交回用户（写回出场集合），门计数随之刷新——两个动作都不改后端，只调现有 <code>episode_cast</code>口径的读写。</div>
+</section>
+<!-- ==================================================== -->
+<!-- 06 美术指导 -->
+<!-- ==================================================== -->
+<section id="s-art">
+  <div class="kicker">06 / ART DIRECTOR — 原「资产」改名收窄：只管场景 + 道具</div>
+  <h2>美术指导：卡片式场景/道具库（回应反馈二「交互一点不好用、区域太小」）</h2>
+  <p class="lede">角色 tab 整体迁往选角导演后，本页只剩场景与道具——正好做减法：<b>6 层说明全部收进「?」浮层，三栏压成「卡墙 + 抽屉」两段式</b>，搜索框升为全宽、行缩略图 40px 升为 112×63 封面卡。交互与选角导演同构，两页同一套逻辑。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>美术指导 · 当前视图：场景库（抽屉展开：大漠商道）</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni on">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">美术指导</span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg act">选角</span><span class="pg">分镜</span><span class="pg">摄制 <span class="mini"><i style="background:#454545"></i><i style="background:#454545"></i><i style="background:#454545"></i></span></span><span class="pg">成片</span></div>
+          <span class="btn sm ghost">更多 · 音频素材 <span class="car"></span><span class="nb">1</span></span>
+          <span class="qhelp on">?</span>
+</div>
+        <div class="content">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px">
+            <span class="tab on">场景 6</span><span class="tab">道具 4</span>
+            <span class="inp w" style="margin-left:12px;max-width:420px">搜索场景名称 / 环境描述<span class="nb">2</span></span>
+            <span class="btn primary">＋ 新增场景<span class="nb">3</span></span>
+</div>
+          <div style="display:flex;gap:6px;margin-bottom:10px">
+            <span class="chip on">全部 6</span><span class="chip">就绪 4</span><span class="chip">未就绪 2</span><span class="chip">无图 1</span>
+            <span style="margin-left:auto"></span>
+            <span class="btn sm">生成提示词</span><span class="btn sm">批量补齐提示词（2）<span class="nb">4</span></span>
+</div>
+          <div style="display:grid;grid-template-columns:minmax(430px,1fr) 372px;gap:12px">
+            <div class="gridlay" style="grid-template-columns:1fr 1fr">
+              <div class="wbox">
+                <span class="thumb" style="width:100%;height:120px;border-radius:9px 9px 0 0">大全景 / 反打机位 / 环境细节</span>
+                <div style="padding:9px 11px"><b style="color:#d8d8d8">大漠商道</b> <span class="pill g">就绪</span> <span class="pill b">本集在用</span><span class="nb">5</span>
+                  <div class="rowsub">出图 3/3 · 关联 4 镜 · 锚点「黄昏沙丘…'</div>
+                  <div class="rowsub"><span class="btn sm ghost">打开详情</span></div></div>
+</div>
+              <div class="wbox">
+                <span class="thumb" style="width:100%;height:120px;border-radius:9px 9px 0 0"></span>
+                <div style="padding:9px 11px"><b style="color:#d8d8d8">山门广场</b> <span class="pill r">未就绪</span>
+                  <div class="rowsub">出图 0/3 · 缺提示词</div>
+                  <div class="rowsub"><span class="btn sm green">生成提示词</span> <span class="btn sm ghost">出主图</span></div></div>
+</div>
+              <div class="wbox" style="border-style:dashed;display:flex;align-items:center;justify-content:center;min-height:120px;color:#6b6b6b;font-size:11.5px">＋ 新增场景</div>
+              <div class="wbox" style="border-style:dashed;display:flex;align-items:center;justify-content:center;min-height:120px;color:#6b6b6b;font-size:11.5px">切到「道具」tab → 正面全貌 / 45°斜侧 / 材质细节</div>
+</div>
+            <div class="wbox">
+              <div class="wbox hd">大漠商道 · 场景详情<span class="pill g" style="margin-left:8px">就绪</span><span style="color:#6b6b6b;margin-left:auto">×</span><span class="nb">6</span></div>
+              <div style="padding:10px 12px;display:flex;flex-direction:column;gap:9px">
+                <div style="display:flex;gap:8px"><span class="inp" style="flex:1">名称 · 大漠商道</span><span class="inp" style="flex:1">定位 · 主场景</span></div>
+                <div>
+                  <div class="klabel">环境锚点 / 出图提示词（逐字进提示词）<span class="nb">7</span></div>
+                  <div class="ta" style="min-height:58px;border-style:solid;color:#9a9a9a">黄昏沙丘连绵，商道蜿蜒，旗影斜长，暖橙逆光…</div>
+                  <div style="display:flex;gap:6px;margin-top:5px"><span class="btn sm primary">保存提示词</span><span class="btn sm ghost">重新生成</span></div>
+</div>
+                <div>
+                  <div class="klabel">视角图（3 视角骨架）</div>
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+                    <span class="thumb ph" style="height:82px;font-size:10px">大全景</span>
+                    <span class="thumb ph" style="height:82px;font-size:10px">反打机位</span>
+                    <span class="thumb ph" style="height:82px;font-size:10px;color:#d8d8d8">环境细节 · 生成中</span>
+</div>
+                  <div class="rowsub" style="margin-top:5px">状态词沿用现有：生成中 / 排队中 / 已完成 / 失败 / 待出图 · 多选视角可批量重出<span class="nb">8</span></div>
+</div>
+                <div>
+                  <div class="klabel">本场景镜头（跨集引用）</div>
+                  <div class="rowsub">第1集 #04 #09 · 第3集 #01 #07 —— 点镜头号跳分镜师定位该镜（现「去分镜页第N镜」承接）<span class="nb">9</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">美术指导线框 · 编号 1–9 · 「?」浮层展开态示意见下</div>
+  <div class="grid2">
+    <div class="ann" style="margin-top:0">
+      <h4>「?」浮层里装了什么（原 6 层说明的归宿）</h4>
+      <ul>
+        <li><span class="n">1</span><span>现首屏全部说明收纳于此，<b>一条不删</b>：1 定妆两处并存横幅（「知道了」仍记 <code>ASSET_MIGRATE_KEY</code>，浮层顶部一次性提示）2 「选角与定妆入门（顺序与门控口径）」折叠全文 3 整库就绪概况 → 缩成 chip 行右侧一行计数 4 设定脏标记 → 挪到状态悬停 5 本集出场角色清单 → 迁入选角导演。浮层底部保留跳转：「查本集出场 → 选角导演」。</span></li>
+</ul>
+</div>
+    <div class="ann" style="margin-top:0">
+      <h4>交互标注 · 美术指导</h4>
+      <ul>
+        <li><span class="n">1</span><span><b>「更多 · 音频素材」</b>（顶栏真实按钮）保留：BGM/音效库仍从资产库走，剪辑选 BGM 引用此处。</span></li>
+        <li><span class="n">2</span><span><b>全宽搜索</b>替代现 180px 框；类型 tab 只剩 场景/道具（角色→选角导演）。</span></li>
+        <li><span class="n">3</span><span><b>＋ 新增场景</b>主按钮上移到工具条（现藏在左列表上方小按钮）。</span></li>
+        <li><span class="n">4</span><span><b>批量补齐提示词（N）</b>（真实按钮）与状态 chip 同行；「只看未就绪」并入 chip。</span></li>
+        <li><span class="n">5</span><span><b>封面卡</b>：112×63+ 缩略（原 40px），出图 n/m、关联镜头数、本集在用徽章（现「本集出场角色清单」的场景版，弱匹配失败不再糊满首屏）。</span></li>
+        <li><span class="n">6</span><span><b>详情抽屉</b>与选角导演同构同位置（右侧 372px），三栏 grid-cols-[300px_1fr_344px] 废除：列表抽屉一次点击直达，无中间栏。</span></li>
+        <li><span class="n">7</span><span><b>提示词 textarea</b>（原「外观提示词（一致性锚点）」同字段改名「环境锚点/出图提示词」）；道具卡同构，视角骨架换「正面全貌/45°斜侧/材质细节」。</span></li>
+        <li><span class="n">8</span><span><b>视角图网格</b>：状态词原样；点「失败」出上游错误原文 + 重试（与场务异常行一致）。</span></li>
+        <li><span class="n">9</span><span><b>跨集引用行</b>跳分镜走现有 <code>f2-focus-shot</code>事件（保留），美术指导只读不搬镜头。</span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 07 分镜师 -->
+<!-- ==================================================== -->
+<section id="s-board">
+  <div class="kicker">07 / STORYBOARD ARTIST — 原「分镜」：只写镜头</div>
+  <h2>分镜师：镜头的写作台，出图归摄影</h2>
+  <p class="lede">上一批已把出图/生视频/配音按钮移出分镜页（保持不动）。本稿再收一刀：<b>页内定妆抽屉的编辑功能并入选角导演</b>，分镜页只留体检条、缺项灯与跳转。页面职责回归一句话：<b>把定稿剧本变成一张镜头表</b>。v2 结构：整季镜头按集头分隔、顺序铺开、上下滚动——进入本页不以先选集为前提，顶栏集选择器退化为定位锚点。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>分镜师 · 当前视图：卡片</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni on">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">分镜师</span>
+          <span class="epsel">第 3 集 · 大漠夜袭<span class="car"></span></span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg done">选角</span><span class="pg act">分镜 12 镜</span><span class="pg">摄制 <span class="mini"><i style="background:#454545"></i><i style="background:#454545"></i><i style="background:#454545"></i></span></span><span class="pg">成片</span></div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+            <span style="display:inline-flex;border:1px solid #2a2a2a;border-radius:7px;overflow:hidden"><span class="tab on" style="border:none;border-radius:0">卡片</span><span class="tab" style="border:none;border-left:1px solid #2a2a2a;border-radius:0">表格</span><span class="tab" style="border:none;border-left:1px solid #2a2a2a;border-radius:0">画布<span class="nb">1</span></span></span>
+            <span class="btn sm">本集生产向导<span class="nb">2</span></span>
+            <span class="btn sm primary">＋ 新增镜头</span>
+            <span class="btn sm">拆镜<span class="nb">3</span></span>
+            <span class="btn sm">本集重组提示词<span class="nb">4</span></span>
+            <span class="btn sm">从其它集复制镜头结构<span class="nb">5</span></span>
+            <span class="badge warn" style="margin-left:auto">就绪体检 4 / 7 · 点看缺项<span class="nb">6</span></span>
+</div>
+          <div class="wbox" style="padding:8px 12px;margin-bottom:10px;display:flex;gap:18px;align-items:center;font-size:11.5px">
+            <span class="klabel" style="margin:0">四节点确认条<span class="nb">7</span></span>
+            <span class="pill g">正文已定稿</span><span style="color:#454545">→</span>
+            <span class="pill g">锚点齐</span><span style="color:#454545">→</span>
+            <span class="pill o">定妆 3/5 · 去选角导演 <span class="nb">8</span></span><span style="color:#454545">→</span>
+            <span class="pill k">合成 fresh</span>
+</div>
+          <div style="display:flex;gap:10px;align-items:center;padding:7px 12px;border:1px solid #2a2a2a;border-radius:8px;background:#202020;margin-bottom:8px;font-size:12px"><b style="color:#d8d8d8">第 1 集 · 沙海迷城</b><span class="rowsub">18 镜 · 该集已定稿进分镜</span><span class="pill g">分镜齐</span><span class="btn sm ghost" style="margin-left:auto">折叠本集<span class="nb">14</span></span></div>
+          <div class="rowsub" style="margin-bottom:8px;padding-left:2px">… 第 1 集镜头卡 ×18 连续排列 … 页面按 EP01 → EP12 顺序纵向铺开，集头分隔；下列为第 3 集段。</div>
+          <div style="display:flex;gap:10px;align-items:center;padding:7px 12px;border:1px solid #2a2a2a;border-radius:8px;background:#202020;margin-bottom:8px;font-size:12px"><b style="color:#d8d8d8">第 3 集 · 大漠夜袭</b><span class="rowsub">12 镜 · 编辑中</span><span class="pill o">体检 4/7</span><span class="btn sm ghost" style="margin-left:auto">折叠本集</span></div>
+          <div class="gridlay" style="grid-template-columns:repeat(3,minmax(300px,1fr))">
+            <div class="wbox" style="padding:10px">
+              <div style="display:flex;gap:9px">
+                <span class="thumb t916">9:16</span>
+                <div class="grow">
+                  <b style="color:#d8d8d8">#04</b> <span class="pill k">中景</span> <span class="pill k">横移</span> <span class="rowsub">3.5s</span>
+                  <div class="rowsub" style="margin:3px 0">「刀出鞘的瞬间，沙停了一半。」</div>
+                  <div class="sel" style="width:100%;font-size:10.5px"><small>场景</small>大漠商道<span class="car"></span></div>
+                  <div class="rowsub" style="margin-top:4px">角色：<span class="pill g">林渡</span> <span class="pill o">老镖头 缺定妆</span><span class="nb">9</span></div>
+</div>
+</div>
+              <div style="display:flex;gap:6px;margin-top:8px;border-top:1px solid #242424;padding-top:7px">
+                <span class="btn sm ghost">出图提示词 <span class="car"></span></span><span class="btn sm ghost">视频提示词 <span class="car"></span></span><span class="rowsub" style="margin-left:auto">编辑</span>
+</div>
+</div>
+            <div class="wbox" style="padding:10px;border-color:#454545">
+              <div style="display:flex;gap:9px">
+                <span class="thumb t916" style="border-color:#6b6b6b">草案</span>
+                <div class="grow">
+                  <b style="color:#d8d8d8">#05</b> <span class="pill k">特写</span> <span class="pill k">推</span> <span class="rowsub">2s</span>
+                  <div class="pill o" style="margin:3px 0">草案 · 场景参考待绑定<span class="nb">10</span></div>
+                  <div class="sel" style="width:100%;font-size:10.5px;color:#d8d8d8"><small>场景</small>未绑定（文案兜底）<span class="car"></span></div>
+                  <div class="rowsub" style="margin-top:4px">角色：沙盗首领 <span class="pill r">缺锚点</span></div>
+</div>
+</div>
+              <div style="display:flex;gap:6px;margin-top:8px;border-top:1px solid #242424;padding-top:7px">
+                <span class="btn sm">补定妆 · 重出<span class="nb">11</span></span><span class="rowsub" style="margin-left:auto;align-self:center">超 8s 提示 · 拆分建议</span>
+</div>
+</div>
+            <div class="wbox" style="padding:10px">
+              <div style="display:flex;gap:9px">
+                <span class="thumb t916">9:16</span>
+                <div class="grow">
+                  <b style="color:#d8d8d8">#06</b> <span class="pill k">全景</span> <span class="pill k">固定</span> <span class="rowsub">4s</span>
+                  <div class="rowsub" style="margin:3px 0">AI 修改过 2 处 · <b style="color:#679a67">接受</b> <b style="color:#9a9a9a">回滚</b><span class="nb">12</span></div>
+                  <div class="sel" style="width:100%;font-size:10.5px"><small>场景</small>山门广场<span class="car"></span></div>
+</div>
+</div>
+              <div style="display:flex;gap:6px;margin-top:8px;border-top:1px solid #242424;padding-top:7px"><span class="btn sm ghost">出图提示词 <span class="car"></span></span></div>
+</div>
+</div>
+          <div class="rowsub" style="margin-top:8px">表格视图：同字段换行式并加「集」列（列宽≥340px 描述列）· 画布视图按集打开：整集 9:16 静帧网格只读，相邻同景别出黄警<span class="nb">13</span></div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">分镜师线框 · 编号 1–14 · 卡片视图 + 整季铺开态</div>
+  <div class="ann">
+    <h4>交互标注 · 分镜师</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>三视图切换 + 整季铺开（v2）</b>（均真实存在）：卡片视图默认整季镜头按集号顺序连续排列、集头分隔，滚到哪集写哪集，无需先选集；表格视图同字段换行式并加「集」列；画布按集打开（9:16 静帧网格，看节奏与景别重复）。默认卡片。</span></li>
+      <li><span class="n">2</span><span><b>本集生产向导</b>：引擎 plan 只读视图（状态总览/按步骤待办/3就绪体检（合成前））；向导里「去出图」按钮跳<b>摄影</b>而不是就地执行（上批改动保持）。</span></li>
+      <li><span class="n">3</span><span><b>拆镜</b>：模型拆镜→失败自动回落本地规则；「写入镜头表」前算差异给确认清单，不静默覆盖手改（与定稿锁联动：该集正文未 locked 时黄条提示「先回编剧页锁定该集」——按集判定，不等同季）。</span></li>
+      <li><span class="n">4</span><span><b>本集重组提示词</b>（真实按钮）：弹窗选路（出图 / 生视频）+范围（只补空 / 快照过期 / 全部）；手改稿 <code>prompt_auto=0</code>自动跳过。</span></li>
+      <li><span class="n">5</span><span><b>跨集复制</b>：只复制结构字段（镜号/景别/运镜/机位/描述/台词/动作/情绪/光线/场景备注/角色状态/提示词/角色关联/时长），不复制图片/视频/配音/采用记录；可选「先清空本集镜头」（软删）。另有「按角色名回填」只补空绑定、先给清单确认后写库（工具条溢出菜单内）。</span></li>
+      <li><span class="n">6</span><span><b>就绪体检 4 / 7</b>（真实计数徽标）：口径=每镜出图 110–190 字 / 生视频 60–120 字 / 锚点原句逐字 / 不得跨镜指代；点开列缺项镜号，点镜号滚到卡片。</span></li>
+      <li><span class="n">7</span><span><b>四节点确认条</b>：正文/锚点/定妆/合成，三态 fresh·stale·unknown（unknown 照源码显示「未知 · 需确认」，不假装通过）。</span></li>
+      <li><span class="n">8</span><span><b>定妆缺项灯跳选角导演</b>：本页不再内嵌定妆编辑（原按角色聚合的定妆抽屉并入选角导演工作台；跳转带「聚焦角色」sessionStorage 标记，现机制复用）。<em>与现状差</em>：一屏之内「写镜」与「补定妆」不再互相挤位。</span></li>
+      <li><span class="n">9</span><span><b>镜头卡要素</b>：镜号/景别/运镜/时长/台词/场景下拉/角色徽章行——全部现有字段；角色徽章=该角色在本镜就绪态（缺定妆即点即跳）。</span></li>
+      <li><span class="n">10</span><span><b>草案徽章</b>「草案 · 场景参考待绑定」：草案不进合成（口径现有，卡片边框转浅绿虚线）。</span></li>
+      <li><span class="n">11</span><span><b>「补定妆 · 重出」</b>为跳转型按钮：跳选角导演抽屉补齐后自动回跳本镜（现按钮语义收窄，不再就地出图）。</span></li>
+      <li><span class="n">12</span><span><b>镜头级 AI 变更条</b>：接受/回滚（真实交互），与分镜页现有「AI 修改 N 处」一致。</span></li>
+      <li><span class="n">13</span><span><b>画布黄警</b>：相邻同景别提示（真实存在）；画布只读、按集打开，双击跳卡片视图编辑该镜。</span></li>
+      <li><span class="n">14</span><span><b>集头（v2 铺开单元）</b>：集名、镜数、该集门禁状态（分镜齐 / 体检 4/7）与「折叠本集」；折叠后仅留头行，整季纵览更快。顶栏集选择器与集头只做滚动定位，不再是操作前提；拆镜、重组提示词、生产向导等写操作仍按集执行（现有粒度），铺开只是呈现方式。</span></li>
+</ul>
+</div>
+</section>
+<!-- ==================================================== -->
+<!-- 08 摄影 -->
+<!-- ==================================================== -->
+<section id="s-shoot">
+  <div class="kicker">08 / FILMING CREW — 原「摄制」：三条产线</div>
+  <h2>摄影：静帧 · 视频 · 配音，三条产线排队执行</h2>
+  <p class="lede">摄制页现状已具备三产线+批量+候选，本稿不动其骨架，只做四处对齐：<b>统计卡与产线 tab 联动、待办筛选默认开、顶栏五段进度把摄制段拆成三个状态点；v2：队列与批量的默认范围＝全项目（行带集列），集选择器只做定位</b>。门禁 3→4 按集独立放行——EP01 分镜齐即可开拍 EP01，其余集不互相阻塞。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>摄影 · 当前产线：静帧</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni on">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">摄影</span>
+          <span class="epsel">第 3 集<span class="car"></span></span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg done">选角</span><span class="pg done">分镜</span><span class="pg act">摄制 <span class="mini" title="静帧 进行中 · 视频 进行中 · 配音 未开始"><i style="background:#d8d8d8"></i><i style="background:#d8d8d8"></i><i style="background:#454545"></i></span><span class="nb">1</span></span><span class="pg">成片</span></div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:8px;margin-bottom:10px">
+            <div class="wbox" style="padding:10px 12px;border-color:#d8d8d833;background:#d8d8d80a"><span class="klabel" style="margin:0">出图（静帧）<span class="nb">2</span></span><b style="color:#d8d8d8;font-size:16px">57 / 89</b> <span class="rowsub">正式 · 草案 11 · 缺 7</span></div>
+            <div class="wbox" style="padding:10px 12px"><span class="klabel" style="margin:0">视频</span><b style="color:#d8d8d8;font-size:16px">18 / 89</b> <span class="rowsub">需 video 通道 · 已就绪</span></div>
+            <div class="wbox" style="padding:10px 12px"><span class="klabel" style="margin:0">配音</span><b style="color:#d8d8d8;font-size:16px">11 / 63</b> <span class="rowsub">有台词 63 镜</span></div>
+            <div class="wbox" style="padding:10px 12px"><span class="klabel" style="margin:0">定妆率</span><b style="color:#d8d8d8;font-size:16px">12 / 20</b> <span class="rowsub">绑定且已定妆 / 已绑定</span></div>
+</div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+            <span class="tab on">静帧<span class="nb">3</span></span><span class="tab">视频</span><span class="tab">配音</span>
+            <span class="sel" style="min-width:118px"><small>范围</small>全项目 · 12 集<span class="car"></span><span class="nb">11</span></span>
+            <span style="width:14px"></span>
+            <span class="btn sm primary">批量出图（32）<span class="nb">4</span></span>
+            <span class="btn sm ghost">批量生视频（71）</span>
+            <span class="btn sm ghost">批量配音（52）</span>
+            <span class="rowsub">通道预告：DeepSeek-Image · 9:16 · 按 250ms 错峰提交</span>
+            <label class="cb" style="margin-left:auto"><i class="on"></i>只看该产线待办<span class="nb">5</span></label>
+            <span class="inp">镜号 / 台词关键词</span>
+</div>
+          <div class="wbox">
+            <div class="row" style="background:#202020;font-size:10.5px;color:#6b6b6b"><span style="width:44px">镜号</span><span style="width:38px">集</span><span style="width:70px">画面</span><span class="grow">台词/动作摘要（列宽≥340px）</span><span style="width:110px">状态</span><span style="width:210px">行内操作</span><span style="width:64px">版本</span></div>
+            <div class="row"><span style="width:44px">#04</span><span style="width:38px">EP3</span><span class="thumb t40 ph">图</span><span class="grow">刀出鞘的瞬间，沙停了一半 · 中景横移</span><span style="width:110px"><span class="pill g">已出图</span></span><span style="width:210px"><span class="btn sm primary">出图</span> <span class="btn sm ghost">视频</span> <span class="btn sm ghost">配音</span></span><span style="width:64px"><span class="btn sm ghost">候选 3<span class="nb">6</span></span></span></div>
+            <div class="row"><span style="width:44px">#05</span><span style="width:38px">EP3</span><span class="thumb t40" style="border-color:#6b6b6b;color:#9a9a9a">草案</span><span class="grow">沙盗破土 · 特写推镜<span class="pill o" style="margin-left:6px">缺定妆 → 选角导演</span></span><span style="width:110px"><span class="pill o">草案</span></span><span style="width:210px"><span class="btn sm primary">出图</span> <span class="btn sm ghost">视频</span> <span class="btn sm dis">配音</span></span><span style="width:64px"><span class="rowsub">—</span></span></div>
+            <div class="row"><span style="width:44px">#06</span><span style="width:38px">EP3</span><span class="thumb t40" style="color:#d8d8d8">…</span><span class="grow">山门全景 · 固定</span><span style="width:110px"><span class="pill o">生成中<span class="nb">7</span></span></span><span style="width:210px"><span class="btn sm ghost">出图中…</span> <span class="btn sm ghost">取消</span></span><span style="width:64px"><span class="rowsub">1</span></span></div>
+            <div class="row"><span style="width:44px">#07</span><span style="width:38px">EP1</span><span class="thumb t40" style="color:#d8d8d8">×</span><span class="grow">老镖头中伏 · 跟拍<span class="rowsub" style="margin-left:6px">上游 429 Too Many Requests（点开看原参数）</span></span><span style="width:110px"><span class="pill r">失败</span></span><span style="width:210px"><span class="btn sm danger">重试<span class="nb">8</span></span></span><span style="width:64px"><span class="rowsub">0</span></span></div>
+</div>
+          <div style="display:flex;gap:10px;margin-top:10px">
+            <div class="wbox" style="flex:1;padding:10px 12px"><span class="klabel">任务面板（全项目范围 · 近 6 条）<span class="nb">9</span></span>
+              <div class="rowsub">#06 静帧 · 生成中 45s · DeepSeek-Image ｜ #07 静帧 · <b style="color:#d8d8d8">失败</b> · 重试 ｜ #05 视频 · 排队中 ｜ running 只可标记取消（上游可能已计费）→ 场务全量</div>
+</div>
+            <div class="wbox" style="width:300px;padding:10px 12px"><span class="klabel">配音产线要点<span class="nb">10</span></span><div class="rowsub">只列有台词镜头；音色三级回落：角色（选角导演13）＞项目默认＞全局；悬停试听</div></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">摄影线框 · 编号 1–11 · 静帧产线态 + 队列表</div>
+  <div class="ann">
+    <h4>交互标注 · 摄影</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>顶栏摄制段拆三小点</b>（静帧/视频/配音各自 未开始·灰 / 进行中·浅绿 / 完成·绿）——补上部门文档指出的「mediaDone 漏配音」盲区；悬停出三产线计数。</span></li>
+      <li><span class="n">2</span><span><b>统计卡沿用真实四卡</b>（出图/视频/配音/定妆率）；前 3 张点击=切产线 tab（现有行为），草案/缺项计数直接写进卡内。</span></li>
+      <li><span class="n">3</span><span><b>三产线 tab</b>：静帧（每镜一张 9:16，缺定妆标草案）/ 视频（无可用 video 通道时 tab 上出白点+「去设置」）/ 配音。切换不隐藏其他产线列，只改高亮与批量按钮。</span></li>
+      <li><span class="n">4</span><span><b>批量按钮</b>（真实文案「批量出图 (N)/批量生视频 (N)/批量配音」）：计数随<b>范围选择器</b>实时变化；提交前 SubmitForecast 预告「N 条任务 × 通道」＋「中止」；250ms 错峰防限流（现有实现）。</span></li>
+      <li><span class="n">5</span><span><b>「只看该产线待办」</b>默认勾选（现有默认）；深链跳入自动取消一次筛选（现有行为保留）。</span></li>
+      <li><span class="n">6</span><span><b>「候选 N」弹窗</b>（真实）：多版并排、「已采用」徽标/「采用」按钮、草案徽章、每版留档不删；采用联动分镜页画布与后期时间轴。</span></li>
+      <li><span class="n">7</span><span><b>行内三按钮语义</b>：当前产线 primary、其余 ghost；busy 显示「出图中/生成中/配音中」（现有状态词）。</span></li>
+      <li><span class="n">8</span><span><b>失败行</b>：状态红+行内直出上游错误摘要，「重试」原参数重提（与场务异常展开一致，不让用户来回翻页找原因）。</span></li>
+      <li><span class="n">9</span><span><b>任务面板</b>：范围选择器默认全项目，此处近 N 条 + 进度/失败原因/重试/取消；全量去场务。</span></li>
+      <li><span class="n">10</span><span><b>配音空态</b>：无台词镜头时给「回分镜师补台词」跳转而非空白；没镜头时保留现文案「摄制是出图/视频/配音的入口，但入口需要镜头」+「去分镜」按钮（铁律 3）。</span></li>
+      <li><span class="n">11</span><span><b>范围选择器（新增控件）</b>：产线默认<b>全项目</b>范围排队执行，可收窄到当前集；门 3→4 判定<b>按集独立放行</b>——第 1 集分镜齐即可为第 1 集出图，不必等全季分镜完成（对应评审意见「按集推进」）。统计卡与批量计数都按所选范围实时汇总。</span></li>
+</ul>
+</div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 09 剪辑 -->
+<!-- ==================================================== -->
+<section id="s-post">
+  <div class="kicker">09 / EDITOR — 原「成片」</div>
+  <h2>剪辑：合成前缺项一眼看全，逐镜可调，成片可查</h2>
+  <p class="lede">沿用现 ComposeView 的「缺项清单 › 时间轴 › 参数 › 结果」四段，只重排为<b>左时间轴（主工作区）+ 右参数栏</b>两段，缺项清单压成顶部一条可点横幅。交付单位是「集」：任一集满足门 4→5 即可合成、不必等全季；全季交付进度在制片人页的集列表纵览。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>剪辑 · 当前视图：逐镜时间轴 + 合成参数</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni on">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">剪辑</span>
+          <span class="epsel">第 1 集 · 沙海迷城<span class="car"></span></span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg done">选角</span><span class="pg done">分镜</span><span class="pg done">摄制 <span class="mini"><i style="background:#679a67"></i><i style="background:#679a67"></i><i style="background:#679a67"></i></span></span><span class="pg act">成片</span></div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div class="wbox" style="padding:8px 12px;margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:11.5px">
+            <span class="pill r">合成前缺项 2<span class="nb">1</span></span>
+            <span>#07 缺静帧 → <b style="color:#d8d8d8">去摄影</b></span><span style="color:#454545">·</span>
+            <span>3 镜台词缺配音 → <b style="color:#d8d8d8">去摄制·配音</b></span>
+            <span class="rowsub" style="margin-left:auto">门禁 4→5：每镜有静帧 + 有台词的有配音（现有判定）</span>
+</div>
+          <div style="display:grid;grid-template-columns:minmax(340px,1fr) 348px;gap:12px">
+            <div class="wbox">
+              <div class="wbox hd">逐镜时间轴（18 镜 · 62.4s）<span class="btn sm ghost" style="margin-left:auto">全部重置为跟随全集<span class="nb">2</span></span></div>
+              <div class="row" style="background:#202020;font-size:10.5px;color:#6b6b6b"><span style="width:40px">镜号</span><span style="width:74px">画面</span><span style="width:112px">转场</span><span style="width:64px">叠化s</span><span style="width:104px">字幕</span><span class="grow">音效</span><span style="width:52px">时长</span></div>
+              <div class="row"><span style="width:40px">#01</span><span class="thumb t40"></span><span class="sel" style="width:104px;font-size:10.5px"><small></small>跟随全集<span class="car"></span></span><span style="width:64px" class="rowsub">—</span><span style="width:104px"><span class="pill g">出字幕</span></span><span class="grow rowsub">— <b style="color:#d8d8d8">选择文件</b></span><span style="width:52px">3.2s</span></div>
+              <div class="row"><span style="width:40px">#02</span><span class="thumb t40"></span><span class="sel" style="width:104px;font-size:10.5px"><small></small>叠化<span class="car"></span></span><span style="width:64px">0.5</span><span style="width:104px"><span class="pill k">本镜不上</span></span><span class="grow rowsub">wind.wav 试听 · 增益×0.8 · <b style="color:#d8d8d8">清除</b><span class="nb">3</span></span><span style="width:52px">2.8s</span></div>
+              <div class="row"><span style="width:40px">#05</span><span class="thumb t40" style="border-color:#6b6b6b;color:#9a9a9a">草案</span><span class="sel" style="width:104px;font-size:10.5px"><small></small>硬切<span class="car"></span></span><span style="width:64px" class="rowsub">—</span><span style="width:104px"><span class="pill g">出字幕</span></span><span class="grow rowsub">已排除<span class="nb">4</span></span><span style="width:52px">—</span></div>
+              <div class="row"><span style="width:40px">#07</span><span class="thumb t40" style="color:#d8d8d8">缺</span><span class="sel" style="width:104px;font-size:10.5px"><small></small>跟随全集<span class="car"></span></span><span style="width:64px" class="rowsub">—</span><span style="width:104px"><span class="pill g">出字幕</span></span><span class="grow rowsub">—</span><span style="width:52px">—</span></div>
+              <div class="rowsub" style="padding:6px 12px;border-top:1px solid #242424">计数行：2 镜自定义转场 · 1 镜不上字幕 · 1 镜有音效 · 留空=跟随整集默认（真实文案语义）</div>
+</div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="wbox">
+                <div class="wbox hd">合成参数<span class="nb">5</span></div>
+                <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:11.5px">
+                  <div><span class="klabel" style="margin:0">BGM</span><div style="display:flex;gap:6px;margin-top:4px"><span class="sel" style="flex:1"><small>从素材库</small>荒漠弦乐.mp3<span class="car"></span></span><span class="btn sm ghost">手填路径</span></div></div>
+                  <div><span class="klabel" style="margin:0">BGM 音量 <b style="color:#d8d8d8">18%</b></span><div style="height:4px;background:#2a2a2a;border-radius:2px;margin-top:5px"><div style="width:18%;height:4px;background:#d8d8d8;border-radius:2px"></div></div></div>
+                  <div style="display:flex;gap:8px"><span class="sel" style="flex:1"><small>默认转场</small>硬切<span class="car"></span></span><span class="sel" style="flex:1"><small>字幕格式</small>底部 88%<span class="car"></span></span></div>
+                  <div style="display:flex;align-items:center;gap:8px">烧字幕 <span class="sw"></span> <span class="rowsub">输出 SRT 同屏预览</span></div>
+                  <span class="btn primary" style="justify-content:center">合成第 1 集<span class="nb">6</span></span>
+                  <span class="rowsub">1080×1920 · 30fps · H.264 → exports/（真实参数）</span>
+</div>
+</div>
+              <div class="wbox">
+                <div class="wbox hd">成片结果<span class="nb">7</span></div>
+                <div style="padding:10px 12px;font-size:11.5px">
+                  <div class="ta" style="border-style:solid;color:#9a9a9a;font-size:10.5px">F:\…\exports\ep01_final.mp4 · 62.4s · 41.2MB</div>
+                  <div style="display:flex;gap:6px;margin-top:6px"><span class="btn sm ghost">复制路径</span><span class="btn sm ghost">打开目录</span><span class="btn sm ghost">预览</span></div>
+                  <div class="rowsub" style="margin-top:6px">编码审计（折叠）· 上次成片对比 · <b style="color:#d8d8d8">3 镜无配音将静音</b> · 已排除 1 个草案镜头<span class="nb">8</span></div>
+</div>
+</div>
+              <div class="wbox" style="padding:10px 12px"><span class="klabel">脏标记链<span class="nb">9</span></span><div class="rowsub">静帧→视频→成片：<span class="pill g">一致</span> ；上游已变时此处白字加粗并列出受影响镜号（全库孤儿配音清理入口同排）</div></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">剪辑线框 · 编号 1–9 · 时间轴为主区，参数右栏</div>
+  <div class="ann">
+    <h4>交互标注 · 剪辑</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>合成前缺项横幅</b>（真实「合成前缺项」卡压扁）：每条带跳转（去摄制/去定妆/去写正文）；blocked 时「合成」按钮禁用且写明缺什么——P0 门禁不松口。</span></li>
+      <li><span class="n">2</span><span><b>逐镜时间轴</b>：每行 转场下拉（跟随全集/硬切/叠化）+叠化秒+字幕开关（默认出字幕/本镜不上字幕），全部现有字段；「全部重置为跟随全集」保留。</span></li>
+      <li><span class="n">3</span><span><b>音效列</b>：选择文件/试听/清除/增益倍数（现有），路径显示文件名+悬停全称。</span></li>
+      <li><span class="n">4</span><span><b>画面列两态按钮</b>（包含/排除）：草案镜头默认排除并在计数行汇总（现有行为显性化）。</span></li>
+      <li><span class="n">5</span><span><b>合成参数右栏</b>：BGM（从素材库=美术指导「更多·音频素材」）、BGM 音量、默认转场、字幕格式、烧字幕开关——全部现有字段，未增未删。</span></li>
+      <li><span class="n">6</span><span><b>「合成第 N 集」</b>主按钮：跑 ffmpeg 合成（真实），执行中进度进本面板与场务。</span></li>
+      <li><span class="n">7</span><span><b>成片结果卡</b>置顶真实路径 + 复制/打开目录（现有按钮）；预览为本地播放器调起。</span></li>
+      <li><span class="n">8</span><span><b>提示行</b>：静音镜号、已排除草案数——合成前最后一眼（现有信息，位置从页底挪到结果卡）。</span></li>
+      <li><span class="n">9</span><span><b>脏标记链</b>：三段各自 fresh/stale/unknown，unknown 显示「未知 · 需确认」（源码口径）；与分镜师四节点条、场务同一套判定。</span></li>
+</ul>
+</div>
+</section>
+<!-- ==================================================== -->
+<!-- 10 场务 -->
+<!-- ==================================================== -->
+<section id="s-ledger">
+  <div class="kicker">10 / SITE OPS — 原「生成记录」</div>
+  <h2>场务：任务流水 + AI 变更审计，全项目一张账</h2>
+  <p class="lede">「生成记录」不属于任何创作阶段，改名场务后职责更清楚：<b>所有 AI 调用留底（任务），所有 AI 改动留底（变更，接受/回退）</b>。范围不再限本集，跨项目全量可筛。</p>
+  <div class="wf wfwide">
+    <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>场务 · 当前视图：任务台账（异常行展开）</b><span class="spacer"></span><span>1360×900</span></div>
+    <div class="wf-body">
+      <div class="rail">
+        <div class="brand">F2Studio<span class="v">v0.1.0</span></div>
+        <div class="g">制片</div><div class="ni">制片人</div>
+        <div class="g">内容生产</div>
+        <div class="ni">编剧</div>
+        <div class="ni">选角导演</div>
+        <div class="ni">美术指导</div>
+        <div class="ni">分镜师</div>
+        <div class="ni">摄影</div>
+        <div class="ni">剪辑</div>
+        <div class="g">统筹与支持</div>
+        <div class="ni on">场务</div>
+        <div class="ni">技能包</div>
+        <div class="ni">设置</div>
+</div>
+      <div class="stage">
+        <div class="top">
+          <span class="crumb">场务</span>
+          <div class="prog5"><span class="pg done">剧本</span><span class="pg act">选角</span><span class="pg">分镜</span><span class="pg">摄制 <span class="mini"><i style="background:#454545"></i><i style="background:#454545"></i><i style="background:#454545"></i></span></span><span class="pg">成片</span></div>
+          <span class="qhelp">?</span>
+</div>
+        <div class="content">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+            <span class="tab on">任务台账<span class="nb">1</span></span><span class="tab">待确认变更（3）<span class="nb">2</span></span>
+            <span class="chip on" style="margin-left:14px">全部 214</span><span class="chip">需处理 5<span class="nb">3</span></span><span class="chip">运行中 2</span><span class="chip">失败 6</span>
+            <span class="inp" style="margin-left:auto">镜号 / 类型 / 通道</span>
+            <span class="btn sm">批量重试（5）<span class="nb">4</span></span>
+</div>
+          <div class="wbox">
+            <div class="row" style="background:#202020;font-size:10.5px;color:#6b6b6b"><span style="width:52px">镜号</span><span style="width:70px">类型</span><span class="grow">作用域（≥340px）</span><span style="width:130px">通道 · 模型</span><span style="width:84px">状态</span><span style="width:52px">耗时</span><span style="width:96px">操作</span></div>
+            <div class="row"><span style="width:52px">#07</span><span style="width:70px">静帧</span><span class="grow">第3集 · 场景:大漠商道 · 特写</span><span style="width:130px">DeepSeek-Image</span><span style="width:84px"><span class="pill r">失败</span></span><span style="width:52px">12s</span><span style="width:96px"><span class="btn sm ghost">重试</span></span></div>
+            <div class="row" style="background:#d8d8d80d"><span style="width:52px">#03</span><span style="width:70px">视频</span><span class="grow"><b style="color:#d8d8d8">异常展开</b>：request_json 原参数（提示词快照/尺寸/时长） + 上游错误原文「429 Too Many Requests…」<span class="nb">5</span></span><span style="width:130px">电信 Xing-Video</span><span style="width:84px"><span class="pill o">需处理</span></span><span style="width:52px">—</span><span style="width:96px"><span class="btn sm ghost">用原参数重试</span></span></div>
+            <div class="row"><span style="width:52px">—</span><span style="width:70px">配音</span><span class="grow">项目级 · 角色:林渡 · 台词x3</span><span style="width:130px">edge-tts</span><span style="width:84px"><span class="pill g">成功</span></span><span style="width:52px">4.1s</span><span style="width:96px"><span class="btn sm ghost">试听</span></span></div>
+            <div class="row"><span style="width:52px">#06</span><span style="width:70px">静帧</span><span class="grow">第3集 · 全景</span><span style="width:130px">ComfyUI · 本地</span><span style="width:84px"><span class="pill b">运行中<span class="nb">6</span></span></span><span style="width:52px">45s</span><span style="width:96px"><span class="btn sm ghost">取消</span></span></div>
+</div>
+          <div class="grid2" style="margin-top:10px">
+            <div class="wbox" style="padding:10px 12px">
+              <span class="klabel">「待确认变更」tab 内容<span class="nb">2</span></span>
+              <div class="rowsub">全项目跨集：每条 = AI 改动摘要（resource_type 徽标 episode/shot/project）+「接受」「回退」；回退带基线校验，冲突时提示不覆盖（现有机制原样，只挪 tab）。与编剧/分镜师页内的「AI 修改过 N 处」条同源，页内是快捷入口，这里是全量审计。</div>
+</div>
+            <div class="wbox" style="padding:10px 12px">
+              <span class="klabel">空态<span class="nb">7</span></span>
+              <div class="empty-demo" style="padding:14px;margin-top:6px">还没有任务记录。到「摄制」页执行出图/视频/配音后……<br><span class="btn primary sm" style="margin-top:8px">去摄制</span><span class="btn sm ghost" style="margin-top:8px">去分镜</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+  <div class="fig-cap">场务线框 · 编号 1–7</div>
+  <div class="ann">
+    <h4>交互标注 · 场务</h4>
+    <ul>
+      <li><span class="n">1</span><span><b>双 tab 结构</b>：任务台账 / 待确认变更，对应两类账——机器跑了什么、机器改了什么。</span></li>
+      <li><span class="n">2</span><span><b>待确认变更徽标数常驻 tab 上</b>（真实「待确认变更（N 条）」），任何页看到顶栏台账图标同数。</span></li>
+      <li><span class="n">3</span><span><b>「需处理」筛选</b>：首次读到异常行自动落到该筛选、用户手动点过就不再抢（现有行为）。</span></li>
+      <li><span class="n">4</span><span><b>批量重试（N）</b>（真实按钮）：固定 2 worker，进度「重试中 3/7」；错峰沿用。</span></li>
+      <li><span class="n">5</span><span><b>异常行展开</b>：request_json 原参数 + 上游错误原文（现有），「用原参数重试」不重算提示词。</span></li>
+      <li><span class="n">6</span><span><b>状态枚举原样</b>：running/failed/action_required（需处理）/cancelled（已取消）；运行中「取消」只标记——上游可能已计费（源码注释原话进「?」浮层）。</span></li>
+      <li><span class="n">7</span><span><b>空态带按钮</b>「去摄制」+「去分镜」（现有文案与按钮保留，补第二个出口）。</span></li>
+</ul>
+</div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 11 技能包 · 设置 -->
+<!-- ==================================================== -->
+<section id="s-tools">
+  <div class="kicker">11 / SKILLS & SETTINGS — 一级菜单（原「工具」分组撤销）</div>
+  <h2>技能包、设置：两个一级菜单，不占生产阶段位</h2>
+  <p class="lede">两者给生产部门供弹药，本身不生产内容。<b>v1 稿曾把两者包进「工具」分组，按评审反馈撤销分组</b>：技能包、设置各自成为侧栏一级项，与 8 个职务部门并列，共 10 个一级入口；顶栏五段进度不计入它们。两页功能原样保留，仅套用统一壳（可搜索下拉 / 健康徽章 / 尺寸规范）。</p>
+  <div class="grid2">
+    <div>
+      <div class="wf">
+        <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>技能包</b><span class="spacer"></span></div>
+        <div class="content" style="padding:12px">
+          <div style="display:grid;grid-template-columns:300px 1fr;gap:10px">
+            <div class="wbox">
+              <div class="wbox hd">11 份阶段提示词<span class="nb">1</span></div>
+              <div class="row"><span class="grow name">拆镜引擎</span><span class="pill k">v3</span></div>
+              <div class="row" style="background:#d8d8d80a"><span class="grow" style="color:#d8d8d8">重组提示词</span><span class="pill k">v2</span></div>
+              <div class="row"><span class="grow name">大纲生成</span><span class="pill k">v1</span></div>
+              <div class="row"><span class="grow name">正文润色</span><span class="pill k">v4</span></div>
+              <div class="rowsub" style="padding:6px 12px">… 共 11 份（真实数量）· 只读预览 + 复制<span class="nb">2</span></div>
+</div>
+            <div class="ta" style="min-height:190px">你是分镜提示词组装器……（原文预览区）</div>
+</div>
+</div>
+</div>
+      <div class="ann"><h4>标注 · 技能包</h4><ul>
+        <li><span class="n">1</span><span><b>列表列宽</b>按规范拉宽，行内显示版本徽标；左列表 + 右预览，两栏不换页（现状即此结构，保留）。</span></li>
+        <li><span class="n">2</span><span><b>只读纪律</b>：不提供在线编辑入口（防改坏引擎提示词），需要改时给「复制」按钮——与源码行为一致。</span></li>
+</ul></div>
+</div>
+    <div>
+      <div class="wf">
+        <div class="wf-bar"><i class="wdot"></i><i class="wdot"></i><i class="wdot"></i><b>设置</b><span class="spacer"></span></div>
+        <div class="content" style="padding:12px">
+          <div style="display:flex;gap:6px;margin-bottom:8px"><span class="tab on">文本</span><span class="tab">图像</span><span class="tab">视频</span><span class="tab">语音</span><span class="btn sm primary" style="margin-left:auto">＋ 新增图像通道<span class="nb">3</span></span></div>
+          <div class="wbox">
+            <div class="row"><span class="grow"><b style="color:#d8d8d8">DeepSeek</b> <span class="rowsub">deepseek-chat</span></span><span class="pill g">可用</span><span class="pill k">按量</span><span class="btn sm ghost">测试连接<span class="nb">4</span></span><span class="btn sm ghost">编辑</span><span class="cb"><i class="on"></i>启用<span class="nb">5</span></span></div>
+            <div class="row"><span class="grow"><b style="color:#d8d8d8">电信 Xing-Video</b> <span class="rowsub">Xing-Video2.1</span></span><span class="pill r">不通</span><span class="btn sm ghost">测试连接</span><span class="rowsub">上次测试 12-08 · 已过期证据<span class="nb">6</span></span></div>
+            <div class="row"><span class="grow"><b style="color:#d8d8d8">Ollama · 本地</b></span><span class="pill o">缺密钥</span><span class="rowsub">缺密钥 → 生成会在鉴权处直接失败<span class="nb">7</span></span></div>
+</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+            <div class="wbox" style="padding:10px 12px"><span class="klabel" style="margin:0">存储位置<span class="nb">8</span></span><div class="rowsub">db 42.7MB · 切换 / 恢复默认 / 打开数据库目录 · 迁移会复制不删除（确认弹窗现有文案）</div></div>
+            <div class="wbox" style="padding:10px 12px"><span class="klabel" style="margin:0">参考图能力探测<span class="nb">9</span></span><div class="rowsub">图像通道行内按钮：探测 /v1/images/edits，不支持自动降级纯文生图（真实行为）</div></div>
+</div>
+</div>
+</div>
+      <div class="ann"><h4>标注 · 设置</h4><ul>
+        <li><span class="n">3</span><span><b>四类通道 tab</b>（text/image/video/tts，真实分组）+「新增X通道」按钮名随 tab。</span></li>
+        <li><span class="n">4</span><span><b>测试连接</b>（真实按钮）：结果写证据链（本次延迟 ms / 失败原因）。</span></li>
+        <li><span class="n">5</span><span><b>「启用该通道」</b>开关：视频生成必须至少一条启用 video 通道（空态 hint 现有文案）。</span></li>
+        <li><span class="n">6</span><span><b>健康四态徽章</b>原样：可用/未测/不通/缺密钥，「不通」单独成态不并入未测（源码注释的撒谎论）；超 7 天自动降级「过期证据」。</span></li>
+        <li><span class="n">7</span><span><b>问题计数白底徽标</b>在 tab 上（「N 条缺密钥或测试不通」，现有）。</span></li>
+        <li><span class="n">8</span><span><b>备份项目</b>按钮此处与制片人同源（一处实现两处入口）。</span></li>
+        <li><span class="n">9</span><span><b>通道保存校验</b>：名称与 Base URL 必填、编辑不改类型、换类型须新建（真实约束），失败时 toast「弹窗内容未落库」（现有）。</span></li>
+</ul></div>
+</div>
+</div>
+</section>
+<!-- ==================================================== -->
+<!-- 12 导航与路由变更 -->
+<!-- ==================================================== -->
+<section id="s-routing">
+  <div class="kicker">12 / NAVIGATION & ROUTING</div>
+  <h2>导航与路由变更：11 项收敛为 10 项，旧值全兼容</h2>
+  <p class="lede">现有跳转契约是全局事件 <code>f2-goto</code> + 工作区 key（<code>App.tsx</code>监听，<b>无白名单校验</b>——新 key 直接可用，这给平滑迁移留了口子）。改造只需三步：Sidebar 定义表改 10 项、App 的视图映射改指、加一张旧 key 到新 key 的兼容表。</p>
+  <table class="tbl">
+    <tr><th>旧菜单（key）</th><th>新入口</th><th>WorkspaceKey 处置</th><th>旧值兼容（f2-goto / 深链 / 收藏）</th></tr>
+    <tr><td class="c-old">项目 <code>projects</code></td><td class="c-new">制片人</td><td>改名保留 <code>producer</code>，或直接沿用 <code>projects</code>（推荐沿用，零迁移）</td><td><code>f2-goto "projects"</code>原样可用（StartChecklist、ProjectsView 内部互跳都发它）</td></tr>
+    <tr><td class="c-old">筹备 <code>prep</code></td><td class="c-new">编剧（项目级三步 tab）</td><td>新增 <code>writing</code>；<code>prep</code>进兼容表不物理删</td><td><code>f2-goto "prep"</code> ->编剧落到项目级三步（选题/世界观设定/分集规划）；<b>落步骤机制保留</b>：现 <code>sessionStorage.f2studio.prepStep</code>继续读写（StartChecklist「分集规划」跳转移），仅改名映射 <code>writingStep</code>双写过渡</td></tr>
+    <tr><td class="c-old">剧本 <code>script</code></td><td class="c-new">编剧（「剧本 · 全季铺开」视图）</td><td><code>script</code>进兼容表，统一由 <code>writing</code>承接</td><td><code>f2-goto "script"</code> ->编剧并落在「剧本」视图、滚动定位到当前集区块（集记忆沿用 <code>LAST_EPISODE_KEY</code>；v2 已无「剧集级步骤」概念，原步骤 4/5/6 合并为铺开视图）</td></tr>
+    <tr><td class="c-old">选角 <code>casting</code></td><td class="c-new">选角导演（重做）</td><td><code>casting</code>原样保留</td><td>深链保留：资产页/分镜页「去定妆」发的 <code>f2-goto "casting"</code> + sessionStorage 聚焦角色键，新页照收——聚焦后直接展开该角色抽屉（现状是跳到资产页列表定位，改后直达抽屉）</td></tr>
+    <tr><td class="c-old">资产 <code>assets</code></td><td class="c-new">美术指导（场景+道具）</td><td>改名 <code>art</code>，兼容收 <code>assets</code></td><td><code>f2-goto "assets"</code> → 美术指导；<b>语义分裂点</b>：旧调用里「去资产页编辑角色/建角色」的意图改发 <code>casting</code>（源码仅 CastingView「去资产页编辑」「去资产页建角色」两处 + 定妆横幅，本稿已删这两按钮）；<code>f2-focus-shot</code>事件原样保留（美术指导→分镜跳镜号）</td></tr>
+    <tr><td class="c-old">分镜 <code>storyboard</code></td><td class="c-new">分镜师</td><td>原样保留</td><td>无变化；「去分镜页第N镜」承接逻辑不动</td></tr>
+    <tr><td class="c-old">摄制 <code>shoot</code></td><td class="c-new">摄影</td><td>原样保留（本就是上批新增）</td><td>无变化；JobsView 等发的 <code>f2-goto "shoot"</code>不动</td></tr>
+    <tr><td class="c-old">成片 <code>compose</code></td><td class="c-new">剪辑</td><td>原样保留</td><td>无变化</td></tr>
+    <tr><td class="c-old">生成记录 <code>jobs</code></td><td class="c-new">场务</td><td>原样保留</td><td><code>f2-goto "jobs"</code>多处发出（各页缺项横幅），不动</td></tr>
+    <tr><td class="c-old">技能包 <code>skills</code> / 设置 <code>settings</code></td><td class="c-new">技能包、设置（各为一级项）</td><td>两 key 均原样保留（v1 稿拟合并为 <code>tools</code>单入口，评审后撤销该分组）</td><td><code>f2-goto "settings"</code>/<code>"skills"</code>原样可用；顶栏「去设置」按钮（StartChecklist/各空态）全部命中兼容</td></tr>
+</table>
+  <div class="hint"><b>实现要点（给开发）</b>：(1) <code>WorkspaceKey</code>保留 10 键（8 个职务部门 + 技能包 + 设置），<code>prep</code>/<code>script</code>移入 <code>LEGACY_KEY_MAP</code>兼容表，在 App 监听器入口做一次映射；(2) Sidebar 的 GROUPS 分组表本就只影响渲染顺序（源码注释原话），v2 为「制片 / 内容生产 / 统筹与支持」三组：场务、技能包、设置同挂「统筹与支持」组；十项全部为一级平铺入口，不再有「工具」二级分组；(3) 集/项目记忆键（<code>LAST_PROJECT_KEY</code>、<code>LAST_EPISODE_KEY(projectId)</code>）与 Scope 三值（project/episode/gate）全不动，已存盘 localStorage 照常恢复；(4) 命令面板（CommandPalette）与快捷键面板读 Sidebar 项自动生成，跟随菜单零成本。</div>
+
+  <h3>设计取舍说明（为什么这么排）</h3>
+  <div class="grid2">
+    <div class="card"><b style="color:#d8d8d8">卡墙+抽屉，而不是三栏常驻</b><br><span style="font-size:12px">选角/美术统一用「列表 + 右侧滑出抽屉」替代资产页 grid-cols-[300px_1fr_344px]：三栏在 1360 宽下每栏都被挤（搜索框 180px、缩略图 40px 就是这么来的）；抽屉给详情整屏高度，列表获得全宽。两个部门同构，学一次会用两处。代价：不能左右对照两个角色编辑——用「候选对比」模态覆盖高频对照场景。</span></div>
+    <div class="card"><b style="color:#d8d8d8">定妆的唯一编辑位放在选角导演</b><br><span style="font-size:12px">现状定妆操作有三处（资产页右栏、分镜页定妆抽屉、选角页跳转入口），口径相同入口分散。本稿收敛到选角导演一处，分镜页只留灯+跳转。理由：门 2→3 的主责部门是选角（部门文档 §三）；分散入口正是「选角到底什么用」的根源。风险：分镜工作流内补定妆多一次跳转——用「补定妆·重出」带上下文回跳缓解。</span></div>
+    <div class="card"><b style="color:#d8d8d8">编剧合并而非互相跳转</b><br><span style="font-size:12px">筹备三动产出（选题/设定/分集规划）与剧本三步（大纲/正文/定稿）是同一流程的前后半段，中间没有换岗。合并后 StepGate 与状态徽标（draft › outlined › scripted › locked）共用一条判定链，定稿锁回到集头成为显式里程碑。目标平台/题材预设等原筹备控件全部保留，未做减法。v2 进一步取消「先选一集」的前置：进入「剧本」视图即全季按集铺开、上下滚动、逐集或批量操作。</span></div>
+    <div class="card"><b style="color:#d8d8d8">五段进度放顶栏常驻，不放首页</b><br><span style="font-size:12px">用户痛点的深层是「不知道自己在流程哪一步」。进度常驻后，部门名与阶段名一一挂钩（剧本 › 选角 › 分镜 › 摄制 › 成片），摄制拆三点对齐三产线；制片人、场务、技能包、设置按部门文档不占阶段，故进度条不含它们。</span></div>
+</div>
+</section>
+
+<!-- ==================================================== -->
+<!-- 13 未改动项与风险 -->
+<!-- ==================================================== -->
+<section id="s-risk">
+  <div class="kicker">13 / SCOPE GUARD & RISKS</div>
+  <h2>未改动项与风险清单</h2>
+  <div class="grid2">
+    <div class="card">
+      <b style="color:#d8d8d8">本稿不动的东西（纯前端导航+布局重构）</b>
+      <ul style="margin:8px 0 0 18px;font-size:12.5px">
+        <li><b>后端命令与库表</b>：所有按钮仍调现有 <code>invoke</code>（含 <code>project_backup</code>、plan 向导、拆镜、合成）。</li>
+        <li><b>提示词与技能包内容</b>：11 份阶段提示词一字不动。</li>
+        <li><b>门禁口径</b>：就绪=锚点非空&&定妆已采用；门 2→3 / 3→4 / 4→5 判定（阶段 2 进 3 等）、弱匹配出场算法、script_hash/compose_hash 全部沿用。v2 只把放行粒度改为<b>按集独立</b>（判定算法不动，聚合与文案按集），编剧/选角导演/摄影三节标注中已逐处说明。</li>
+        <li><b>数据层</b>：项目/集/角色/道具/场景/镜头/产物/job 的字段与读写不改；角色数据仍存 asset 表，只是入口从资产页挪到选角导演。</li>
+        <li><b>范围</b>：本视觉稿只是评审稿；未获确认前不改任何 <code>.tsx</code>。</li>
+</ul>
+</div>
+    <div class="card">
+      <b style="color:#d8d8d8">风险点与对策</b>
+      <ul style="margin:8px 0 0 18px;font-size:12.5px">
+        <li><b>工作区持久化</b>：localStorage 里存的旧 WorkspaceKey（如 <code>script</code>）恢复时须过 <code>LEGACY_KEY_MAP</code>；映射失败兜底回 <code>projects</code>，不白屏。</li>
+        <li><b>深链/事件遗漏</b>：<code>f2-goto</code>无白名单=新 key 自由，但也意味着发错 key 静默失败——迁移期加开发态 console.warn；已盘点的发出点：StartChecklist（设置/分集规划/去写剧本/去选角）、Casting/Assets/Storyboard/Jobs/Compose 互跳、<code>staleFixWorkspace</code>。</li>
+        <li><b>sessionStorage 步骤键改名</b>：<code>f2studio.prepStep</code>更名为 <code>writingStep</code>，双写一个版本再摘除旧键。</li>
+        <li><b>长列表性能</b>：编剧「全季铺开」视图在 100+ 镜或几十集规模下需虚拟滚动或按集懒渲染（textarea 常驻会吃内存）；分镜整季铺开同理。属实现注意项，不改交互稿。</li>
+        <li><b>角色 tab 撤除</b>：资产页用户肌肉记忆——首个版本在美术指导「?」浮层顶部放「角色管理已迁往选角导演 ›」一次性横幅（复用 <code>ASSET_MIGRATE_KEY</code>模式）。</li>
+        <li><b>定妆编辑收敛到选角导演</b>：分镜页原抽屉（StoryboardView 内）删除涉及大文件手术，建议第二批实施；第一批先保留分镜抽屉入口但从选角导演打开。</li>
+        <li><b>命令面板</b>：自动跟随 Sidebar 项，仅需核对描述文案（「生成记录」改「场务」、「成片」改「剪辑」等）。</li>
+</ul>
+</div>
+</div>
+  <div class="warnbox"><b>评审需要拍板的点（v2 更新）</b>：v1 待拍板点 1「原步骤 4 单集大纲是否从正文再拆独立 tab」已被追加反馈裁定——不拆，合并为「剧本 · 全季铺开」视图，按集就地编辑。仍开放两点：(2) 选角导演页「参考集」下拉是否必要（也可去掉集概念、出场徽标只在有当前集时显示）；(3) 分镜页定妆抽屉的删除时点（本批 vs 下批）。</div>
+</section>
+
+<footer class="wrap">
+  F2Studio · 部门制重设计视觉稿 v3 · 2026-12-12 · v2 变更：部门名改工作人员职务名（制片人/编剧/选角导演/美术指导/分镜师/摄影/剪辑/场务）、技能包与设置提为一级菜单（共 10 项）、编剧页改全季按集铺开+项目级批量、门 2→3 / 3→4 / 4→5 按集独立放行、清除全部图标字符 · v3 变更：黑白为主色——强调/选中/主按钮/链接/焦点全部白色反相，绿色退到纯状态语义（仅就绪/完成/通过/已采用，密度对齐现软件 emerald 的用法）；红与琥珀与蓝全部退场。线框内控件名核对自 src/views/（Prep/Script/Casting/Assets/Storyboard/Shoot/Compose/Jobs/Projects/Settings）与 Sidebar/App/StartChecklist · 口径依据 docs/F2Studio_专业部门与流程.md · 本页零外部依赖，离线可开
+</footer>
+
+</main>
+
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('#topnav a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))});
+  function spy(){
+    var y=window.scrollY+120,idx=-1;
+    for(var i=0;i<secs.length;i++){if(secs[i]&&secs[i].offsetTop<=y)idx=i;}
+    links.forEach(function(a,i){a.classList.toggle('on',i===idx)});
+  }
+  window.addEventListener('scroll',spy,{passive:true});spy();
+  // 线框内 tab/筛选/卡 的可点演示（仅视觉反馈，无假动效）
+  document.addEventListener('click',function(e){
+    var t=e.target.closest('.tab,.chip,.pill,.btn.sm');
+    if(!t||t.closest('nav'))return;
+    var sib=t.parentNode.children;
+    if(t.classList.contains('tab')||t.classList.contains('chip')){for(var i=0;i<sib.length;i++){sib[i].classList.remove('on');}t.classList.add('on');}
+  });
+})();
+</script>
+</body>
+</html>

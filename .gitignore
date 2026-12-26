@@ -1,4 +1,4 @@
-﻿# ============ 依赖 ============
+# ============ 依赖 ============
 node_modules/
 .nm_old/
 
@@ -13,8 +13,10 @@ output/
 temp/
 *.tsbuildinfo
 
-# ============ 项目文档（不上传） ============
-docs/
+# ============ 项目文档（核心放行，仅忽略临时/易变文件） ============
+docs/OUTBOUND_REQUESTS.md
+docs/PENDING_DELETIONS.md
+docs/*_backup.html
 
 # ============ 运行时数据 / 日志 ============
 *.log
