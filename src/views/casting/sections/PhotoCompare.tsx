@@ -72,7 +72,7 @@ export function PhotoCompare(props: PhotoCompareProps) {
       void Promise.all(
         photoGroups.map(async ([vk, list]) => {
           try {
-            const r = await api.candidateRank(list as Array<Record<string, unknown>>);
+            const r = await api.candidateRank(list as unknown as Array<Record<string, unknown>>);
             if (r.recommended_id) out[vk] = r.recommended_id;
           } catch {
             // 预览模式或文件不可读：保留本地确定性结果

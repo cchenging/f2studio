@@ -1,4 +1,4 @@
-export type { OneTakeCtx, OneTakePlan, CastGuessRow, CastGuess, OneTakeHooks, OneTakeResult } from "./oneTake/types";
+export type { OneTakeCtx, OneTakePlan, CastGuessRow, CastGuess, OneTakeHooks, OneTakeResult, OneTakeReworkItem } from "./oneTake/types";
 export { estimateOneTakeCost } from "./oneTake/helpers";
 export { guessCast, applyCastGuess } from "./oneTake/cast";
 export { planOneTake } from "./oneTake/plan";

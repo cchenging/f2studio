@@ -34,7 +34,7 @@ export interface ShotEditModalProps {
   genVoice: (s: Shot) => unknown;
   previewShotPrompt: (kind: "image" | "video") => unknown;
   /** G-18：局部重绘/姿态锁后刷新镜头列表 */
-  onReload?: () => unknown;
+  onReload?: () => void | Promise<void>;
 }
 
 export function ShotEditModal(props: ShotEditModalProps) {

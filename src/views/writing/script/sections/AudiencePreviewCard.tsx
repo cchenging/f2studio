@@ -3,9 +3,9 @@
  * 纯展示：脚本变时即时重算，同时异步读后端真实镜头表口径校准。
  */
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../../../lib/api";
-import { evaluateAudiencePreview, type AudiencePreviewResult } from "../../../lib/audiencePreview";
-import { Badge, Button, Card } from "../../../components/ui";
+import { api, type Shot } from "../../../../lib/api";
+import { evaluateAudiencePreview, type AudiencePreviewResult } from "../../../../lib/audiencePreview";
+import { Badge, Button, Card } from "../../../../components/ui";
 
 export function AudiencePreviewCard({ episodeId, script }: { episodeId?: string | number; script: string }) {
   const [remote, setRemote] = useState<AudiencePreviewResult | null>(null);
@@ -20,10 +20,12 @@ export function AudiencePreviewCard({ episodeId, script }: { episodeId?: string 
     let alive = true;
     void (async () => {
       try {
-        const shots = episodeId ? await api.list<Record<string, unknown>>("shot", "episode_id", String(episodeId)) : [];
+        const shots = episodeId ? await api.list<Shot>("shot", "episode_id", String(episodeId)) : [];
         const r = await api.audiencePreview(
           text,
-          shots.filter((s) => !String(s.deleted_at ?? "").trim()),
+          shots
+            .filter((s) => !String(s.deleted_at ?? "").trim())
+            .map((s) => ({ ...s } as Record<string, unknown>)),
         );
         if (alive) setRemote(r);
       } catch {

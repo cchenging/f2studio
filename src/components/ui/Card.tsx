@@ -9,7 +9,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return <div {...props} className={cn("rounded-card bg-ink-900", className)} />;
 }
 
-export function Badge({ className, tone = "neutral", ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "neutral" | "ok" | "warn" | "err" | "accent" }) {
+export function Badge({ className, tone = "neutral", ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "neutral" | "ok" | "warn" | "err" | "accent" | "info" }) {
   return (
     <span
       {...props}
@@ -20,6 +20,7 @@ export function Badge({ className, tone = "neutral", ...props }: React.HTMLAttri
         tone === "warn" && "bg-amber-950/60 text-amber-400",
         tone === "err" && "bg-red-950/60 text-red-400",
         tone === "accent" && "bg-ember-500/15 text-ember-400",
+        tone === "info" && "bg-sky-950/60 text-sky-400",
         className,
       )}
     />

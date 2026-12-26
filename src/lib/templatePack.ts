@@ -16,7 +16,7 @@ export interface ImportedPackResult {
   message?: string;
 }
 
-const isStage = (v: unknown): v is SkillStage => (SKILL_STAGES as readonly string[]).includes(v);
+const isStage = (v: unknown): v is SkillStage => typeof v === "string" && (SKILL_STAGES as readonly string[]).includes(v);
 
 /** 导出前取当前技能偏好覆盖值（只保留已登记角色 + 合法 stage） */
 export function skillPrefsForExport(): Record<string, SkillStage[]> {
