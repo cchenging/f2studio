@@ -1,0 +1,250 @@
+﻿/**
+ * 视频预览（从 StoryboardView 外提）。
+ *
+ * 2026-12-23 重做：原来是一个 Modal + 原生播放器 + 一行绝对路径，换镜要关掉重开。
+ * 现在同一弹窗内：16:9 播放区 → 底部胶片条（点选 / ← → 切镜）→ 右侧「这条视频用了什么」事实栏。
+ * 事实栏读后端 shot_video_refs，与真实请求同源。
+ */
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button, Modal, toast } from "../ui";
+import { api, type Shot } from "../../lib/api";
+import { VideoPlayer } from "./VideoPlayer";
+import { cn } from "../../lib/utils";
+import { ACTIONS } from "../../lib/actions";
+
+type RefFact = {
+  mode: string;
+  channel: string;
+  model: string;
+  ref_supported: boolean;
+  limit: number;
+  used: number;
+  refs: { path: string; kind: "cast" | "scene" | "prop"; label: string; order: number; used: boolean }[];
+};
+
+/** 视频预览（从 StoryboardView 外提）：播放镜头已生成的视频产物，可直接跳任务面板。 */
+export interface VideoPreviewModalProps {
+  videoOpen: { src: string; title: string; shotId?: string; indexNo?: number } | null;
+  setVideoOpen: (v: { src: string; title: string; shotId?: string; indexNo?: number } | null) => void;
+  refreshTasks: () => void;
+  setTaskOpen: (open: boolean) => void;
+  assetUrl: (p?: string | null) => string;
+  /** 有视频的镜头列表：用于胶片条与前后切镜 */
+  shots?: Shot[];
+}
+
+export function VideoPreviewModal(props: VideoPreviewModalProps) {
+  const { videoOpen, setVideoOpen, refreshTasks, setTaskOpen, assetUrl, shots } = props;
+  const list = (shots ?? []).filter((s) => String(s.video_path ?? "").trim() !== "");
+  const curId = String(videoOpen?.shotId ?? "");
+  const at = list.findIndex((s) => String(s.id) === curId);
+  const [fact, setFact] = useState<RefFact | null>(null);
+
+  // 参考事实：与后端取材同源
+  useEffect(() => {
+    let alive = true;
+    setFact(null);
+    if (!curId) return;
+    void api
+      .shotVideoRefs(curId)
+      .then((r) => {
+        if (alive) setFact(r as unknown as RefFact);
+      })
+      .catch(() => {
+        if (alive) setFact(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [curId]);
+
+  const go = (delta: number) => {
+    if (list.length < 2 || at < 0) return;
+    const next = list[(at + delta + list.length) % list.length];
+    setVideoOpen({
+      src: assetUrl(next.video_path),
+      title: `镜头 ${String(next.index_no)} · 视频预览`,
+      shotId: String(next.id),
+      indexNo: Number(next.index_no),
+    });
+  };
+
+  // ← → 切镜（Esc 由 Modal 自己处理）
+  useEffect(() => {
+    if (!videoOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      // ← → 留给播放器快进快退；切镜用 Shift + ← →
+      if (e.shiftKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        go(-1);
+      } else if (e.shiftKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        go(1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoOpen?.shotId, at, list.length]);
+
+  const usedRefs = (fact?.refs ?? []).filter((r) => r.used);
+
+  return (
+    <Modal
+      open={!!videoOpen}
+      size="full"
+      title={videoOpen?.title ?? "视频预览"}
+      onClose={() => setVideoOpen(null)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setVideoOpen(null)}>
+            关闭
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setVideoOpen(null);
+              setTaskOpen(true);
+              refreshTasks();
+            }}
+          >
+            {ACTIONS.tasks.label}
+          </Button>
+        </>
+      }
+    >
+      {videoOpen ? (
+        <div className="grid gap-3 lg:grid-cols-[1fr_288px]">
+          <div className="min-w-0">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="text-note text-ink-300">
+                {videoOpen.indexNo != null ? `第 ${videoOpen.indexNo} 镜` : "当前镜头"}
+              </span>
+              {list.length > 1 && at >= 0 ? (
+                <span className="text-micro text-ink-500 tabular-nums">
+                  {at + 1} / {list.length} 个已生成视频的镜
+                </span>
+              ) : null}
+              <span className="flex-1" />
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => go(-1)}
+                disabled={list.length < 2 || at < 0}
+                title="上一镜（Shift + ←）"
+              >
+                <ChevronLeft size={13} /> 上一镜
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => go(1)}
+                disabled={list.length < 2 || at < 0}
+                title="下一镜（Shift + →）"
+              >
+                下一镜 <ChevronRight size={13} />
+              </Button>
+            </div>
+
+            <VideoPlayer
+              src={videoOpen.src}
+              onError={() =>
+                toast({
+                  text: "这个视频文件打不开（可能已被移动或格式不受支持）：重新提交视频任务即可",
+                  tone: "err",
+                  ttl: 8000,
+                })
+              }
+            />
+
+            {list.length > 0 ? (
+              <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
+                {list.map((s) => {
+                  const on = String(s.id) === curId;
+                  return (
+                    <button
+                      key={String(s.id)}
+                      type="button"
+                      onClick={() =>
+                        setVideoOpen({
+                          src: assetUrl(s.video_path),
+                          title: `镜头 ${String(s.index_no)} · 视频预览`,
+                          shotId: String(s.id),
+                          indexNo: Number(s.index_no),
+                        })
+                      }
+                      className={cn(
+                        "f2-focus relative h-12 w-16 shrink-0 overflow-hidden rounded border",
+                        on ? "border-ember-500" : "border-ink-700 hover:border-ink-500",
+                      )}
+                      title={`切到第 ${String(s.index_no)} 镜`}
+                    >
+                      {String(s.image_path ?? "").trim() ? (
+                        <img src={assetUrl(s.image_path)} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center bg-ink-850 text-micro text-ink-600">
+                          {String(s.index_no)} 镜
+                        </span>
+                      )}
+                      <span className="absolute inset-x-0 bottom-0 bg-ink-950/70 text-center text-micro text-ink-300">
+                        {String(s.index_no)} 镜
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          {/* 右侧事实栏：这条视频到底用了什么 */}
+          <aside className="flex min-w-0 flex-col gap-2 rounded border border-ink-800 bg-ink-950/40 p-2">
+            <div className="text-micro font-medium tracking-wider text-ink-500">这条视频用了什么</div>
+            {fact ? (
+              <>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">通道</span>
+                  <span className="min-w-0 truncate text-ink-200">{fact.channel || "—"}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">模型</span>
+                  <span className="min-w-0 truncate text-ink-200">{fact.model || "—"}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">参考模式</span>
+                  <span className={fact.used > 0 ? "text-emerald-400/90" : "text-ink-300"}>
+                    {fact.used > 0 ? `reference_images（上限 ${fact.limit}）` : "text_only"}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">参考张数</span>
+                  <span className="tabular-nums text-ink-200">{fact.used}</span>
+                </div>
+
+                {usedRefs.length > 0 ? (
+                  <div className="mt-1 flex flex-col gap-1.5">
+                    {usedRefs.map((r) => (
+                      <div key={r.path} className="flex items-center gap-2 rounded border border-ink-800 bg-ink-900 px-1.5 py-1">
+                        <img src={assetUrl(r.path)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-micro text-ink-200">{r.label}</div>
+                          <div className="text-micro text-ink-600">第 {r.order} 顺位</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded border border-ink-700 px-2 py-1.5 text-micro leading-5 text-ink-400">
+                    这一镜没有可用参考，视频只按提示词生成。要锁住人物一致性：先给角色采用参考图，或给本镜出静帧。
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-micro text-ink-500">{curId ? "正在核对参考…" : "这条视频没有关联镜头记录（早期产物），看不到参考明细"}</div>
+            )}
+          </aside>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}

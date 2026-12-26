@@ -1,0 +1,751 @@
+@import "tailwindcss";
+
+@theme {
+  /* ── v3 色板（部门制重设计视觉稿 v3 · docs/F2Studio_UIUX重设计_视觉稿_20261212.html）──
+     黑白为主：界面强调（选中/主按钮/链接/焦点）一律白的反相；绿色只作状态点缀
+     （仅就绪/完成/通过/已采用，色点＋状态文字，全稿唯一彩色）；红/琥珀/蓝/靛全部退场，
+     旧页面里散落的这些色相类在此统一重值收敛，无需逐个改组件。 */
+  --color-ink-950: #131313; /* 画布底 */
+  --color-ink-900: #1b1b1b; /* 面板 */
+  --color-ink-850: #202020; /* 表层 / 行 hover */
+  --color-ink-800: #262626; /* 控件底 */
+  --color-ink-700: #2a2a2a; /* 边框 / 分隔 */
+  --color-ink-600: #454545; /* 灰点（未开始/未知） */
+  --color-ink-500: #6b6b6b; /* 弱文（占位/辅助） */
+  --color-ink-400: #9a9a9a; /* 次文（正文/控件） */
+  --color-ink-300: #a8a8a8; /* 次文亮档 */
+  --color-ink-200: #e8e8e8; /* 链接 / hover 近白 */
+  --color-ink-100: #d8d8d8; /* 主文（标题/选中/数值） */
+  --color-ember-500: #d8d8d8; /* 强调白：主按钮/选中/焦点（白底黑字反相） */
+  --color-ember-400: #e8e8e8; /* 强调白 hover */
+  --color-ember-300: #f0f0f0;
+  /* 状态绿（全稿唯一彩色） */
+  --color-emerald-300: #679a67;
+  --color-emerald-400: #679a67;
+  --color-emerald-500: #679a67;
+  --color-emerald-600: #5d8c5d;
+  --color-emerald-700: #3f5c3f;
+  --color-emerald-800: #355035;
+  --color-emerald-900: #2b3f2b;
+  --color-emerald-950: #1c2a1c;
+  /* ── 信号色（只给「消息中心 / 任务状态」用，不参与全站去彩）──
+     失败＝正红，完成＝正经绿（#22c55e），不是上面那套灰调淡绿：
+     淡绿在深底上读不出「通过」，红在深底上要够亮才叫报错。 */
+  --color-signal-ok: #22c55e;
+  --color-signal-ok-dim: #16853f;
+  --color-signal-err: #ef4444; /* 失败文字：深底 4.58:1 */
+  --color-signal-err-deep: #dc2626; /* 角标底色：白字 4.83:1 */
+  /* 警告信号：去彩口径下不引入琥珀（旧 #d8b45a 已退场），
+     与「强调=白」一致，仅作中性提示层级 */
+  --color-signal-warn: #d8d8d8;
+  /* 去彩相：缺项/失败/危险 = 白字加粗 + 空心点，不用红；提示横幅转中性灰白 */
+  --color-amber-200: #e8e8e8;
+  --color-amber-300: #d8d8d8;
+  --color-amber-400: #d8d8d8;
+  --color-amber-500: #d8d8d8;
+  --color-amber-700: #4a4a4a;
+  --color-amber-900: #4a4a4a;
+  --color-amber-950: #262626;
+  --color-red-300: #d8d8d8;
+  --color-red-400: #d8d8d8;
+  --color-red-500: #d8d8d8;
+  --color-red-700: #4a4a4a;
+  --color-red-900: #4a4a4a;
+  --color-red-950: #262626;
+  --color-indigo-300: #9a9a9a;
+  --color-indigo-400: #9a9a9a;
+  --color-indigo-900: #3a3a3a;
+  --color-indigo-950: #222222;
+  --color-sky-300: #d8d8d8;
+  --color-sky-400: #d8d8d8;
+  --color-sky-900: #3a3a3a;
+  --color-sky-950: #262626;
+  --color-blue-300: #d8d8d8;
+  --color-blue-400: #d8d8d8;
+  --color-blue-900: #3a3a3a;
+  --color-blue-950: #262626;
+  --color-rose-300: #d8d8d8;
+  --color-rose-400: #d8d8d8;
+  --color-rose-500: #d8d8d8;
+  --color-rose-700: #4a4a4a;
+  --color-rose-900: #4a4a4a;
+  --color-rose-950: #262626;
+  --font-sans: "Inter", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+
+  /* ── 字号五级（UX 重构 P1 · 令牌收口）──────────────────────────────
+     全站只允许这五个层级，禁止再写 text-[11px] 这类字面值：
+       display 20px —— 页面级大标题、关键数字（一屏最多一两处）
+       title   16px —— 区块标题（SectionTitle / 弹窗标题 / 工作区名）
+       body    13px —— 正文、输入框、按钮（md）
+       note    12px —— 辅助说明、表头、徽章、时间戳
+       micro   11px —— 角标、密集表格元信息、状态小字（全站用量最大档）
+     需要更弱的视觉层级请降颜色（ink-500/400/300），不要降字号。
+     历史字面值归一：9.5/10/10.5/11.5 → micro；12.5 → note；14/15 → body；
+     18 → title；22 → display。 */
+  --text-display: 20px;
+  --text-title: 16px;
+  --text-body: 13px;
+  --text-note: 12px;
+  --text-micro: 11px;
+
+  /* ── 圆角三档（UX 重构 P1 · 令牌收口）──────────────────────────────
+     只保留三档语义，禁止再写 rounded-[7px] 这类字面值：
+       tag  6px —— 徽章、标签、小药丸、行内小块
+       ctl  8px —— 按钮、输入框、下拉、可点击控件
+       card 12px —— 卡片、面板、弹窗、抽屉
+     rounded-full（头像/圆点）与 rounded-2xl（大浮层）保留原生类不动。
+     历史字面值归一：1/2/3/4/6/7/9 → tag；8/10 → ctl；12/13/14/16 → card。 */
+  --radius-tag: 6px;
+  --radius-ctl: 8px;
+  --radius-card: 12px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  /* 正文层级 13px（与 --text-body 一致）；标题/展示位各自显式声明 */
+  font-size: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-600) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--f2-s4);
+  border-radius: 999px;
+  border: 2px solid var(--f2-s0);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 焦点可视：不用描边（全站无线框口径），改用一圈半透明光环，键盘可达性不变 */
+.f2-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(241, 242, 244, 0.18);
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: var(--text-body);
+}
+
+/* 原生 select 的弹层由系统绘制：只给 select 设浅色文字会出现「白底白字」，
+   这里把 option 也落成深底浅字，滚动条与弹层再叠 color-scheme: dark 兜底。 */
+select option,
+select optgroup {
+  background: #1b1b1b;
+  color: #d8d8d8;
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   背景图 + 由底图取色的玻璃层（二次改造）
+   ─────────────────────────────────────────────────────────────────────────
+   1) 画布底 = 实景图 src/assets/home/bg-main.jpg，叠一层自上而下加深的暗幕保证
+      文字对比度；不再有任何彩色光球。
+   2) 玻璃色不取底图色相：底图只提供极淡颗粒，玻璃统一用纯中性灰（rgb 三值相等），
+      与 ink 色板同源，避免任何色偏被读成「彩色光晕」。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 四次改造：玻璃口径改成「透光度 15%」——即不透明度 85%，
+     色相脱离底图的绿偏，统一取冷中性灰（偏蓝 3 档），
+     边框一律 7-10% 发丝线；阴影只留极淡的一层，暗界面靠明度分层不靠投影。 */
+  --f2-bg-tint: 154, 154, 154;
+  --f2-glass-bg: rgba(24, 24, 24, 0.85); /* 透光度 15% */
+  --f2-glass-bg-soft: rgba(21, 21, 21, 0.8); /* 透光度 20% */
+  --f2-glass-line: rgba(255, 255, 255, 0.09); /* 发丝线 10% */
+  --f2-glass-line-soft: rgba(255, 255, 255, 0.06); /* 发丝线 7% */
+  --f2-radius: 6px; /* 并入 --radius-tag 档 */
+  --f2-radius-sm: 6px; /* 并入 --radius-tag 档 */
+
+  /* ── 文字色阶（本轮补齐定义）──────────────────────────────────────
+     此前 --f2-t1/t2/t3 在组件里以 var(--f2-tN, #hex) 的 fallback 形式
+     被引用，但本文件从未定义，实际渲染一直落在 fallback 上（等于绕开了
+     色板令牌）。此处正式定义，组件侧同步删除 fallback。 */
+  --f2-t1: var(--color-ink-200); /* 主要文字（近白） */
+  --f2-t2: var(--color-ink-300); /* 次要文字 */
+  --f2-t3: var(--color-ink-400); /* 弱化文字 */
+
+  /* ── v10 层色阶梯（本轮：区域只靠背景明度分层，全站不再画线框）──────
+     数值取自 _refs/aid-studio-src/frontend/web/assets/css/v10/tokens.css
+     （v10 卡片一律 border:0 / box-shadow:none，层级全交给 s1..s4 明度差）。
+       s0 画布    —— 页面最底，最暗
+       s1 区块    —— 承载卡片的页面级区块、列表轨道
+       s2 主卡    —— Card / 面板 / 工具栏按钮底
+       s3 卡内块  —— 卡内的次级块、行 hover
+       s4 控件    —— 输入框、chip、选中的分段按钮
+       s5 控件热  —— 控件 hover / 按下 */
+  --f2-s0: #0f1012;
+  --f2-s1: #16171a;
+  --f2-s2: #1d1e22;
+  --f2-s3: #26272c;
+  --f2-s4: #303137;
+  --f2-s5: #3a3b42;
+}
+
+body {
+  background-color: var(--f2-s0);
+  /* 冷灰遮罩压到 0.94 以上：底图只剩极淡的胶片颗粒感，读起来是中性冷灰，
+     不再带绿偏；不允许任何彩色光晕。 */
+  background-image:
+    linear-gradient(180deg, rgba(15, 16, 18, 0.975) 0%, rgba(14, 15, 17, 0.985) 55%, rgba(13, 14, 16, 0.99) 100%),
+    url("./assets/home/bg-main.jpg");
+  background-size: cover, cover;
+  background-position: center center, center center;
+  background-repeat: no-repeat, no-repeat;
+  background-attachment: fixed, fixed;
+}
+
+/* 全站卡片的玻璃化：重定义既有工具类，不逐个改组件
+   三次改造：这些工具类同步改成实底玻璃（不透明度 0.8+，虚化收到 8px），
+   否则老页面仍会透出底图。
+   五次改造（本轮）：一律改成 v10 实底层色，去掉 blur——区域层级只看明度差。 */
+.bg-ink-950 {
+  background-color: var(--f2-s0);
+}
+
+.bg-ink-900 {
+  background-color: var(--f2-s1);
+}
+
+.bg-ink-850 {
+  background-color: var(--f2-s3);
+}
+
+.bg-ink-800 {
+  background-color: var(--f2-s4);
+}
+
+/* 线色工具类：全部透明。宽度保留 1px 只是为了不改变既有盒模型。 */
+.border-ink-800,
+.border-ink-850,
+.border-ink-700,
+.border-ink-600 {
+  border-color: transparent;
+}
+
+/* 显式玻璃材质（新页面用）：保留类名兼容，实际已改成实底层色，无线框 */
+.f2-glass {
+  background: var(--f2-s2);
+  border: 0;
+  box-shadow: none;
+}
+
+.f2-glass-soft {
+  background: var(--f2-s3);
+  border: 0;
+  box-shadow: none;
+}
+
+/* ── 主内容卡：实底面板（阶段 A · 三层改造）─────────────────────────────
+   玻璃只留给「侧栏 / 顶栏 / 状态栏」这类固定外壳（.f2-sidebar-float /
+   .f2-glass-bar）；正文区里的卡片、榜单、表单块改用实底，理由：
+   1) 同屏 4 张卡各自 blur(10px) + 30px 阴影叠加，视觉噪音盖过内容；
+   2) 每张卡一个 backdrop-filter，在 WebView2 下滚动明显掉帧；
+   3) 规范口径：不允许全局玻璃拟态，层级靠明度与留白，不靠背景虚化。 */
+.f2-card {
+  background: var(--f2-s1);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* 卡内次级块（灵感卡、行内提示等）：不再叠模糊，只靠明度分层 */
+.f2-card-sub {
+  background: var(--f2-s3);
+  border: 0;
+  border-radius: 7px;
+}
+
+/* ── 层色背景工具类（新页面直接用，替代任何 border 分区）─────────────── */
+.f2-s1 {
+  background-color: var(--f2-s1);
+}
+
+.f2-s2 {
+  background-color: var(--f2-s2);
+}
+
+.f2-s3 {
+  background-color: var(--f2-s3);
+}
+
+.f2-s4 {
+  background-color: var(--f2-s4);
+}
+
+/* 页面级分区骨架（v10：层级只用背景明度表达，无边框、无分割线）
+   .f2-band       页面顶部的操作带 / 说明带 —— s1，比页底亮一档
+   .f2-panel      主内容面板 —— s2
+   .f2-panel-head 面板内的工具条 / 表头 —— s3
+   .f2-panel-foot 面板底部统计条 —— s3
+   .f2-row        面板内的行 —— 透明，仅 hover 变 s3 */
+.f2-band {
+  background-color: var(--f2-s2);
+  border: 0;
+  border-radius: 10px;
+}
+
+.f2-panel {
+  background-color: var(--f2-s1);
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.f2-panel-head,
+.f2-panel-foot {
+  background-color: var(--f2-s3);
+  border: 0;
+}
+
+.f2-panel-head {
+  border-radius: 10px 10px 0 0;
+}
+
+.f2-panel-foot {
+  border-radius: 0 0 10px 10px;
+}
+
+.f2-row {
+  background-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.f2-row:hover {
+  background-color: var(--f2-s3);
+}
+
+/* ── 动效降级（阶段 A · 无障碍）───────────────────────────────────────
+   系统开启「减少动态效果」时：去掉位移与缩放，仅保留透明度过渡，
+   避免卡片浮起 / 骨架呼吸造成的眩晕；同时不影响焦点环与状态色。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .f2-rise,
+  .hover\:-translate-y-0\.5:hover,
+  .hover\:-translate-y-1:hover,
+  .hover\:scale-\[1\.02\]:hover,
+  .group:hover .group-hover\:-translate-y-0\.5,
+  .group:hover .group-hover\:scale-\[1\.02\] {
+    transform: none !important;
+  }
+}
+
+/* 顶栏 / 状态栏 / 侧栏统一的「实底外壳」：不再模糊、不再描线，只比画布亮一档 */
+.f2-glass-bar {
+  background: var(--f2-s1);
+}
+
+/* 悬浮侧栏 */
+.f2-sidebar-float {
+  background: var(--f2-s2);
+  border: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   首页专用（五次改造 · 剪辑室）
+   ─────────────────────────────────────────────────────────────────────────
+   .f2-input-shell  一句话输入条：外层 14px 圆角，内层控件 10px（14 - 4 padding），
+                    聚焦只换 1px 发丝边，不发光、不加环。
+   .f2-chip         输入条左侧的类型 / 数量小 chip，32 高，与内层圆角对齐。
+   .f2-mono         等宽签名：场次 S01·E03、时间码 00:12:04，全站唯一等宽小字来源。
+   .f2-rail         模板横排：单行横向滚动，隐藏滚动条，不撑出页面宽度。
+   ══════════════════════════════════════════════════════════════════════════ */
+.f2-input-shell {
+  background: var(--f2-s2);
+  border: 0;
+  border-radius: 16px;
+  /* 四次改造：输入条整体抬高（正文区 rows=4），左右 18 / 上 16 / 下 12 */
+  padding: 16px 18px 12px;
+  transition: background-color 150ms ease;
+}
+
+.f2-input-shell:focus-within {
+  background: var(--f2-s3);
+}
+
+.f2-chip {
+  border-radius: 10px;
+  background: var(--f2-s4);
+  border: 0;
+}
+
+.f2-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.f2-rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.f2-rail::-webkit-scrollbar {
+  height: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   全站圆角统一为小圆角
+   ─────────────────────────────────────────────────────────────────────────
+   直接覆盖 Tailwind 的圆角工具类，新老页面零改动即统一；rounded-full 保留
+   （头像、状态点、进度条、胶囊 chip 需要真圆）。
+   ══════════════════════════════════════════════════════════════════════════ */
+.rounded,
+.rounded-sm,
+.rounded-md,
+.rounded-t,
+.rounded-t-md {
+  border-radius: var(--f2-radius-sm);
+}
+
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl {
+  border-radius: var(--f2-radius);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   首页版式骨架（口径 = aid-studio assets/css/home-ui-v4.css）
+   ─────────────────────────────────────────────────────────────────────────
+   .f2-home-wrap   页宽：min(1640px, 100% - clamp(32,5vw,96))
+                   对应 aid 的 .home-page-wrap width:min(1640px,calc(100% - gutter))。
+                   aid 的 gutter 含它自己的宽侧栏，这里侧栏只有 96px，收成 32~96。
+   .f2-home-hero   顶部留白：clamp(40px,9vh,96px)（aid .home-composer-stage 56~112 的窄窗取值）
+   .f2-sect-head   区块头：标题 + 右置工具条一行，gap 12/18（aid .section-header）
+   .f2-sect-title  区块标题 16/600（aid .section-title；aid 那条 img{display:none} 是去装饰图标，
+                   这里不引入图标，天然对齐）
+   .f2-sect-tools  工具条：flex:1 靠右（aid .section-toolbar）
+   .f2-home-grid   卡栅格：4 等分左对齐、gap 16（aid .home-recent-section）
+                   —— 关键点是左对齐：容器留白由页宽控制，栅格本身不居中，
+                   卡片左边缘与区块标题左边缘同一条竖线。
+   ══════════════════════════════════════════════════════════════════════════ */
+.f2-home-wrap {
+  width: min(1640px, calc(100% - clamp(32px, 5vw, 96px)));
+  margin-inline: auto;
+  padding-bottom: 80px;
+}
+
+.f2-home-hero {
+  padding-top: clamp(40px, 9vh, 96px);
+}
+
+.f2-sect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-bottom: 14px;
+}
+
+.f2-sect-title {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+  color: var(--color-ink-100);
+}
+
+.f2-sect-tools {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.f2-home-grid {
+  display: grid;
+  /* 四次改造：5 等分 → 4 等分、gap 12 → 16，卡片整体放大一档（封面改大图后 */
+  /* 5 列时封面只有两百来像素宽，看不出画面，所以宁可少一列） */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1120px) {
+  .f2-home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .f2-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   流程条（复刻 aid-studio v10 create-workflow 滑轨）
+   ─────────────────────────────────────────────────────────────────────────
+   轨道 = 一条深底槽 + 一枚会平移的滑块；当前步骤用滑块标出，完成的步骤显示勾。
+   数值来源：_refs/aid-studio-src/frontend/web/assets/css/v10/flow.css
+   轨道 padding 4 / gap 4 / 高 34 的按钮 / 13px 500 / letter-spacing .02em；
+   圆角按本项目纪律收敛为 10 / 7，颜色用本项目的黑白反相强调。
+   ══════════════════════════════════════════════════════════════════════════ */
+.f2-flow-rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--f2-s1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.f2-flow-rail::-webkit-scrollbar {
+  height: 0;
+}
+
+.f2-flow-rail__thumb {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  z-index: 0;
+  width: var(--tw, 0px);
+  border-radius: 7px;
+  background: var(--color-ink-200);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px -6px rgba(0, 0, 0, 0.65);
+  transform: translateX(var(--tx, 0px));
+  transition: transform 420ms cubic-bezier(0.3, 1.15, 0.5, 1), width 420ms cubic-bezier(0.3, 1.15, 0.5, 1);
+  pointer-events: none;
+}
+
+.f2-flow-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink-400);
+  font-size: var(--text-body);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 220ms ease, padding 300ms cubic-bezier(0.3, 1.15, 0.5, 1);
+}
+
+.f2-flow-step[data-state="active"] {
+  color: var(--color-ink-950);
+  font-weight: 600;
+}
+
+.f2-flow-step[data-state="locked"] {
+  color: var(--color-ink-500);
+  cursor: not-allowed;
+}
+
+.f2-flow-step[data-state="open"]:hover,
+.f2-flow-step[data-state="done"]:hover {
+  color: var(--color-ink-200);
+}
+
+.f2-flow-step[data-state="done"],
+.f2-flow-step[data-state="active"] {
+  padding-left: 12px;
+}
+
+.f2-flow-step__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 0;
+  height: 20px;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: width 300ms cubic-bezier(0.3, 1.15, 0.5, 1), margin 300ms cubic-bezier(0.3, 1.15, 0.5, 1),
+    opacity 220ms ease, transform 300ms cubic-bezier(0.3, 1.15, 0.5, 1);
+}
+
+.f2-flow-step[data-state="done"] .f2-flow-step__mark {
+  width: 20px;
+  margin-right: 6px;
+  opacity: 1;
+  transform: none;
+}
+
+.f2-flow-step[data-state="active"] .f2-flow-step__mark {
+  display: none;
+}
+
+.f2-flow-step__check {
+  width: 18px;
+  height: 18px;
+  color: var(--color-emerald-500);
+}
+
+.f2-flow-step__check path {
+  stroke: var(--color-ink-950);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   全站去线框（本轮口径：区域只靠背景色区分，一条边框都不留）
+   ─────────────────────────────────────────────────────────────────────────
+   口径来源：_refs/aid-studio-src/frontend/web/assets/css/v10/flow.css
+   ——v10 里卡片、分段器、工具栏按钮、媒体卡一律 border:0 / box-shadow:none，
+   层级全部由 tokens.css 的 s1..s4 明度差承担。
+
+   实现方式：把所有 border 线色压成 transparent，而不是删掉 1px 宽度，
+   这样既有盒模型的尺寸完全不变（不会因为去线导致整页布局位移）；
+   真正需要「分区」的地方，一律在组件里换成 --f2-s1..s4 背景块。
+   未加 !important 的原因：本文件不在 @layer 内，天然压过 @layer utilities 里
+   Tailwind 生成的 border-* 工具类；hover:/focus: 变体由下面第二条规则兜住。
+   ══════════════════════════════════════════════════════════════════════════ */
+[class*="border"],
+[class*="border-"] {
+  border-color: transparent;
+}
+
+[class*="hover\:border"]:hover,
+[class*="focus\:border"]:focus,
+[class*="focus-within\:border"]:focus-within,
+[class*="group-hover\:border"] {
+  border-color: transparent;
+}
+
+/* 行分隔：border-t / border-b / divide-* 一律去线，改由行 hover 背景承担识别 */
+[class*="divide-"] > * + * {
+  border-color: transparent;
+}
+
+/* 环形描边（Tailwind ring 走 box-shadow）：同样压掉，避免残留「隐形线框」 */
+[class*="ring-"] {
+  --tw-ring-color: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* 表格：表头 / 单元格分隔线全部去掉，靠行背景区分（斑马纹用 s2，比面板 s1 亮一档） */
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border-color: transparent;
+}
+
+tbody tr:nth-child(even) {
+  background-color: var(--f2-s2);
+}
+
+/* 分割线元素（hr / 伪分割）也一并去掉 */
+hr {
+  border: 0;
+  background: transparent;
+}
+
+
+/* 详情抽屉：右侧滑出 160ms */
+@keyframes f2-drawer-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.f2-drawer-in {
+  animation: f2-drawer-in 160ms ease-out;
+}
+
+/* 折叠区展开淡入 */
+@keyframes f2-fold-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.f2-fold-in {
+  animation: f2-fold-in 120ms ease-out;
+}
+
+/* 细滚动条（设置覆盖层等内容列用）：颜色走 ink 阶，不引入彩色 */
+.f2-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-700) transparent;
+}
+.f2-thin-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.f2-thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-ink-700);
+  border-radius: 8px;
+}
+.f2-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-ink-600);
+}
+.f2-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 强调白底（ember-500）上的文字一律近黑：任何组件用 text-ink-100 / text-white
+   覆盖都会变成「白底白字」。这里统一压住，只保留反相黑字。 */
+.bg-ember-500,
+.bg-ember-400 {
+  color: #131313;
+}
+
+/* 半透明白底在上层叠加后容易变浅灰，配近白文字就成了「浅底浅字」；
+   统一改成中性控件底，文字用主文色，保证可读。 */
+[class*="bg-ember-500/"] {
+  background-color: var(--color-ink-800);
+  color: var(--color-ink-100);
+}

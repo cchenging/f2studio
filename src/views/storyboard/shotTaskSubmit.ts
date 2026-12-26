@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, assetUrl, isTauri, Shot } from "../../lib/api";
+import { toast } from "../../components/ui";
+import { TASK_ACTIVE, TASK_KIND_LABEL } from "../../components/storyboard/taskMeta";
+import { ACTIONS, actionLabel } from "../../lib/actions";
+import { videoPendingShots } from "../../lib/videoGate";
+import type { TaskRowLite, UseShotTasksDeps } from "./useShotTasksTypes";
+import type { ShotTaskQueue } from "./shotTaskQueue";
+
+/** 任务提交：单镜出图/生视频提交、批量出图与批量生视频 */
+export function useShotTaskSubmit(deps: UseShotTasksDeps, queue: ShotTaskQueue) {
+  const { shots, load, setImgErr, setZoom } = deps;
+  const { setTaskOpen, refreshTasks, markSubmitted, clearSubmitted, isSubmitted } = queue;
+
+  const [batchVideoBusy, setBatchVideoBusy] = useState(false);
+  const [batchVideoNote, setBatchVideoNote] = useState("");
+  const batchStopRef = useRef(false);
+
+function submitImageTask(s: Shot) {
+  const key = `image:${s.id}`;
+  if (isSubmitted("image", s.id)) return;
+  setImgErr("");
+  markSubmitted(key);
+  const hadOld = !!String(s.image_path ?? "").trim();
+  // 关键：这里**不 await** —— 提交完就返回，UI 不被阻塞；结果由轮询与任务面板回填
+  void api
+    .imageGenerate(s.id, undefined, undefined, undefined, true)
+    .then(async (r) => {
+      await load();
+      const view = r?.path
+        ? { label: "查看", onClick: () => setZoom({ items: [{ src: assetUrl(r.path), caption: `第${Number(s.index_no)}镜` }], index: 0 }) }
+        : undefined;
+      if (r?.draft) {
+        toast({
+          tone: "warn",
+          text: `第${Number(s.index_no)}镜出图任务完成，但标为「图为草案」（${r.draft}）：没取到参考图，这张图不进合成`,
+          action: view,
+        });
+      } else {
+        toast({
+          tone: "ok",
+          text: hadOld
+            ? `第${Number(s.index_no)}镜出图任务完成并覆盖当前画面（旧图留在产物候选）`
+            : `第${Number(s.index_no)}镜出图任务完成，已入库`,
+          action: view,
+        });
+      }
+    })
+    .catch((e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      setImgErr(`第${String(s.index_no).padStart(2, "0")} 镜出图任务失败：${msg}`);
+      toast({
+        tone: "err",
+        text: `第${Number(s.index_no)}镜出图任务失败：${msg.slice(0, 120)}`,
+        action: { label: "重试", onClick: () => submitImageTask(s) },
+        ttl: 9000,
+      });
+    })
+    .finally(() => {
+      clearSubmitted(key);
+      void refreshTasks();
+    });
+  toast({
+    text: `已提交第 ${Number(s.index_no)} 镜出图任务（不阻塞界面，进度看「任务」面板）`,
+    tone: "info",
+    action: { label: ACTIONS.tasks.label, onClick: () => setTaskOpen(true) },
+  });
+  void refreshTasks();
+}
+
+/** 提交单镜生视频任务（最慢的一种，必须提交即返回） */
+function submitVideoTask(s: Shot) {
+  const key = `video:${s.id}`;
+  if (isSubmitted("video", s.id)) return;
+  setImgErr("");
+  markSubmitted(key);
+  void api
+    .videoGenerate(s.id)
+    .then(async (r) => {
+      await load();
+      // 一致性口径来自后端：reference_images > 0 说明真把参考图/首尾帧喂进通道了
+      const rv = r as { reference_images?: number; duration_note?: string } | null;
+      const refN = Number(rv?.reference_images ?? 0);
+      const durNote = String(rv?.duration_note ?? "").trim();
+      toast({
+        tone: "ok",
+        text: `第${Number(s.index_no)}镜视频任务完成：卡片已出封面，点播放可预览${
+          refN > 0 ? `（参考/首尾帧 ${refN} 张已送入）` : "（纯文生视频，未用参考图）"
+        }${durNote ? ` · ${durNote}` : ""}`,
+      });
+    })
+    .catch((e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      setImgErr(`第${String(s.index_no).padStart(2, "0")} 镜视频任务失败：${msg}`);
+      toast({
+        tone: "err",
+        text: `第${Number(s.index_no)}镜视频任务失败：${msg.slice(0, 120)}`,
+        action: { label: "重试", onClick: () => submitVideoTask(s) },
+        ttl: 9000,
+      });
+    })
+    .finally(() => {
+      clearSubmitted(key);
+      void refreshTasks();
+    });
+  // 提交后顺带核一次参考完整性：只有角色、缺场景/道具时提醒一句（不阻断，产物仍会带缺参考标记）
+  void api
+    .shotVideoRefs(String(s.id))
+    .then((r) => {
+      const used = (r.refs ?? []).filter((x) => x.used);
+      const kinds = new Set(used.map((x) => x.kind));
+      const missing: string[] = [];
+      if (!kinds.has("scene")) missing.push("场景");
+      if (!kinds.has("prop")) missing.push("道具");
+      if (missing.length > 0) {
+        toast({
+          tone: "warn",
+          text: `第${Number(s.index_no)}镜的参考只有角色图，缺${missing.join("、")}：这次生成的一致性会打折，补齐后重出更稳`,
+          action: { label: "看参考", onClick: () => setTaskOpen(true) },
+          ttl: 9000,
+        });
+      }
+    })
+    .catch(() => undefined);
+
+  toast({
+    text: `已提交第 ${Number(s.index_no)} 镜视频任务（较慢，可先做别的；进度看「任务」面板）`,
+    tone: "info",
+    action: { label: ACTIONS.tasks.label, onClick: () => setTaskOpen(true) },
+  });
+  void refreshTasks();
+}
+
+/**
+ * 批量生视频：串行队列，一镜跑完再提交下一镜（视频通道最慢，并发会互相挤占）。
+ * 只处理「还没有视频」的镜（口径见 lib/videoGate：参考图来自角色与场景，本镜静帧不参与）；
+ * 失败不重试，最后一次性汇报。运行中再点是「停止」，只停后续提交，不杀已在跑的任务。
+ */
+async function batchGenVideos() {
+  if (batchVideoBusy) {
+    batchStopRef.current = true;
+    setBatchVideoNote("停止中…（不再提交新镜）");
+    return;
+  }
+  // 不要求先把静帧出了：视频参考来自角色与场景（角色/场景/道具），本镜帧图不参与
+  const targets = videoPendingShots(shots).sort((a, b) => Number(a.index_no) - Number(b.index_no));
+  if (targets.length === 0) {
+    toast({ text: "没有可批量生视频的镜：所有镜头都已有视频", tone: "info" });
+    return;
+  }
+  if (!isTauri()) {
+    toast({ text: "浏览器预览模式无法调用生视频通道，请在桌面版操作", tone: "warn" });
+    return;
+  }
+  batchStopRef.current = false;
+  setBatchVideoBusy(true);
+  const failed: string[] = [];
+  let done = 0;
+  for (const s of targets) {
+    if (batchStopRef.current) break;
+    const no = String(Number(s.index_no)).padStart(2, "0");
+    setBatchVideoNote(`第 ${no} 镜 · 已完成 ${done}/${targets.length}`);
+    try {
+      await api.videoGenerate(String(s.id));
+      done += 1;
+    } catch {
+      failed.push(no);
+    }
+    if (batchStopRef.current) break;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  const stopped = done + failed.length < targets.length;
+  batchStopRef.current = false;
+  setBatchVideoBusy(false);
+  setBatchVideoNote("");
+  await load();
+  void refreshTasks();
+  toast({
+    text: `批量生视频结束：成功 ${done} 镜${failed.length ? ` · 失败 ${failed.length} 镜（${failed.join("、")}）` : ""}${stopped ? " · 已中途停止" : ""}`,
+    tone: failed.length ? "warn" : "ok",
+    ttl: 9000,
+  });
+}
+
+
+/** 兼容旧调用点：语义已改成「提交任务」 */
+function genImage(s: Shot) {
+  submitImageTask(s);
+}
+function genVideo(s: Shot) {
+  submitVideoTask(s);
+}
+
+  return {
+    batchVideoBusy, setBatchVideoBusy, batchVideoNote, setBatchVideoNote, batchStopRef,
+    submitImageTask, submitVideoTask, batchGenVideos, genImage, genVideo,
+  };
+}
+
+export type ShotTaskSubmit = ReturnType<typeof useShotTaskSubmit>;
