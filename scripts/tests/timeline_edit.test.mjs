@@ -17,7 +17,7 @@ execSync(`node "${esbuild}" src/lib/timelineEdit.ts --bundle --format=cjs --plat
   stdio: "pipe",
 });
 const te = createRequire(import.meta.url)(out);
-const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
 
 test("拖拽重排：moveShot / shiftShot 不改变集合，越界与同位原样返回", () => {
   const ids = ["s1", "s2", "s3", "s4"];
