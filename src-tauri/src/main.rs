@@ -46,6 +46,8 @@ mod insight;
 mod auto_take;
 // G-25 协作最小版：审片反馈清单导出与回填
 mod review_feedback;
+// G-26 审片清单外发：带镜头标记的审片清单（Markdown / HTML）
+mod review_sheet;
 // G-29 候选自动选优：确定性本地打分 + 推荐
 mod candidate_rank;
 // G-30 观众视角预演：纯本地启发式评估与改进建议
@@ -353,6 +355,8 @@ fn main() {
             auto_take::auto_take_rework_report,
             review_feedback::review_feedback_export,
             review_feedback::review_feedback_import,
+            review_sheet::review_sheet_build,
+            review_sheet::review_sheet_export,
             subtitle_axis::subtitle_axis_preview,
             applog::app_log_append,
             applog::app_log_path,
