@@ -11,6 +11,7 @@ import type { StoryboardState } from "./useStoryboardState";
 import type { StoryboardDerived } from "./useStoryboardDerived";
 import { DRAFT_FIX_TAIL } from "../../lib/health/tokens";
 import { parseVoiceTracks, voiceDoneText } from "../../lib/voiceExpression";
+import { gotoVoiceMain } from "../../lib/entryConverge";
 
 type Inputs = Pick<
   StoryboardState,
@@ -222,9 +223,14 @@ export function useStoryboardActions(p: Inputs) {
     void refreshTasks();
   }
 
-  /** 兼容旧调用点：语义已改成「提交任务」 */
-  function genVoice(s: Shot) {
-    submitVoiceTask(s);
+  /**
+   * 单镜配音（PRD 7.5 入口收敛）：分镜页不再直接调 ttsGenerate。
+   * 配音主入口是生视频页（shoot）的「配音产线」，这里改成跳转兜底：
+   * 点分镜页的单镜配音 → f2-goto(shoot)，由生视频页承接真正的单镜配音。
+   * 批量配音（genAllVoices）本轮保留（待定项：保留批量功能，只收敛单镜重复入口）。
+   */
+  function genVoice(_s: Shot) {
+    gotoVoiceMain();
   }
 
   /**

@@ -18,6 +18,8 @@ export const ACTIONS_SHOT: Record<string, CrewAction> = {
   },
 
 "shot.tts": {
+    // TODO(PRD 7.5 入口收敛·二期)：剧组自动派发的「重新配音」仍直接调 tts_generate，
+    // 高风险项，本轮保持原样；二期再评估是否改走生视频页（shoot）配音主入口。
     id: "shot.tts", label: "重新配音", risk: "costly", needs: ["shot"],
     estimate: () => estimateCost("tts", 1),
     confirmText: async (ctx, _args, cost) =>

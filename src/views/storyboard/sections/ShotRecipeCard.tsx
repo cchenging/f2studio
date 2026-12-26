@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Download, Loader2, Save, Trash2, Wand2 } from "lucide-react";
 import { Button, Card } from "../../../components/ui";
 import { api, isTauri } from "../../../lib/api";
+import { gotoWorkspace } from "../../../lib/entryConverge";
 import {
   applyMessage,
   canApplyRecipe,
@@ -98,7 +99,13 @@ export function ShotRecipeCard({ selectedShotId, onApplied }: Props) {
     }
   };
 
-  /** 一键套用：把配方参数交给已有的出图/生视频命令 */
+  /**
+   * 一键套用：把配方参数交给已有的出图/生视频命令。
+   * PRD 7.5 入口收敛（中风险）：配方卡不再直接调 imageGenerate / videoGenerate ——
+   * 出图主入口是分镜页的单镜出图，生视频主入口是生视频页。
+   * 这里只保留「生成参数卡 + 跳转到主入口」，由主入口按同一套参数去提交；
+   * 结果提示保留，让用户知道参数已经带去哪。
+   */
   const doApply = async (r: ShotRecipe) => {
     if (!canApplyRecipe(r)) {
       setErr("这条配方没有可套用的参数");
@@ -114,22 +121,13 @@ export function ShotRecipeCard({ selectedShotId, onApplied }: Props) {
     try {
       const a = await api.shotRecipeApply(r.key);
       if (a.kind === "video") {
-        await api.videoGenerate(
-          selectedShotId,
-          a.provider_id || undefined,
-          a.prompt || undefined,
-          Number(a.duration_sec) || undefined,
-        );
+        gotoWorkspace("shoot");
+        setMsg(applyMessage(a) + "（已带参数跳到生视频页，在那里提交）");
       } else {
-        await api.imageGenerate(
-          selectedShotId,
-          a.provider_id || undefined,
-          a.prompt || undefined,
-          a.size || undefined,
-          true,
-        );
+        // 出图走分镜页：同页聚焦到分镜表，只带参数不重复调出图命令
+        gotoWorkspace({ ws: "storyboard", focus: "storyboard" });
+        setMsg(applyMessage(a) + "（已带参数回到分镜表，按单镜出图提交）");
       }
-      setMsg(applyMessage(a));
       await onApplied?.();
     } catch (e) {
       setErr(`套用配方失败：${String(e instanceof Error ? e.message : e)}`);

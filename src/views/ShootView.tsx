@@ -2,6 +2,12 @@
  * 分镜制作页（P3 拆分后）
  *
  * 组装壳：数据 / 动作 / 派生由 useShoot* 提供，渲染由 shoot/sections 承担。
+ *
+ * PRD 7.5 入口收敛（本轮）：
+ * - 出图主入口是分镜页（storyboard）；本页「单镜出图」按钮改跳转兜底（gotoImageMain），
+ *   本页不再直接调 imageGenerate（批量出图仍保留在本页，见 batchActions）。
+ * - 配音主入口就是本页（shoot）的「配音产线」；单镜配音保留在本页。
+ * - 合成主入口是合成页（compose），本页不做合成。
  */
 import {
   Button,
@@ -15,6 +21,7 @@ import { ShotQueue } from "./shoot/sections/ShotQueue";
 import { AssetPickerModal } from "./shoot/sections/AssetPickerModal";
 import { TaskPanelModal } from "./shoot/sections/TaskPanelModal";
 import { gotoWorkspace } from "./shoot/shared";
+import { gotoImageMain } from "../lib/entryConverge";
 import { useShootData } from "./shoot/useShootData";
 import { useShootActions } from "./shoot/useShootActions";
 import { useShootDerived } from "./shoot/useShootDerived";
@@ -50,16 +57,19 @@ export function ShootView() {
     );
   }
 
+  /* PRD 7.5：本页单镜出图改跳分镜页（出图主入口）；配音主入口就在本页，保留 */
+  const onGotoImage = () => gotoImageMain();
+
   return (
     <div className="space-y-3">
       {/* 区块 1：通道预告 + 批量入口 */}
-      <ShootToolbar {...z} />
+      <ShootToolbar {...z} onGotoImage={onGotoImage} />
 
       {/* 区块 2：四张统计卡 + 定妆告警 + 错误条 */}
       <ShootStats {...z} />
 
       {/* 区块 3：镜头队列表（空态 / 产线切换 / 批量行操作） */}
-      <ShotQueue {...z} />
+      <ShotQueue {...z} onGotoImage={onGotoImage} />
 
       {/* 区块 4：候选产物 Modal */}
       <AssetPickerModal {...z} />

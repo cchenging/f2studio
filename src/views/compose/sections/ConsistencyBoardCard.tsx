@@ -1,11 +1,14 @@
 /**
  * NF-02 镜头一致性看板（PRD 7.4，最小可用版）：同一角色全部出图按角色分组缩略一屏呈现，
- * 用确定性规则算出与角色参考锚点（adopted=1）的差异项并高亮，支持一键重出该镜。
+ * 用确定性规则算出与角色参考锚点（adopted=1）的差异项并高亮。
+ * PRD 7.5 入口收敛后：看板只做复核，不再在本页直接重出图；
+ * 「重出此镜」改为 f2-goto 跳分镜页（出图主入口），由分镜页的单镜出图承接。
  * 纯本地计算，挂载在合成页；不调用图像模型之外的外部服务。
  */
 import { useCallback, useEffect, useState } from "react";
 import { Image as ImageIcon, RefreshCw, ShieldAlert } from "lucide-react";
 import { api } from "../../../lib/api";
+import { gotoImageMain } from "../../../lib/entryConverge";
 import { Badge, Button, Card, SectionTitle } from "../../../components/ui";
 import {
   boardCounts,
@@ -68,20 +71,17 @@ export function ConsistencyBoardCard({ projectId, episodeId }: { projectId: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const regen = async (row: ConsistencyRow) => {
+  /**
+   * PRD 7.5 入口收敛：合成页不再直接调 imageGenerate 重出单镜图。
+   * 看板是复核/定位用的诊断视图，真正出图只认分镜页（主入口）。
+   * 低风险兜底：点「重出此镜」→ f2-goto 跳分镜页，到那边按分镜页的单镜出图重出。
+   */
+  const regen = (row: ConsistencyRow) => {
     if (!canRegenerate(row)) return;
     setRegenShot(row.shot_id);
     setMsg("");
-    try {
-      // adopt=true：显式单镜重出 → 覆盖当前画面（与单镜出图同一命令）
-      await api.imageGenerate(row.shot_id, undefined, undefined, undefined, true);
-      setMsg(`第 ${row.index_no} 镜已重出`);
-      if (active) await loadBoard(active);
-    } catch (e) {
-      setMsg(`重出失败：${String(e instanceof Error ? e.message : e)}`);
-    } finally {
-      setRegenShot("");
-    }
+    gotoImageMain();
+    window.setTimeout(() => setRegenShot(""), 1200);
   };
 
   const counts = board ? boardCounts(board.rows) : null;
@@ -139,7 +139,7 @@ export function ConsistencyBoardCard({ projectId, episodeId }: { projectId: stri
                 key={row.shot_id}
                 row={row}
                 busy={regenShot === row.shot_id}
-                onRegen={() => void regen(row)}
+                onRegen={() => regen(row)}
               />
             ))}
           </div>

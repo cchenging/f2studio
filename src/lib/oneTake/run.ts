@@ -204,13 +204,17 @@ export async function runOneTake(ctx: OneTakeCtx, hooks: OneTakeHooks): Promise<
     }
   }
 
-  /* ③ 只给缺图的镜头出图 */
+  /* ③ 只给缺图的镜头出图
+   * PRD 7.5 入口收敛：分镜页不再直接调 imageGenerate（出图主入口是分镜页的单镜出图）。
+   * 一键成片这里是编排型批量，本轮保留原命令调用：
+   * 只收敛重复的「单镜」按钮，不拆编排链路（拆了会让一键成片断能力）。 */
   const imgTargets = shots.filter((s) => !trim(s.image_path));
   tracker.plan("image", imgTargets.length);
   if (imgTargets.length > 0) stage(`出图 0/${imgTargets.length}`);
   for (const s of imgTargets) {
     if (hooks.stopped?.()) return result(false, `已停止：出图完成 ${done.images}/${imgTargets.length}`, done);
     try {
+      // 入口收敛（PRD 7.5）：出图走分镜页单镜出图同一命令，采用同一口径 adopt=true
       await api.imageGenerate(String(s.id), undefined, undefined, undefined, true);
       done.images += 1;
       tracker.done("image");

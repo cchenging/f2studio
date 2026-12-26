@@ -32,10 +32,13 @@ type Props = Pick<ShootData,
     | "pendingVideos"
     | "shotCount"
     | "videoDisabledReason"
-  >;
+  > & {
+    /** PRD 7.5：出图主入口在分镜页；工具栏「一键出图」改跳转兜底（不传则退回旧批量行为） */
+    onGotoImage?: () => void;
+  };
 
 export function ShootToolbar(p: Props) {
-  const { activeCount, load, loading, refreshTasks, setTaskOpen, genAllImages, genAllVideos, genAllVoices, busyVideos, pendingImages, pendingVideos, shotCount, videoDisabledReason } = p;
+  const { activeCount, load, loading, refreshTasks, setTaskOpen, genAllImages, genAllVideos, genAllVoices, busyVideos, pendingImages, pendingVideos, shotCount, videoDisabledReason, onGotoImage } = p;
 
   return (
     <>
@@ -52,11 +55,16 @@ export function ShootToolbar(p: Props) {
               title={
                 shotCount === 0
                   ? "本集还没有镜头，先到分镜页拆镜"
-                  : pendingImages === 0
-                    ? `一键重出：本集 ${shotCount} 镜都已有静帧，点它会按当前参考图与提示词全部重画（旧图留在候选里，可随时换回）`
-                    : `一键出图：给 ${pendingImages} 个缺静帧的镜头各提交一个（按 250ms 错峰发车）`
+                  : onGotoImage
+                    ? "去分镜页出图（出图主入口）：批量出图已在分镜页「更多工具」里"
+                    : pendingImages === 0
+                      ? `一键重出：本集 ${shotCount} 镜都已有静帧，点它会按当前参考图与提示词全部重画（旧图留在候选里，可随时换回）`
+                      : `一键出图：给 ${pendingImages} 个缺静帧的镜头各提交一个（按 250ms 错峰发车）`
               }
-              onClick={genAllImages}
+              onClick={() => {
+                if (onGotoImage) onGotoImage();
+                else genAllImages();
+              }}
             >
               <ImageIcon size={13} /> {pendingImages > 0 ? `一键${ACTIONS.genImage.label} (${pendingImages})` : `一键${actionLabel("genImage", "regen")} (${shotCount})`}
             </Button>

@@ -30,6 +30,8 @@ export async function runOne(ctx: CrewCtx): Promise<{ ok: boolean; text: string 
 
   const r = await pump(ctx, runId, 0, false);
   // editor：合成不走流水线，直接调既有命令
+  // TODO(PRD 7.5 入口收敛·二期)：整集/整季自动派发收尾仍直接 composeRender，高风险，
+  // 本轮保持原样；二期再评估是否改为「派人去合成页」或落成合成确认卡。
   if (r.ok && !dstate.pending) {
     const ep = scene.episode;
     try {

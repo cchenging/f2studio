@@ -6,6 +6,8 @@ import type { CrewAction } from "./types";
 
 export const ACTIONS_EPISODE: Record<string, CrewAction> = {
   "episode.compose": {
+    // TODO(PRD 7.5 入口收敛·二期)：剧组自动派发里的「合成成片」仍直接调 compose_render。
+    // 高风险项，本轮保持原样不拆；待入口收敛二期再评估是否改走合成页主入口 / 确认卡。
     id: "episode.compose", label: "合成成片", risk: "costly", needs: ["episode"],
     // 合成是本地渲染，不按张计费：明确 0 元，别让老板以为又要点钱
     estimate: async () => 0,

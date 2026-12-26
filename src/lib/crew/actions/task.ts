@@ -58,6 +58,8 @@ export const ACTIONS_TASK: Record<string, CrewAction> = {
   },
 
 "shot.regenerate": {
+    // TODO(PRD 7.5 入口收敛·二期)：剧组自动派发的「重出这镜」仍直接调 imageGenerate，
+    // 高风险项，本轮保持原样；二期再评估是否改走分镜页（storyboard）出图主入口。
     id: "shot.regenerate", label: "重出这镜", risk: "costly", needs: ["shot"],
     estimate: () => estimateCost("image", 1),
     confirmText: async (ctx, _args, cost) =>

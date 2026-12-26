@@ -103,8 +103,10 @@ test("接入契约：Rust 命令已注册 + 前端客户端/卡片/分镜页挂�
   const card = read("src/views/storyboard/sections/ShotRecipeCard.tsx");
   assert.ok(card.includes("api.shotRecipeCapture"));
   assert.ok(card.includes("api.shotRecipeApply"));
-  assert.ok(card.includes("api.imageGenerate("), "一键套用出图应调已有 image_generate");
-  assert.ok(card.includes("api.videoGenerate("), "一键套用生视频应调已有 video_generate");
+  // PRD 7.5 入口收敛：一键套用不再直调图像/视频命令，改走 gotoWorkspace 跳主入口
+  assert.ok(card.includes("gotoWorkspace"), "一键套用应走 gotoWorkspace 跳转主入口");
+  assert.ok(!card.includes("api.imageGenerate("), "配方卡不应再直调 image_generate");
+  assert.ok(!card.includes("api.videoGenerate("), "配方卡不应再直调 video_generate");
 
   const shell = read("src/views/storyboard/sections/StoryboardShell.tsx");
   assert.ok(shell.includes("ShotRecipeCard"), "分镜页应挂载 ShotRecipeCard");

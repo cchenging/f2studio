@@ -50,10 +50,13 @@ type Props = Pick<ShootData,
     | "shotCount"
     | "total"
     | "visibleShots"
-  >;
+  > & {
+    /** PRD 7.5：单镜「出图」已收敛到分镜页，这里只做跳转兜底（不传则退回旧行为） */
+    onGotoImage?: () => void;
+  };
 
 export function ShotQueue(p: Props) {
-  const { assetCount, avgSec, busy, focusId, focusRing, lineTab, now, onlyPending, runOfShot, setLineTab, setOnlyPending, shots, voiceHint, openAssets, probeVoice, submitImage, submitVideo, submitVoice, lineCount, shotCount, total, visibleShots } = p;
+  const { assetCount, avgSec, busy, focusId, focusRing, lineTab, now, onlyPending, runOfShot, setLineTab, setOnlyPending, shots, voiceHint, openAssets, probeVoice, submitImage, submitVideo, submitVoice, lineCount, shotCount, total, visibleShots, onGotoImage } = p;
 
   return (
     shotCount === 0 ? (
@@ -212,22 +215,27 @@ export function ShotQueue(p: Props) {
                       </Badge>
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      {/* 行内按钮：当前产线那个是主操作（primary），另两个降成 ghost */}
+                      {/* 行内按钮：当前产线那个是主操作（primary），另两个降成 ghost。
+                          PRD 7.5：单镜「出图」改跳分镜页（出图主入口），本页不再直接调 imageGenerate；
+                          批量出图仍在工具栏（genAllImages），本轮保留。 */}
                       <Button
                         size="sm"
                         variant={lineTab === "image" ? "primary" : "ghost"}
                         className="gap-1"
-                        disabled={imgBusy || !isTauri()}
+                        disabled={!isTauri()}
                         title={
                           !isTauri()
-                            ? "浏览器预览模式无法提交出图任务，请在桌面版操作"
-                            : imgBusy
-                              ? "出图任务正在执行，按钮会在回调后恢复"
+                            ? "浏览器预览模式无法跳转分镜页，请在桌面版操作"
+                            : onGotoImage
+                              ? "去分镜页出图（出图主入口）：单镜出图统一在分镜页完成"
                               : hasImg
                                 ? "重新出一版静帧（覆盖当前画面，旧图留在产物候选）"
                                 : "按提示词出一张静帧"
                         }
-                        onClick={() => void submitImage(s)}
+                        onClick={() => {
+                          if (onGotoImage) onGotoImage();
+                          else void submitImage(s);
+                        }}
                       >
                         {imgBusy ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />}
                         {imgBusy ? "出图中" : "出图"}
