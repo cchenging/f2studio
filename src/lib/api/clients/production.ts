@@ -11,6 +11,7 @@ import type {
 import type { TriCheckResult } from "../../dialogueTriCheck";
 import type { ReworkItem, ReworkPack, ReworkSubmitResult } from "../../reworkPack";
 import type { ProjectHealth } from "../../projectHealth";
+import type { ReviewSheetResult } from "../../reviewSheet";
 
 export const production = {
   /** adopt=true：显式单镜出图/重出 → 覆盖当前画面；不传：批量/流水线 → 仅缺图时自动采用 */
@@ -268,6 +269,13 @@ export const production = {
 
   /** 读本集返工包（只读）：按镜聚合的返工项 + 成本护栏预估与判定 */
   reworkPackBuild: (episodeId: ID) => invoke<ReworkPack>("rework_pack_build", { episode_id: episodeId }),
+
+  /** G-26 审片清单（只读）：每镜一行（镜号/时间码/内容摘要/台词/反馈位）+ Markdown/HTML 正文 */
+  reviewSheetBuild: (episodeId: ID) => invoke<ReviewSheetResult>("review_sheet_build", { episode_id: episodeId }),
+
+  /** G-26 导出审片清单到工程根 exports/：format = "md" | "html"，单文件、重名不覆盖 */
+  reviewSheetExport: (episodeId: ID, format: "md" | "html" = "md") =>
+    invoke<ReviewSheetResult>("review_sheet_export", { episode_id: episodeId, format }),
 
   /**
    * 一次性提交返工包：逐镜写入 queued 任务。

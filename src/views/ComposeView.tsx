@@ -17,6 +17,7 @@ import { TimelineEditCard } from "./compose/sections/TimelineEditCard";
 import { EpisodeInsightCard } from "./compose/sections/EpisodeInsightCard";
 import { WorkOrderCard } from "./compose/sections/WorkOrderCard";
 import { ConsistencyBoardCard } from "./compose/sections/ConsistencyBoardCard";
+import { ReviewSheetCard } from "./compose/sections/ReviewSheetCard";
 
 export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
   const { episode, state, derived, actions, load } = useComposePage(focus);
@@ -112,6 +113,8 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
               <DialogueTriCheckCard episodeId={episode.id} />
               {/* NF-04：一键返工包（审片反馈按镜聚合 · 成本护栏确认后一次性提交重出） */}
               <ReworkPackCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
+              {/* G-26：审片清单外发（每镜一行 · 时间码/摘要/反馈位 · 导出 md / html 发给他人对照成片） */}
+              <ReviewSheetCard episodeId={episode.id} />
               {/* NF-03：项目健康分（五步流程加权 0-100 分 · 失分原因可点击跳到失分处） */}
               <ProjectHealthCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
               {/* NF-14：成片质量自检（ffprobe/ffmpeg 输出时长 / 黑帧 / 静音段 / 字幕越界，逐项可跳转） */}
