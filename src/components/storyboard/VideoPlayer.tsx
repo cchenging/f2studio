@@ -51,14 +51,16 @@ export function VideoPlayer({
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
-  const [muted, setMuted] = useState(autoPlay);
+  // 2026-12-28 用户追问「显示的功能要全都实现」：手动点开预览默认不静音，
+  // 只有滚轮切镜的 autoPlay 才静音起步（浏览器自动播放策略要求）。
+  const [muted, setMuted] = useState(false);
   /** 2026-12-28 用户拍板：倍速默认 1×（原默认 0.5× 是审片慢放习惯，用户明确要求默认正常速度） */
   const [rateIdx, setRateIdx] = useState(1);
   const [loop, setLoop] = useState(false);
 
   // 换片重置
   useEffect(() => {
-    if (autoPlay) setMuted(true);
+    setMuted(autoPlay);
     setPlaying(false);
     setCur(0);
     setDur(0);
@@ -167,24 +169,26 @@ export function VideoPlayer({
   const pct = dur > 0 ? (cur / dur) * 100 : 0;
 
   return (
-    <div ref={boxRef} className={cn("group relative overflow-hidden rounded border border-ink-800 bg-black", className)}>
-      <video
-        ref={videoRef}
-        key={src}
-        src={src}
-        className="block max-h-[calc(92vh-120px)] w-full bg-black"
-        style={fullHeight ? { maxHeight: "none", height: "100%" } : undefined}
-        playsInline
-        preload="metadata"
-        onClick={toggle}
-        onDoubleClick={onDoubleClick}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
-        onEnded={() => setPlaying(false)}
-        onError={() => onError?.()}
-      />
+    <div ref={boxRef} className={cn("group relative mx-auto w-full overflow-hidden rounded border border-ink-800 bg-black", className)}>
+      {/* 16:9 预览口（2026-12-28 用户拍板）：宽度自适应、比例锁死 16:9；
+          视频 object-contain 不拉伸，竖片左右留黑边，控制条永远贴在画面底边可见。 */}
+      <div className="relative aspect-video w-full bg-black">
+        <video
+          ref={videoRef}
+          key={src}
+          src={src}
+          className="block h-full w-full bg-black object-contain"
+          playsInline
+          preload="metadata"
+          onClick={toggle}
+          onDoubleClick={onDoubleClick}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
+          onEnded={() => setPlaying(false)}
+          onError={() => onError?.()}
+        />
 
       {/* 中央播放按钮：暂停时显示 */}
       {!playing ? (
@@ -316,6 +320,7 @@ export function VideoPlayer({
         >
           <Maximize2 size={13} />
         </button>
+      </div>
       </div>
     </div>
   );

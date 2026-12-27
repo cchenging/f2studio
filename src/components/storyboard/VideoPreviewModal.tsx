@@ -106,7 +106,7 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
       bodyClassName="!p-2 !overflow-hidden"
     >
       {videoOpen ? (
-        <div className={cn("flex h-full min-h-0 gap-3", cinema ? "flex-col" : "flex-row")}>
+        <div className={cn("flex h-full min-h-0 gap-3", cinema ? "flex-col items-center" : "flex-row")}>
           {/* 胶片条挪到左侧竖排（2026-12-28 用户拍板）：影院模式收起 */}
           {!cinema && list.length > 0 ? (
             <div className="flex w-[4.5rem] shrink-0 flex-col gap-1 overflow-y-auto pr-0.5">
@@ -145,7 +145,16 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
               })}
             </div>
           ) : null}
-          <div className="flex min-w-0 flex-1 flex-col">
+          {/* 2026-12-28 用户拍板：预览口固定 16:9 并整体按视口高度封顶，不许把视频拉到超大
+              （上一版 min-h-0 flex-1 让竖视频把画面撑爆、控制条被顶出视野）。
+              aspect-video + max-h：弹窗多宽，预览口就 16:9 多宽，且高度不超屏。 */}
+          <div
+            className={cn(
+              "mx-auto flex w-full min-w-0 flex-col",
+              cinema ? "max-w-[min(1400px,100%)]" : "flex-1",
+            )}
+            style={{ maxWidth: "calc((88vh - 130px) * 16 / 9)" }}
+          >
             <div className="mb-1.5 flex shrink-0 items-center gap-2">
               <Button
                 size="sm"
