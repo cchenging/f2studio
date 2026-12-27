@@ -171,8 +171,8 @@ test("前端契约：客户端/类型/首尾帧行与选择器接入", () => {
   assert.ok(row.includes("驱动方式") && row.includes("资产参考"), "RefVideoRow 缺驱动方式与资产参考口径");
   const controls = read("src/components/storyboard/ShotControls.tsx");
   assert.ok(
-    controls.includes("VideoFramesRow") && controls.includes("连戏首/尾帧"),
-    "ShotControls 未接入连戏首/尾帧行",
+    controls.includes("VideoFramesRow") && controls.includes("连戏帧来自上一镜成片"),
+    "ShotControls 未接入连戏首/尾帧行（2026-12-28 平铺重排：连戏帧区块必须平铺且注明帧来自上一镜成片）",
   );
   const shotView = read("src/components/storyboard/shotView.ts");
   assert.ok(shotView.includes("asset_ref") && shotView.includes('"asset_ref"'), "shotView 缺 asset_ref 默认驱动");

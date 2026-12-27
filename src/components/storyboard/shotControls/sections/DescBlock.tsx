@@ -33,6 +33,17 @@ export function DescBlock({
   // 描述本地态：输入不写库，失焦/停止输入后落库
   const [desc, setDesc] = useState(String(shot.description ?? ""));
   useEffect(() => setDesc(String(shot.description ?? "")), [shot.id, shot.description]);
+  // 2026-12-28 平铺重排：动作 / 情绪 / 光位 / 本镜陈设随卡直读直改（拆镜已写全，缺的留空人工补）
+  const [action, setAction] = useState(String(shot.action ?? ""));
+  const [emotion, setEmotion] = useState(String(shot.emotion ?? ""));
+  const [lighting, setLighting] = useState(String(shot.lighting ?? ""));
+  const [sceneNote, setSceneNote] = useState(String(shot.scene_note ?? ""));
+  useEffect(() => {
+    setAction(String(shot.action ?? ""));
+    setEmotion(String(shot.emotion ?? ""));
+    setLighting(String(shot.lighting ?? ""));
+    setSceneNote(String(shot.scene_note ?? ""));
+  }, [shot.id, shot.action, shot.emotion, shot.lighting, shot.scene_note]);
   return (
         <div className="flex flex-col gap-1.5">
           {/* 道具：自动识别已绑定的在这里可见可删，也可手动补绑（生视频时这些道具图会进参考） */}
@@ -123,6 +134,56 @@ export function DescBlock({
               if (desc !== String(shot.description ?? "")) onPatch({ description: desc });
             }}
           />
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex items-center gap-1.5">
+              <span className="w-14 shrink-0 text-note text-ink-500">动作</span>
+              <input
+                className="f2-focus min-w-0 flex-1 rounded-md border border-ink-800 bg-ink-950/60 px-2 py-1 text-note text-ink-100"
+                value={action}
+                placeholder="起手姿态 → 终态，≤40 字"
+                onChange={(e) => setAction(e.target.value)}
+                onBlur={() => {
+                  if (action !== String(shot.action ?? "")) onPatch({ action });
+                }}
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-14 shrink-0 text-note text-ink-500">情绪</span>
+              <input
+                className="f2-focus min-w-0 flex-1 rounded-md border border-ink-800 bg-ink-950/60 px-2 py-1 text-note text-ink-100"
+                value={emotion}
+                placeholder="起始 → 结束，≤20 字"
+                onChange={(e) => setEmotion(e.target.value)}
+                onBlur={() => {
+                  if (emotion !== String(shot.emotion ?? "")) onPatch({ emotion });
+                }}
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-14 shrink-0 text-note text-ink-500">光位</span>
+              <input
+                className="f2-focus min-w-0 flex-1 rounded-md border border-ink-800 bg-ink-950/60 px-2 py-1 text-note text-ink-100"
+                value={lighting}
+                placeholder="主光方向、色温或明暗反差，≤30 字"
+                onChange={(e) => setLighting(e.target.value)}
+                onBlur={() => {
+                  if (lighting !== String(shot.lighting ?? "")) onPatch({ lighting });
+                }}
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-14 shrink-0 text-note text-ink-500">陈设</span>
+              <input
+                className="f2-focus min-w-0 flex-1 rounded-md border border-ink-800 bg-ink-950/60 px-2 py-1 text-note text-ink-100"
+                value={sceneNote}
+                placeholder="本镜特有的道具/环境细节，≤40 字"
+                onChange={(e) => setSceneNote(e.target.value)}
+                onBlur={() => {
+                  if (sceneNote !== String(shot.scene_note ?? "")) onPatch({ scene_note: sceneNote });
+                }}
+              />
+            </label>
+          </div>
         </div>
   );
 }

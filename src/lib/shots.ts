@@ -260,9 +260,13 @@ export function llmShotsToRows(
         camera: pick(d.camera, CAMERAS, "固定"),
         // 机位必须落在白名单里，落了空值 UI 下拉框会显示空白 → 统一兜到平视正面
         camera_position: pick(d.camera_position, CAMERA_POSITIONS, CAMERA_POSITION_DEFAULT),
-        action: clampText(d.action ?? description, TEXT_LIMITS.action),
-        emotion: clampText(d.emotion, TEXT_LIMITS.emotion),
-        lighting: clampText(d.lighting, TEXT_LIMITS.lighting),
+        // 2026-12-28 用户拍板：分镜时就按剧本大纲把字段写全，平铺卡不留空白。
+        // 模型偶尔漏写的字段按「已有素材」推基础值：动作回落画面描述、情绪/光位给中性兜底，
+        // 保证卡片上每一项都有内容可看，人工要改再改。
+        action: clampText(d.action ?? description, TEXT_LIMITS.action) || clampText(description, TEXT_LIMITS.action),
+        emotion: clampText(d.emotion, TEXT_LIMITS.emotion) || "平静 → 平静",
+        lighting:
+          clampText(d.lighting, TEXT_LIMITS.lighting) || "自然光，明暗适中，色温中性",
         scene_note: clampText(d.scene_note, TEXT_LIMITS.scene_note),
         cast_state: normalizeCastState(d.cast_state),
       props: Array.isArray(d.props) ? (d.props as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean) : [],

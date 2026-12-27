@@ -1,4 +1,4 @@
-/** ShotCard：导演拍摄表卡片（方案 A）。左视觉区 9:16 预览 + 悬浮操作；右栏控件由父组件以 children 注入（ShotControls） */
+/** ShotCard：导演拍摄表卡片（2026-12-28 重排版）。左视觉区 16:9 预览 + 悬浮操作；右栏控件由父组件以 children 注入（ShotControls） */
 import type { ReactNode } from "react";
 import { ImageIcon, Play, SlidersHorizontal, Video } from "lucide-react";
 import { assetUrl, type Episode, type Shot } from "../../lib/api";
@@ -7,9 +7,9 @@ import { cn } from "../../lib/utils";
 import { ReasonChip } from "../health/UnavailableReason";
 import type { Badge as QcBadge } from "./shotView";
 
-/** 左栏宽 196，预览 176×313（9:16） */
-export const PREVIEW_W = 176;
-export const PREVIEW_H = 313;
+/** 左栏宽 268，预览 256×144（16:9，2026-12-28 用户拍板：视频封面/静帧统一横版展示） */
+export const PREVIEW_W = 256;
+export const PREVIEW_H = 144;
 
 const TONE: Record<QcBadge["tone"], "neutral" | "warn" | "ok"> = {
   neutral: "neutral",
@@ -69,7 +69,7 @@ export function ShotCard({
         focused ? "border-ember-500/40 bg-ink-850/60" : "",
       )}
     >
-      <div className="grid max-w-[880px] gap-4" style={{ gridTemplateColumns: "196px minmax(0, 1fr)" }}>
+      <div className="grid max-w-[980px] gap-4" style={{ gridTemplateColumns: "268px minmax(0, 1fr)" }}>
         {/* 左：9:16 预览 + 底部主按钮 */}
         <div className="flex min-w-0 flex-col gap-2">
           <div

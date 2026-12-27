@@ -1,6 +1,6 @@
 /** ShotControls：卡片右栏控件（卡与抽屉共用）。上半 = 拍摄技巧 / 连戏 / 站位轴线 / 画面描述 / 生视频参考 */
 /** 下半 = 台词 / 声音 / 音效面板 / 已有配音；各区已拆到 shotControls/sections，本文件只做装配与 cast 解析 */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Character, Shot } from "../../lib/api";
 import { CastAxis } from "./shotControls/sections/CastAxis";
 import { ChainRow } from "./shotControls/sections/ChainRow";
@@ -38,17 +38,6 @@ export type ShotControlsProps = {
   onPickReference?: () => void;
 };
 
-/** 卡片密度（2026-12-27）：标准=六段全展开可折叠；紧凑=只显示前三段，其余收进「更多」。 */
-const DENSITY_KEY = "f2_shot_density";
-type Density = "standard" | "compact";
-function readDensity(): Density {
-  try {
-    return localStorage.getItem(DENSITY_KEY) === "compact" ? "compact" : "standard";
-  } catch {
-    return "standard";
-  }
-}
-
 export function ShotControls({
   shot,
   index,
@@ -61,38 +50,11 @@ export function ShotControls({
 }: ShotControlsProps) {
   const charIds = useMemo(() => readCharIds(shot.character_ids), [shot.character_ids]);
   const cast = useMemo(() => readCast(shot.cast_state), [shot.cast_state]);
-  const [density, setDensity] = useState<Density>(readDensity);
-  const toggleDensity = useCallback(() => {
-    setDensity((d) => {
-      const next: Density = d === "compact" ? "standard" : "compact";
-      try {
-        localStorage.setItem(DENSITY_KEY, next);
-      } catch {
-        /* 隐私模式写不进就算 */
-      }
-      return next;
-    });
-  }, []);
-  // 多卡同屏时跟随第一张的选择，避免一屏两种密度
-  useEffect(() => {
-    const onStorage = () => setDensity(readDensity());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-  const compact = density === "compact";
 
+  // 2026-12-28 用户拍板：分镜卡全部信息平铺展示，不再折叠隐藏——
+  // 拆镜时已把动作/情绪/光位/站位等写全；没有的字段留空由人工补，但位置必须都在。
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={toggleDensity}
-          className="f2-focus rounded px-1 text-micro text-ink-500 hover:text-ink-300"
-          title={compact ? "展开台词、视频驱动与高级信息" : "只看镜头 / 画面 / 已配参考"}
-        >
-          {compact ? "展开更多 ▾" : "紧凑 ▴"}
-        </button>
-      </div>
       {/* ① 镜头：景别 / 机位 / 运镜 / 时长 + 连戏 */}
       <section className="space-y-2">
         <SectionLabel>镜头（景别 / 机位 / 运镜 / 时长）</SectionLabel>
@@ -100,9 +62,9 @@ export function ShotControls({
         <ChainRow shot={shot} index={index} shots={shots} onPatch={onPatch} />
       </section>
 
-      {/* ② 画面：描述 + 出场角色 / 场景 / 道具 */}
+      {/* ② 画面：描述 + 动作 / 情绪 / 光位 / 出场角色 / 道具 */}
       <section className="space-y-2">
-        <SectionLabel>画面（描述 / 出场角色 / 道具）</SectionLabel>
+        <SectionLabel>画面（描述 / 动作 / 情绪 / 光位 / 出场角色 / 道具）</SectionLabel>
         <DescBlock
           shot={shot}
           charIds={charIds}
@@ -119,60 +81,23 @@ export function ShotControls({
         <ShotRefs shot={shot} onPatch={onPatch} />
       </section>
 
-      {compact ? (
-        <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-          <summary className="cursor-pointer select-none text-note text-ink-400">更多：台词与声音 · 视频驱动 · 站位轴线与连戏帧</summary>
-          <div className="mt-2 space-y-3">
-            <section className="space-y-2">
-              <SectionLabel>台词与声音</SectionLabel>
-              <DialogueBlock shot={shot} onPatch={onPatch} />
-              <AudioRow shot={shot} onPatch={onPatch} />
-              <VoiceRow shot={shot} />
-            </section>
-            <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
-            <section className="space-y-2">
-              <SectionLabel>高级分镜信息：站位与轴线 · 连戏帧</SectionLabel>
-              <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
-              {/* 2026-12-27 用户拍板：首/尾帧是「上一镜成片出来之后」接下一镜连戏用的，
-                  不再放进视频驱动区默认展示；只有显式选「首帧图/首尾帧」驱动时才会真的送帧。 */}
-              <div className="mt-1 rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-                <div className="text-note text-ink-400">连戏首/尾帧（上一镜成片出来后才用）</div>
-                <div className="mt-1">
-                  <VideoFramesRow shot={shot} onPatch={onPatch} />
-                </div>
-              </div>
-            </section>
-          </div>
-        </details>
-      ) : (
-        <>
-          {/* ④ 台词与声音 */}
-          <section className="space-y-2">
-            <SectionLabel>台词与声音</SectionLabel>
-            <DialogueBlock shot={shot} onPatch={onPatch} />
-            <AudioRow shot={shot} onPatch={onPatch} />
-            <VoiceRow shot={shot} />
-          </section>
+      {/* ④ 台词与声音 */}
+      <section className="space-y-2">
+        <SectionLabel>台词与声音</SectionLabel>
+        <DialogueBlock shot={shot} onPatch={onPatch} />
+        <AudioRow shot={shot} onPatch={onPatch} />
+        <VoiceRow shot={shot} />
+      </section>
 
-          {/* ⑤ 视频驱动方式（可选，默认收起；首/尾帧已挪进⑥高级信息） */}
-          <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
+      {/* ⑤ 视频驱动方式（默认按资产参考；首/尾帧在⑥连戏区） */}
+      <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
 
-          {/* ⑥ 高级分镜信息（站位与轴线 + 连戏首/尾帧） */}
-          <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-            <summary className="cursor-pointer select-none text-note text-ink-400">高级分镜信息：站位与轴线 · 连戏帧</summary>
-            <div className="mt-1.5 space-y-2">
-              <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
-              {/* 2026-12-27 用户拍板：首/尾帧是连戏手段（上一镜成片→接下一镜），不是生视频的默认路径 */}
-              <div className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-                <div className="text-note text-ink-400">连戏首/尾帧（上一镜成片出来后才用）</div>
-                <div className="mt-1">
-                  <VideoFramesRow shot={shot} onPatch={onPatch} />
-                </div>
-              </div>
-            </div>
-          </details>
-        </>
-      )}
+      {/* ⑥ 站位轴线与连戏帧（平铺，不折叠；连戏帧来自上一镜成片，没有就空着） */}
+      <section className="space-y-2">
+        <SectionLabel>站位与轴线 · 连戏帧（连戏帧来自上一镜成片）</SectionLabel>
+        <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+        <VideoFramesRow shot={shot} onPatch={onPatch} />
+      </section>
     </div>
   );
 }

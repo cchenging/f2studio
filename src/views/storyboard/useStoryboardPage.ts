@@ -6,7 +6,8 @@
  */
 import { useState } from "react";
 import { useCastPanel } from "./useCastPanel";
-import type { Shot } from "../../lib/api";
+import { api, type Shot } from "../../lib/api";
+import { CAMERA_POSITION_DEFAULT } from "../../lib/shots";
 import { useShotAssets } from "./useShotAssets";
 import { useShotPrompt } from "./useShotPrompt";
 import { useShotTasks } from "./useShotTasks";
@@ -156,6 +157,7 @@ export function useStoryboardPage() {
     fillMissingAnchors, regenShotPrompt, saveShot, patchShot, removeShot, promptOverrides,
     previewShotPrompt, commitShotPrompt, runEpisodeBuild,
   } = shotPrompt;
+  const pbOpen = s.pbOpen;
 
   /* ---- 生视频/出图 提交闭环（2026-12-28 用户反馈修复）----
    * 旧 bug：commitShotPrompt 只认「编辑弹窗里的镜头 editing」，从镜头卡直接点生视频时
@@ -167,8 +169,28 @@ export function useStoryboardPage() {
     if (shotArg) setPbShot(shotArg);
     void previewShotPrompt(target, shotArg);
   };
-  const genVideoWithPrompt = (shot: Shot) => {
-    previewShotPromptFrom("video", shot);
+  /** 2026-12-28 用户拍板：拆镜时提示词已写好，生视频不再二次确认——直接后台写回提示词并提交任务。
+   *  预览弹窗保留给「我想先看看/手改这段提示词」的场景（编辑弹窗入口），日常卡片按钮不走它。 */
+  const genVideoWithPrompt = async (shot: Shot) => {
+    if (pbPreview || pbOpen) return; // 预览弹窗开着时不抢戏，让用户走弹窗里的确认
+    setEditing(shot);
+    // 后台组装写回（直接 write，不开预览弹窗）：手改稿被后端拒只记日志，不挡提交；
+    // 组装失败也继续提交任务——提交侧 shot.video_prompt || shot.prompt 有既有回落。
+    try {
+      await api.upsert<Shot>("shot", {
+        ...shot,
+        episode_id: episode?.id ?? shot.episode_id,
+        index_no: Number(shot.index_no ?? 1),
+        duration_sec: Number(shot.duration_sec ?? 5),
+        camera_position: String(shot.camera_position ?? "").trim() || CAMERA_POSITION_DEFAULT,
+        prompt_auto: Number(shot.prompt_auto ?? 1) === 0 ? 0 : 1,
+        video_prompt_auto: Number(shot.video_prompt_auto ?? 1) === 0 ? 0 : 1,
+      });
+      await api.shotPromptBuild(shot.id, "video", "write");
+    } catch {
+      /* 组装写回失败不挡提交：后端提交时自有回落 */
+    }
+    await submitVideoTask(shot);
   };
   /** 预览弹窗「确认写入」：先落库提示词（能落就落），再按 target 提交任务 */
   const commitPromptAndSubmit = async () => {
