@@ -36,8 +36,6 @@ export function useStoryboardState() {
   const [ttsBatch, setTtsBatch] = useState<{ done: number; total: number } | null>(null);
   const [view, setView] = useState<"table" | "grid">("table");
   const [selId, setSelId] = useState<string>("");
-  /** 镜头总览弹窗（2026-12-28）：整集缩略图网格，点一格滚动定位 */
-  const [overviewOpen, setOverviewOpen] = useState(false);
   const [zoom, setZoom] = useState<{ items: { src: string; caption?: string }[]; index: number } | null>(null);
   /** Task 11 批量生视频：串行队列，只处理「有图无视频」的镜 */
   /** 故事板网格点开格子后的编辑抽屉（与表格高亮 selId 分开，切视图不会误开） */
@@ -137,8 +135,6 @@ export function useStoryboardState() {
     setView,
     selId,
     setSelId,
-    overviewOpen,
-    setOverviewOpen,
     zoom,
     setZoom,
     drawerShotId,

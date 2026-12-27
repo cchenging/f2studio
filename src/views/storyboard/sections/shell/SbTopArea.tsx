@@ -31,7 +31,6 @@ export function SbTopArea(props: ShellProps) {
     setGateNonce, setGateOpen, setHealthOpen, setHelpOpen, setOrphans,
     setTaskOpen, setView, shots, shotsNoCasting, splitBusy,
     splitNote, stale, staleShots, submittedCount, ttsNote,
-    setOverviewOpen,
     unboundCount, unreadyDetail, unreadyNames, videoPending, view,
   } = props;
 
@@ -47,7 +46,6 @@ export function SbTopArea(props: ShellProps) {
         splitBusy={splitBusy}
         splitNote={splitNote}
         onAddShot={() => setEditing(blankShot(episode.id, shots.length + 1))}
-        onOverview={() => setOverviewOpen(true)}
         onBatchVideo={() => void batchGenVideos()}
         batchBusy={batchVideoBusy}
         batchNote={batchVideoNote}

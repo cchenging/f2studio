@@ -176,6 +176,9 @@ test("前端契约：客户端/类型/首尾帧行与选择器接入", () => {
   );
   const shotView = read("src/components/storyboard/shotView.ts");
   assert.ok(shotView.includes("asset_ref") && shotView.includes('"asset_ref"'), "shotView 缺 asset_ref 默认驱动");
+  // 2026-12-28 用户拍板：总览职责归「故事板网格」视图，工具栏不得再加重复的「镜头总览」弹窗
+  const toolbar = read("src/components/storyboard/SbToolbar.tsx");
+  assert.ok(!toolbar.includes("镜头总览") && !toolbar.includes("onOverview"), "工具栏不得再加「镜头总览」（与故事板网格重复）");
   const ui = read("src/components/storyboard/shotControls/sections/VideoFramesRow.tsx");
   for (const k of [
     "shotVideoRefs(",
