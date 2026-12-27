@@ -29,6 +29,7 @@ export interface ShotVideoOpenState {
   title: string;
   shotId?: string;
   indexNo?: number;
+  autoPlay?: boolean;
 }
 
 export interface ShotKeyboardInputs {
@@ -207,5 +208,50 @@ export function useShotKeyboard(inputs: ShotKeyboardInputs) {
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** 2026-12-28 用户拍板：分镜区滚轮往下滚一下 = 下一镜，并且直接播放预览。
+   *  生效范围：主内容滚动区（#ws-scroll）且当前在分镜页（存在 [data-sb-card] 镜头锚点）；
+   *  浮层打开/输入框聚焦/在输入框内滚动时不触发；
+   *  节流 600ms，防止一格滚出十几镜。没有视频的镜自动跳过（只播有视频的）。 */
+  useEffect(() => {
+    let last = 0;
+    function onWheel(e: WheelEvent) {
+      const cur = latest.current;
+      if (hasOverlayOpen() || anyOverlayOpen(document)) return;
+      const el = e.target as HTMLElement | null;
+      if (!el?.closest?.("#ws-scroll")) return;
+      if (!document.querySelector("[data-sb-card]")) return; // 只有分镜页才响应
+      const t = el.closest("input,textarea,select,[contenteditable]");
+      if (t) return;
+      if (e.deltaY <= 12) return; // 只认向下的滚动
+      const now = Date.now();
+      if (now - last < 600) return;
+      const shots = cur.shots;
+      if (shots.length === 0) return;
+      e.preventDefault();
+      last = now;
+      // 从当前选中镜往后找第一个有视频的镜
+      const start = Math.max(0, shots.findIndex((s) => String(s.id) === cur.selId));
+      for (let i = start + 1; i < shots.length; i++) {
+        const s = shots[i];
+        const video = String(s.video_path ?? "").trim();
+        if (!video) continue;
+        cur.setSelId(String(s.id));
+        scrollShotIntoView(String(s.id));
+        const indexNo = Number(s.index_no);
+        cur.setVideoOpen({
+          src: assetUrl(video),
+          title: `镜头 ${indexNo} · 视频预览`,
+          shotId: String(s.id),
+          indexNo,
+          autoPlay: true,
+        });
+        return;
+      }
+      toast({ tone: "info", text: "后面的镜头还没有视频，先批量生视频再滚轮预览" });
+    }
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
   }, []);
 }

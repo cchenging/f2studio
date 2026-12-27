@@ -11,7 +11,6 @@ import { Button, Modal, toast } from "../ui";
 import { api, isTauri, type Shot } from "../../lib/api";
 import { VideoPlayer } from "./VideoPlayer";
 import { cn } from "../../lib/utils";
-import { ACTIONS } from "../../lib/actions";
 
 type RefFact = {
   mode: string;
@@ -25,17 +24,18 @@ type RefFact = {
 
 /** 视频预览（从 StoryboardView 外提）：播放镜头已生成的视频产物，可直接跳任务面板。 */
 export interface VideoPreviewModalProps {
-  videoOpen: { src: string; title: string; shotId?: string; indexNo?: number } | null;
-  setVideoOpen: (v: { src: string; title: string; shotId?: string; indexNo?: number } | null) => void;
-  refreshTasks: () => void;
-  setTaskOpen: (open: boolean) => void;
+  videoOpen: { src: string; title: string; shotId?: string; indexNo?: number; autoPlay?: boolean } | null;
+  setVideoOpen: (v: { src: string; title: string; shotId?: string; indexNo?: number; autoPlay?: boolean } | null) => void;
+  /** 保留入参兼容既有调用方；底部任务按钮已按用户要求撤掉（2026-12-28） */
+  refreshTasks?: () => void;
+  setTaskOpen?: (open: boolean) => void;
   assetUrl: (p?: string | null) => string;
   /** 有视频的镜头列表：用于胶片条与前后切镜 */
   shots?: Shot[];
 }
 
 export function VideoPreviewModal(props: VideoPreviewModalProps) {
-  const { videoOpen, setVideoOpen, refreshTasks, setTaskOpen, assetUrl, shots } = props;
+  const { videoOpen, setVideoOpen, assetUrl, shots } = props;
   const list = (shots ?? []).filter((s) => String(s.video_path ?? "").trim() !== "");
   const curId = String(videoOpen?.shotId ?? "");
   const at = list.findIndex((s) => String(s.id) === curId);
@@ -96,33 +96,57 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
   const usedRefs = (fact?.refs ?? []).filter((r) => r.used);
 
   return (
+    // 2026-12-28 用户拍板：播放界面一屏展示、不进滚动条；底部「关闭/任务」按钮撤掉
+    // （标题栏右上角已有关闭，任务面板走侧栏/顶部入口，弹窗里不放乱七八糟的按钮）。
     <Modal
       open={!!videoOpen}
       size={cinema ? "screen" : "full"}
       title={videoOpen?.title ?? "视频预览"}
       onClose={() => setVideoOpen(null)}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => setVideoOpen(null)}>
-            关闭
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setVideoOpen(null);
-              setTaskOpen(true);
-              refreshTasks();
-            }}
-          >
-            {ACTIONS.tasks.label}
-          </Button>
-        </>
-      }
+      bodyClassName="!p-2 !overflow-hidden"
     >
       {videoOpen ? (
-        <div className={cinema ? "flex h-full min-h-0 flex-col gap-2" : "grid gap-3 lg:grid-cols-[1fr_288px]"}>
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center gap-2">
+        <div className={cn("flex h-full min-h-0 gap-3", cinema ? "flex-col" : "flex-row")}>
+          {/* 胶片条挪到左侧竖排（2026-12-28 用户拍板）：影院模式收起 */}
+          {!cinema && list.length > 0 ? (
+            <div className="flex w-[4.5rem] shrink-0 flex-col gap-1 overflow-y-auto pr-0.5">
+              {list.map((s) => {
+                const on = String(s.id) === curId;
+                return (
+                  <button
+                    key={String(s.id)}
+                    type="button"
+                    onClick={() =>
+                      setVideoOpen({
+                        src: assetUrl(s.video_path),
+                        title: `镜头 ${String(s.index_no)} · 视频预览`,
+                        shotId: String(s.id),
+                        indexNo: Number(s.index_no),
+                      })
+                    }
+                    className={cn(
+                      "f2-focus relative aspect-video w-full shrink-0 overflow-hidden rounded border",
+                      on ? "border-ember-500" : "border-ink-700 hover:border-ink-500",
+                    )}
+                    title={`切到第 ${String(s.index_no)} 镜`}
+                  >
+                    {String(s.image_path ?? "").trim() ? (
+                      <img src={assetUrl(s.image_path)} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center bg-ink-850 text-micro text-ink-600">
+                        {String(s.index_no)} 镜
+                      </span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 bg-ink-950/70 text-center text-micro text-ink-300">
+                      {String(s.index_no)} 镜
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="mb-1.5 flex shrink-0 items-center gap-2">
               <Button
                 size="sm"
                 variant={cinema ? "primary" : "ghost"}
@@ -165,8 +189,9 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
                 大屏审片走播放器自带的全屏 / 画中画。 */}
             <VideoPlayer
               src={videoOpen.src}
-              fullHeight={cinema}
-              className={cinema ? "h-[calc(96vh-150px)]" : undefined}
+              fullHeight
+              autoPlay={!!videoOpen.autoPlay}
+              className="min-h-0 flex-1"
               onError={() =>
                 toast({
                   text: "这个视频文件打不开（可能已被移动或格式不受支持）：重新提交视频任务即可",
@@ -176,43 +201,6 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
               }
             />
 
-            {list.length > 0 ? (
-              <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
-                {list.map((s) => {
-                  const on = String(s.id) === curId;
-                  return (
-                    <button
-                      key={String(s.id)}
-                      type="button"
-                      onClick={() =>
-                        setVideoOpen({
-                          src: assetUrl(s.video_path),
-                          title: `镜头 ${String(s.index_no)} · 视频预览`,
-                          shotId: String(s.id),
-                          indexNo: Number(s.index_no),
-                        })
-                      }
-                      className={cn(
-                        "f2-focus relative h-12 w-16 shrink-0 overflow-hidden rounded border",
-                        on ? "border-ember-500" : "border-ink-700 hover:border-ink-500",
-                      )}
-                      title={`切到第 ${String(s.index_no)} 镜`}
-                    >
-                      {String(s.image_path ?? "").trim() ? (
-                        <img src={assetUrl(s.image_path)} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center bg-ink-850 text-micro text-ink-600">
-                          {String(s.index_no)} 镜
-                        </span>
-                      )}
-                      <span className="absolute inset-x-0 bottom-0 bg-ink-950/70 text-center text-micro text-ink-300">
-                        {String(s.index_no)} 镜
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
           </div>
 
           {/* 右侧事实栏：这条视频到底用了什么（影院模式隐藏） */}

@@ -90,7 +90,7 @@ export function useStoryboardState() {
 
   /* ---- 任务口径：提交即返回 + 任务面板 ---- */
   /** 已提交、后端还在跑的任务：key = `<kind>:<shotId>`，值为提交时间 */
-  const [videoOpen, setVideoOpen] = useState<{ src: string; title: string; shotId?: string; indexNo?: number } | null>(null);
+  const [videoOpen, setVideoOpen] = useState<{ src: string; title: string; shotId?: string; indexNo?: number; autoPlay?: boolean } | null>(null);
   /* ---- T2-1 体检条：逐节点过期报告（unknown ≠ 正常） ---- */
   const [health, setHealth] = useState<EpisodeStalenessReport | null>(null);
   const [healthOpen, setHealthOpen] = useState("");

@@ -37,27 +37,41 @@ export function VideoPlayer({
   onError,
   /** 独立窗口用：视频高度撑满容器，而不是按弹窗 92vh 计算 */
   fullHeight = false,
+  /** 2026-12-28：打开即自动播放（滚轮切镜预览用；静音起步避免吵） */
+  autoPlay = false,
 }: {
   src: string;
   className?: string;
   onError?: () => void;
   fullHeight?: boolean;
+  autoPlay?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const [rateIdx, setRateIdx] = useState(0);
+  const [muted, setMuted] = useState(autoPlay);
+  /** 2026-12-28 用户拍板：倍速默认 1×（原默认 0.5× 是审片慢放习惯，用户明确要求默认正常速度） */
+  const [rateIdx, setRateIdx] = useState(1);
   const [loop, setLoop] = useState(false);
 
   // 换片重置
   useEffect(() => {
+    if (autoPlay) setMuted(true);
     setPlaying(false);
     setCur(0);
     setDur(0);
-  }, [src]);
+  }, [src, autoPlay]);
+
+  // 自动播放：换片后直接播（浏览器要求静音才允许自动播；音量按钮一点恢复声音）
+  useEffect(() => {
+    if (!autoPlay) return;
+    const v = videoRef.current;
+    if (!v) return;
+    v.playbackRate = RATES[1];
+    void v.play().catch(() => undefined);
+  }, [autoPlay, src]);
 
   const toggle = useCallback(() => {
     const v = videoRef.current;

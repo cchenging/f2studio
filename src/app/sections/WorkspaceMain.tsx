@@ -20,6 +20,7 @@ type Props = Pick<AppShell, "needProject" | "projectId" | "ws" | "activeTab" | "
 export function WorkspaceMain({ needProject, projectId, ws, activeTab, onDemoSeeded, homeReturn, onBackToProject }: Props) {
   return (
     <main
+      id="ws-scroll"
       className={cn(
         "min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-gutter:stable]",
         ws === "projects" ? "pt-1 pb-2" : "pt-2 pb-2",
