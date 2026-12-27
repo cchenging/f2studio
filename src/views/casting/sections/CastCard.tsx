@@ -132,11 +132,11 @@ export function CastCard({ r, onstage, onOpen }: CardProps) {
           )}
           title={
             lookN >= LOOK_REQUIRED_TOTAL
-              ? "IP 造型 6 项必填齐全，锚点跨集逐字一致"
-              : `造型必填还差 ${LOOK_REQUIRED_TOTAL - lookN} 项：补齐前不能出定妆图`
+              ? "造型资料 6 项已填完整，后续重出参考图时更稳定"
+              : `造型资料已填 ${lookN}/${LOOK_REQUIRED_TOTAL}，还差 ${LOOK_REQUIRED_TOTAL - lookN} 项（补充项；不影响已采用参考图用于分镜）`
           }
         >
-          造型 {lookN}/{LOOK_REQUIRED_TOTAL}
+          造型资料 {lookN}/{LOOK_REQUIRED_TOTAL}
         </span>
         <span className="shrink-0 text-ink-600">
           {vp.n}/{vp.m} 视角
@@ -173,9 +173,13 @@ export function CastListRow({ r, onstage, onOpen }: CardProps) {
           "shrink-0 rounded px-1 text-micro tabular-nums",
           lookN >= LOOK_REQUIRED_TOTAL ? "bg-emerald-950/60 text-emerald-300" : "bg-amber-500/10 text-amber-300",
         )}
-        title={lookN >= LOOK_REQUIRED_TOTAL ? "IP 造型 6 项必填齐全" : `造型必填还差 ${LOOK_REQUIRED_TOTAL - lookN} 项`}
+        title={
+          lookN >= LOOK_REQUIRED_TOTAL
+            ? "造型资料 6 项已填完整"
+            : `造型资料已填 ${lookN}/${LOOK_REQUIRED_TOTAL}（补充项，不影响已采用参考图用于分镜）`
+        }
       >
-        造型 {lookN}/{LOOK_REQUIRED_TOTAL}
+        造型资料 {lookN}/{LOOK_REQUIRED_TOTAL}
       </span>
       <ReadyBadge
         r={r}

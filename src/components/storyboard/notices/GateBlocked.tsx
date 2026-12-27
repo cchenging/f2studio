@@ -2,8 +2,7 @@
 import { ChevronDown, ChevronUp, ImageIcon, Pencil, UserPlus } from "lucide-react";
 import { Button, Textarea } from "../../ui";
 import { ACTIONS } from "../../../lib/actions";
-import { groupHealth, pickHealthItems, type HealthItem } from "../../../lib/health/report";
-import { ReasonChip } from "../../health/UnavailableReason";
+import type { HealthItem } from "../../../lib/health/report";
 
 export function GateBlocked({
   shots,
@@ -41,34 +40,14 @@ export function GateBlocked({
   /** 本集统一体检清单（lib/health/report.ts）：门禁区只展示与角色有关的三个词 */
   healthItems?: HealthItem[];
 }) {
-  // G-14：门禁缺口的状态词只从体检清单取，点词展开全站同一个「不可用原因」解释面板
-  const gateReasons = groupHealth(pickHealthItems(healthItems ?? [], ["unbound", "no_ref", "draft_image"]));
   return (
     <>
   {gateBlocked ? (
     <div className="rounded-md border border-amber-900/70 bg-amber-950/25 px-3 py-2 text-note leading-5 text-amber-300">
       <div className="flex flex-wrap items-start gap-2">
         <span className="min-w-0 flex-1">
-          角色未就绪 {unreadyNames.length} 个，本集有 {shotsNoCasting} 个镜头受影响，跨镜一致性无法保证。
-          展开清单可以就地补：缺提示词就补提示词，缺参考图就在本页点「{ACTIONS.cast.label}」补上，不用再跳资产页。
-          <span className="block text-amber-400/80">
-            未就绪：{unreadyDetail.slice(0, 6).join("、")}
-            {unreadyDetail.length > 6 ? ` 等 ${unreadyDetail.length} 个` : ""}
-          </span>
-          {gateReasons.length > 0 ? (
-            <span className="mt-1 flex flex-wrap items-center gap-1.5">
-              {gateReasons.map((g) => (
-                <ReasonChip
-                  key={g.code}
-                  code={g.code}
-                  items={g.items}
-                  label={`${g.word} ${g.count}`}
-                  className="px-1.5 py-0.5"
-                />
-              ))}
-              <span className="text-micro text-amber-500/70">点词看原因与修复动作</span>
-            </span>
-          ) : null}
+          有 {unboundCount || shotsNoCasting} 个镜头还没选角色 → 展开清单补上即可
+          {unreadyNames.length > 0 ? `；另有 ${unreadyNames.length} 个角色缺提示词或参考图` : ""}。
         </span>
         <Button
           size="sm"
@@ -173,8 +152,7 @@ export function GateBlocked({
     </div>
   ) : gate && gate.characters.length === 0 ? (
     <div className="rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2 text-note leading-5 text-ink-400">
-      本集镜头还没有绑定任何角色（{unboundCount}/{shots.length} 个镜头无 character_ids），门禁无从判定。
-      重新拆镜后会按角色名自动写入关联，届时这里才显示角色就绪状态。
+      本集 {unboundCount}/{shots.length} 个镜头还没选角色。展开清单可按角色名一键补上。
     </div>
   ) : null}
     </>

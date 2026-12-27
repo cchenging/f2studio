@@ -5,7 +5,6 @@
 import { ArrowRight } from "lucide-react";
 import type { Episode, Project } from "../../../../lib/api";
 import { isLocked } from "../../../../lib/episodeLock";
-import type { StepKey } from "../../../../lib/pipeline";
 import { Badge, Button, Select } from "../../../../components/ui";
 import { EpisodeManageModal } from "../../sections/EpisodeManageModal";
 
@@ -15,8 +14,6 @@ export function ScriptHeader({
   episodes,
   setEpisodeId,
   script,
-  pipeRunning,
-  startPipeline,
   err,
   info,
   epMgrOpen,
@@ -28,8 +25,6 @@ export function ScriptHeader({
   episodes: Episode[];
   setEpisodeId: (id: string) => void;
   script: string;
-  pipeRunning: boolean;
-  startPipeline: (override?: StepKey[]) => void;
   err: string;
   info: string;
   epMgrOpen: boolean;
@@ -61,21 +56,12 @@ export function ScriptHeader({
         <div className="ml-auto flex items-center gap-1">
           <Button
             size="sm"
-            variant="ghost"
+            variant="primary"
             disabled={!script.trim()}
             title={script.trim() ? "带着已定稿的正文去角色与场景" : "正文还是空的：先写或先生成再往下走"}
             onClick={() => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "casting" }))}
           >
-            下一步：筹资产 <ArrowRight size={12} />
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={pipeRunning || !script.trim()}
-            title="按顺序跑完：角色与场景 → 分镜 → 出图 → 生视频 → 合成（会真实调用模型，耗时与费用都按所选通道计）"
-            onClick={() => startPipeline(["dress", "shots", "images", "videos"])}
-          >
-            {pipeRunning ? "制作中…" : "全自动成片"}
+            下一步：角色与场景 <ArrowRight size={12} />
           </Button>
         </div>
       </div>

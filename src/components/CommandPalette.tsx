@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Clapperboard, FolderKanban, Layers, ListVideo, MapPin, Package, Search, Users, type LucideIcon } from "lucide-react";
 import { WORKSPACES } from "./Sidebar";
-import { FLOW_TABS, type FlowTabKey } from "./FlowTabs";
+import { FLOW_TABS } from "./FlowTabs";
+import type { FlowTabKey } from "../lib/flow/tabStates";
 import { useApp, type WorkspaceKey } from "../store";
 import { searchContent, type ContentGroup, type ContentHit, type ContentIndex } from "../lib/search/content";
 import { loadContentIndex } from "../lib/search/loadContentIndex";

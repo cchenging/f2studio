@@ -587,8 +587,13 @@ body {
   cursor: not-allowed;
 }
 
+.f2-flow-step[data-state="doing"] {
+  color: var(--color-amber-300);
+}
+
 .f2-flow-step[data-state="open"]:hover,
-.f2-flow-step[data-state="done"]:hover {
+.f2-flow-step[data-state="done"]:hover,
+.f2-flow-step[data-state="doing"]:hover {
   color: var(--color-ink-200);
 }
 

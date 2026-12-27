@@ -7,7 +7,8 @@ import { DURATIONS, SEL } from "../shared";
 
 export function TechRow({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partial<Shot>) => void }) {
   return (
-        <Row label="拍摄技巧">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-note text-ink-500">景别</span>
           <Select
             className={SEL}
             value={String(shot.shot_size ?? "")}
@@ -21,6 +22,7 @@ export function TechRow({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partia
               </option>
             ))}
           </Select>
+          <span className="text-note text-ink-500">机位</span>
           <Select
             className={SEL}
             value={String(shot.camera_position ?? "")}
@@ -34,6 +36,7 @@ export function TechRow({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partia
               </option>
             ))}
           </Select>
+          <span className="text-note text-ink-500">运镜</span>
           <Select
             className={SEL}
             value={String(shot.camera ?? "")}
@@ -47,6 +50,7 @@ export function TechRow({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partia
               </option>
             ))}
           </Select>
+          <span className="text-note text-ink-500">时长</span>
           <Select
             className={SEL}
             value={String(Number(shot.duration_sec ?? 0))}
@@ -59,6 +63,6 @@ export function TechRow({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partia
               </option>
             ))}
           </Select>
-        </Row>
+        </div>
   );
 }

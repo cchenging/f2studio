@@ -25,7 +25,10 @@ export function PrepSettingBar({
   onBriefChange: (v: string) => void;
 }) {
   return (
-    <div className="rounded-md bg-white/3 p-3">
+    <details className="rounded-md bg-white/3 p-3">
+      <summary className="cursor-pointer text-micro text-ink-400">
+        补充信息（可选）：题材调性、目标平台、一句话梗概
+      </summary>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="space-y-2">
           <h3 className="text-micro font-medium text-ink-400">题材调性</h3>
@@ -60,6 +63,6 @@ export function PrepSettingBar({
           />
         </div>
       </div>
-    </div>
+    </details>
   );
 }

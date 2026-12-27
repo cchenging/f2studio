@@ -1,6 +1,13 @@
 import type { FlowFacts, FlowStaleNote } from "./types";
 import type { WorkspaceKey } from "../../store";
 
+/** 把版本指纹等技术细节换成普通用户能理解的话。 */
+export function humanStaleDetail(detail: string | null | undefined, fallback = ""): string {
+  const text = String(detail ?? "").trim();
+  if (!text || /[0-9a-f]{12}/i.test(text)) return fallback;
+  return text;
+}
+
 /** 脏节点 → 该去哪个阶段、怎么说明。顺序按产线先后，保证第一条永远是最靠上游的毛病 */
 const STALE_RULES: {
   node: string;
@@ -104,8 +111,7 @@ export function staleNotesOf(f: FlowFacts): FlowStaleNote[] {
     .map((r) => {
       // 后端 detail 有时带指纹对比（「记录 9f2c… ≠ 当前 7c87…」），用户看不懂也不关心；
       // 这类只说明「哪个 hash 对不上」的技术串一律换成兜底文案，detail 只保留人话部分。
-      const d = details[r.node] ?? "";
-      const human = /[0-9a-f]{12}/i.test(d) ? "" : d;
+      const human = humanStaleDetail(details[r.node]);
       const why = r.text(f, human);
       return {
         node: r.node,

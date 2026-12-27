@@ -85,6 +85,10 @@ test("状态文案：来源 / 句数 / 总时长 / 过期提示", () => {
 
 test("后端契约：subtitle_axis.rs / db.rs / main.rs", () => {
   const rs = read("src-tauri/src/subtitle_axis.rs");
+  assert.ok(
+    rs.split('#[tauri::command(rename_all = "snake_case")]').length - 1 >= 5,
+    "字幕轴命令必须声明 snake_case，否则前端 episode_id 会被 Tauri 拒绝",
+  );
   for (const k of [
     "pub fn subtitle_axis_cues", "pub fn subtitle_axis_save", "pub fn subtitle_axis_reset",
     "pub fn subtitle_axis_srt", "pub fn subtitle_axis_preview", "pub fn derive_cues",

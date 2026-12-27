@@ -6,7 +6,6 @@
  */
 import { BuildPanel } from "./notices/BuildPanel";
 import { GateBlocked } from "./notices/GateBlocked";
-import { HealthBar } from "./notices/HealthBar";
 import { NoticeStrip } from "./notices/NoticeStrip";
 
 export interface StoryboardNoticesProps {
@@ -52,19 +51,6 @@ export interface StoryboardNoticesProps {
 export function StoryboardNotices(props: StoryboardNoticesProps) {
   return (
     <>
-      <HealthBar
-        shots={props.shots}
-        health={props.health}
-        healthBusy={props.healthBusy}
-        healthOpen={props.healthOpen}
-        setHealthOpen={props.setHealthOpen}
-        setGateNonce={props.setGateNonce}
-        healthSegments={props.healthSegments}
-        healthStateText={props.healthStateText}
-        healthItems={props.healthItems}
-        castMissing={props.castMissing}
-        stale={props.stale}
-      />
       <BuildPanel
         epBuild={props.epBuild}
         epBuildErr={props.epBuildErr}

@@ -4,7 +4,8 @@ import { api, type EpisodeProductionPlan, type EpisodeStalenessReport } from "..
 import { toast } from "../components/ui";
 import { normalizeWorkspaceKey, useApp, type WorkspaceKey } from "../store";
 import { deriveFlow, lockToastText, FLOW_LABEL, type FlowFacts } from "../lib/flow";
-import { activeFlowTab, defaultFocusOf, type FlowTabKey } from "../components/FlowTabs";
+import { activeFlowTab, defaultFocusOf } from "../components/FlowTabs";
+import type { FlowTabKey } from "../lib/flow/tabStates";
 import { applyProxyPref } from "../lib/netProxy";
 import { detachJobEventBridge } from "../lib/jobEvents";
 import { readOnlyHint, setReadOnlyMode } from "../lib/readonly";
@@ -23,6 +24,9 @@ import type { DemoSeedResult } from "../lib/demoStarter";
 export const NEED_PROJECT: WorkspaceKey[] = ["writing", "casting", "art", "storyboard", "shoot", "compose", "jobs"];
 /** 剧集级视图：启用剧集选择器 */
 export const EPISODE_SCOPED: WorkspaceKey[] = ["storyboard", "shoot", "compose", "jobs"];
+
+/** asset_list 返回的资产行（含就绪字段） */
+type AssetRow = { id: string; ready?: boolean };
 
 export function useAppShell() {
   const [ws, setWs] = useState<WorkspaceKey>("projects");
@@ -133,6 +137,32 @@ export function useAppShell() {
   const [plan, setPlan] = useState<EpisodeProductionPlan | null>(null);
   const [staleness, setStaleness] = useState<EpisodeStalenessReport | null>(null);
   const [planTick, setPlanTick] = useState(0);
+  /** 角色 + 场景资产的自身就绪统计（项目级）：只给「角色与场景」完成态用 */
+  const [assetStats, setAssetStats] = useState<{ total: number; ready: number }>({ total: 0, ready: 0 });
+
+  useEffect(() => {
+    if (!projectId) {
+      setAssetStats({ total: 0, ready: 0 });
+      return;
+    }
+    let alive = true;
+    Promise.all([
+      api.assetList<AssetRow>("character", projectId),
+      api.assetList<AssetRow>("location", projectId),
+    ])
+      .then(([chars, locs]) => {
+        if (!alive) return;
+        const all = [...chars, ...locs];
+        const ready = all.filter((r) => Boolean(r.ready)).length;
+        setAssetStats({ total: all.length, ready });
+      })
+      .catch(() => {
+        if (alive) setAssetStats({ total: 0, ready: 0 });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [projectId, planTick]);
 
   // focus 监听器只挂一次，用 ref 读最新 projectId，避免闭包捕获到旧项目 id。
   const projectIdRef = useRef(projectId);
@@ -265,6 +295,8 @@ export function useAppShell() {
     shotTotal,
     castReady: stats?.cast_ready ?? 0,
     unboundShots: stats?.unbound ?? 0,
+    assetsTotal: assetStats.total,
+    assetsReady: assetStats.ready,
     imageOk: stats?.image_ok ?? 0,
     videoOk: stats?.video_ok ?? 0,
     audioOk: stats?.audio_ok ?? 0,

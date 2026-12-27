@@ -50,9 +50,6 @@ export function SbTopArea(props: ShellProps) {
         batchBusy={batchVideoBusy}
         batchNote={batchVideoNote}
         videoPending={videoPending}
-        onGoReview={() => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "compose" }))}
-        onGotoVideos={() => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "shoot" }))}
-        onOpenShortcuts={() => setHelpOpen(true)}
 moreActions={
           <SbMoreActions
             shots={shots}

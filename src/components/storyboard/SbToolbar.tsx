@@ -1,5 +1,5 @@
 /** SbToolbar：分镜制作页顶部工具栏 —— 集数徽章 + 镜头统计 + 视图切换（导演拍摄表 / 故事板网格）+ 四主操作（AI 自动分镜 / + 加镜 / 批量生视频 / 去合成）+ 更多工具下拉。纯展示 + 回调，不直接调 api.* */
-import {Video,  ChevronDown, Clapperboard, GalleryHorizontalEnd, Keyboard, LayoutGrid, Loader2, Plus, Square, Table2, Wand2 } from "lucide-react";
+import { ChevronDown, Clapperboard, LayoutGrid, Loader2, Plus, Square, Table2, Wand2 } from "lucide-react";
 import type { Episode, Shot } from "../../lib/api";
 import { Badge, Button, SectionTitle } from "../ui";
 import { cn, fmtDuration } from "../../lib/utils";
@@ -22,9 +22,6 @@ export function SbToolbar({
   batchBusy = false,
   batchNote = "",
   videoPending = 0,
-  onGoReview,
-  onGotoVideos,
-  onOpenShortcuts,
   moreActions,
 }: {
   episode: Episode | null;
@@ -43,11 +40,6 @@ export function SbToolbar({
   batchNote?: string;
   /** 有图无视频的镜数：0 时批量生视频置灰 */
   videoPending?: number;
-  onGoReview: () => void;
-  /** 跳到「视频队列」（原 shoot 页）；入口统一到分镜制作 */
-  onGotoVideos?: () => void;
-  /** G-13：打开分镜页快捷键帮助（也可直接按 ?） */
-  onOpenShortcuts?: () => void;
   /** 更多工具面板内容：现有入口原样搬入，点击逻辑仍由 StoryboardView 承担 */
   moreActions?: React.ReactNode;
 }) {
@@ -95,14 +87,6 @@ export function SbToolbar({
             >
               <LayoutGrid size={13} /> <span className="whitespace-nowrap">故事板网格</span>
             </button>
-            {/* 视频队列原本是独立的「生成视频」页；入口统一到分镜制作，导航不再占两格 */}
-            <button
-              className={segBtn(false)}
-              onClick={() => onGotoVideos?.()}
-              title="视频队列：批量生视频、看进度、重试失败、取消任务（原「生成视频」页）"
-            >
-              <Video size={13} /> <span className="whitespace-nowrap">视频队列</span>
-            </button>
           </div>
 
           <Button
@@ -148,29 +132,15 @@ export function SbToolbar({
             {batchBusy ? "停止" : ACTIONS.genVideo.label}
           </Button>
 
-          <Button onClick={onGoReview} title="去合成：跳到合成出片页">
-            <GalleryHorizontalEnd size={14} /> 去合成
-          </Button>
-
           <details className="group relative">
             <summary className="flex h-9 list-none cursor-pointer items-center gap-1 rounded-md bg-ink-850 px-2 text-micro text-ink-400 hover:text-ink-200">
-              <ChevronDown size={14} className="transition-transform group-open:rotate-180" /> 更多工具
+              <ChevronDown size={14} className="transition-transform group-open:rotate-180" /> 高级工具
             </summary>
             <div className="absolute right-0 top-full z-30 mt-1 flex max-h-[75vh] w-[420px] max-w-[420px] flex-col gap-2 overflow-y-auto rounded-md bg-ink-900 p-2 shadow-xl">
               {moreActions}
             </div>
           </details>
 
-          {/* G-13 快捷键帮助入口：与 ? 键同源，镜头级高频操作不看鼠标也能查 */}
-          <button
-            type="button"
-            className="f2-focus flex h-9 shrink-0 items-center gap-1 rounded-md bg-ink-850 px-2 text-micro text-ink-400 hover:text-ink-200"
-            onClick={() => onOpenShortcuts?.()}
-            title="镜头快捷键：J / K 切镜 · 1–4 采用候选 · Space 预览 · D 标草案 · ? 打开本帮助（输入框内不触发）"
-            aria-label="快捷键帮助"
-          >
-            <Keyboard size={14} /> <span className="whitespace-nowrap">快捷键 ?</span>
-          </button>
         </div>
       }
     />

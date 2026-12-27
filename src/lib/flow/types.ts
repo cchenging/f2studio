@@ -17,6 +17,13 @@ export interface FlowFacts {
   castReady: number;
   /** 没绑任何角色的镜数（stats.unbound） */
   unboundShots: number;
+  /**
+   * 「角色与场景」这一步自己的产物：项目里角色 + 场景资产的总数与已就绪数。
+   * 只用于判断『角色与场景』是否完成（资产只管资产，不被镜头绑定反卡）。
+   * 口径同 assets::readiness：提示词已写 + 已采用参考图 = 就绪。
+   */
+  assetsTotal: number;
+  assetsReady: number;
   imageOk: number;
   videoOk: number;
   audioOk: number;

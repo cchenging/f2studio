@@ -113,28 +113,33 @@ export function PrepBasicInfo({
           <CfgChips options={SCRIPT_TYPES} value={cfg.script_type} onChange={(v) => onSaveCfg({ script_type: v })} />
         </section>
 
-        <section className="space-y-2">
-          <h3 className="text-micro font-medium text-ink-400">选择模型策略</h3>
-          <CfgChips
-            options={MODEL_STRATEGIES}
-            value={cfg.model_strategy}
-            onChange={(v) => onSaveCfg({ model_strategy: v })}
-          />
-          {/* 2026-12-17 按 PRD：前台不再暴露具体模型通道名（原本这里直接列出「电信 Xing4.1-Preview」），
-              通道改由用户在「设置 → 模型通道」里启用 / 设优先级选择（制作档位与按工位配置已移除），本页只保留策略档位 */}
-          {noProvider ? (
-            <p className="text-micro leading-4 text-ink-500">还没有可用的文字模型：到「设置」配置</p>
-          ) : null}
-        </section>
+        <details className="rounded-md bg-ink-950/35 px-2 py-1.5">
+          <summary className="cursor-pointer text-micro text-ink-400">高级设置：模型策略与创作模式（不知道就保持默认）</summary>
+          <div className="space-y-4 pt-3">
+            <section className="space-y-2">
+              <h3 className="text-micro font-medium text-ink-400">模型策略</h3>
+              <CfgChips
+                options={MODEL_STRATEGIES}
+                value={cfg.model_strategy}
+                onChange={(v) => onSaveCfg({ model_strategy: v })}
+              />
+              <p className="text-micro leading-4 text-ink-500">决定自动制作时更看重质量还是速度；具体用哪个模型仍在「设置 → 模型通道」里管理。</p>
+              {noProvider ? (
+                <p className="text-micro leading-4 text-ink-500">还没有可用的文字模型：到「设置」配置</p>
+              ) : null}
+            </section>
 
-        <section className="space-y-2">
-          <h3 className="text-micro font-medium text-ink-400">选择创作模式</h3>
-          <CfgChips
-            options={CREATION_MODES}
-            value={cfg.creation_mode}
-            onChange={(v) => onSaveCfg({ creation_mode: v })}
-          />
-        </section>
+            <section className="space-y-2">
+              <h3 className="text-micro font-medium text-ink-400">创作模式</h3>
+              <CfgChips
+                options={CREATION_MODES}
+                value={cfg.creation_mode}
+                onChange={(v) => onSaveCfg({ creation_mode: v })}
+              />
+              <p className="text-micro leading-4 text-ink-500">决定每一步由系统自动处理，还是停下来等你确认。</p>
+            </section>
+          </div>
+        </details>
       </div>
     </aside>
   );

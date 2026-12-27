@@ -6,6 +6,7 @@ import type { Episode, EpisodeStalenessReport, Project, ProviderConfig } from ".
 import { canLock, isLocked } from "../../../lib/episodeLock";
 import { blockedReason } from "../../../lib/scope";
 import { parseScenes } from "../../../lib/writing/shared";
+import { humanStaleDetail } from "../../../lib/flow/stale";
 import type { ScriptState } from "./useScriptState";
 
 export function useScriptDerived({
@@ -62,12 +63,17 @@ export function useScriptDerived({
       ? "unknown"
       : "fresh";
   const staleNode = staleNodes.find((n) => n.state === staleState) ?? staleNodes[0];
+  const staleDetail = staleState === "stale"
+    ? humanStaleDetail(staleNode?.detail, "设定改过，但本集大纲或正文还没同步更新")
+    : staleState === "unknown"
+      ? "暂时无法自动判断大纲和正文是否一致，请人工核对"
+      : "";
   const staleText =
     staleState === "fresh"
-      ? "大纲 / 正文 与当前设定一致"
+      ? "本集大纲和正文与项目设定一致"
       : staleState === "stale"
-        ? `大纲 / 正文 上游已变：${staleNode?.detail ?? "设定改过但正文还没跟上"}`
-        : `大纲 / 正文 未知 · 需确认：${staleNode?.detail ?? "取不到版本指纹"}`;
+        ? `需要更新：${staleDetail}`
+        : `暂时无法自动判断：${staleDetail}`;
 
   const outlineBlocked = blockedReason([
     { ok: !!project, hint: "先在「项目」页新建一个项目" },
@@ -106,6 +112,7 @@ export function useScriptDerived({
     staleState,
     staleNode,
     staleText,
+    staleDetail,
     outlineBlocked,
     scriptBlocked,
     batchBlocked,

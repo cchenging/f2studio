@@ -104,6 +104,7 @@ export function NextStep({
   done,
   doneText,
   todoText,
+  todoHint,
   actionLabel,
   onClick,
   className,
@@ -111,6 +112,7 @@ export function NextStep({
   done: boolean;
   doneText: string;
   todoText: string;
+  todoHint?: string;
   actionLabel: string;
   onClick: () => void;
   className?: string;
@@ -118,7 +120,7 @@ export function NextStep({
   return (
     <div className={`flex flex-wrap items-center gap-2 rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2 ${className ?? ""}`}>
       <Badge tone={done ? "ok" : "neutral"}>{done ? "本步已完成" : "本步未完成"}</Badge>
-      <span className="text-micro leading-5 text-ink-400">{done ? doneText : todoText}</span>
+      <span className="text-micro leading-5 text-ink-400">{done ? doneText : todoHint ?? todoText}</span>
       <Button
         size="sm"
         variant={done ? "primary" : "outline"}

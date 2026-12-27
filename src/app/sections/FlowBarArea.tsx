@@ -52,6 +52,7 @@ export function FlowBarArea({
           >
             <FlowBanner
               ws={ws}
+              focus={focus}
               facts={facts}
               scriptChars={scriptChars}
               nextKey={flow.nextKey}

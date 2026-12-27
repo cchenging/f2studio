@@ -1,4 +1,5 @@
 import { Sidebar } from "./components/Sidebar";
+import { useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
@@ -36,8 +37,6 @@ export default function App() {
     flowFacts,
     flow,
     scriptChars,
-    refreshing,
-    onRefresh,
     roHint,
     paletteOpen,
     closePalette,
@@ -47,16 +46,28 @@ export default function App() {
   } = useAppShell();
 
   /** 内容区右上角控件：随流程条 / 独立细行两种位置复用同一份 */
+  const [crewOpen, setCrewOpen] = useState(false);
   const headerControls = (
-    <HeaderControls
-      showSelectors={showSelectors}
-      episodeScoped={episodeScoped}
-      episodeId={episodeId}
-      setEpisodeId={setEpisodeId}
-      episodes={episodes}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-    />
+    <div className="flex items-center gap-1.5">
+      {hasFlowBar && projectId ? (
+        <button
+          type="button"
+          onClick={() => setCrewOpen((v) => !v)}
+          aria-pressed={crewOpen}
+          title={crewOpen ? "收起剧组工作群" : "打开剧组工作群（全自动 / 与剧组对话）"}
+          className="rounded-tag border border-[var(--f2-glass-line)] px-2 py-1 text-micro text-[var(--f2-t3)] hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
+        >
+          剧组
+        </button>
+      ) : null}
+      <HeaderControls
+        showSelectors={showSelectors}
+        episodeScoped={episodeScoped}
+        episodeId={episodeId}
+        setEpisodeId={setEpisodeId}
+        episodes={episodes}
+      />
+    </div>
   );
 
   return (
@@ -105,6 +116,7 @@ export default function App() {
         {/* 剧组工作群（PRD §5.1）：项目内右侧 300px，可收起 */}
         <CrewPanel
           visible={
+            crewOpen &&
             Boolean(projectId) &&
             (["writing", "casting", "storyboard", "shoot", "compose"] as typeof ws[]).includes(ws)
           }

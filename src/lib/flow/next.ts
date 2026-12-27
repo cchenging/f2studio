@@ -11,7 +11,7 @@ export function pickNextStep(f: FlowFacts, steps: FlowStep[]): FlowStepKey | nul
   if (f.shotTotal > 0 && (f.imageOk > 0 || f.videoOk > 0 || f.audioOk > 0) && f.canCompose > 0) return "compose";
   if (f.shotTotal > 0) return "shoot";
   if (f.hasScript) return "storyboard";
-  if (f.castReady > 0) return "storyboard";
+  if (f.assetsReady > 0) return "storyboard";
   if (f.hasEpisode) return "writing";
   return open[0]?.key ?? null;
 }

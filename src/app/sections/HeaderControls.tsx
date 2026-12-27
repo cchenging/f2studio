@@ -3,14 +3,12 @@
  * 「项目名 + 页面名」那一整行已取消：项目身份在流程条与内容区标题里已经表达清楚，
  * 每页再顶一行只是重复。控件并进流程条同一行右侧；无流程条时只有剧集级页才留一条细行。
  */
-import { RefreshCw } from "lucide-react";
 import { Select } from "../../components/ui";
-import { cn } from "../../lib/utils";
 import type { AppShell } from "../useAppShell";
 
 type Props = Pick<
   AppShell,
-  "showSelectors" | "episodeScoped" | "episodeId" | "setEpisodeId" | "episodes" | "refreshing" | "onRefresh"
+  "showSelectors" | "episodeScoped" | "episodeId" | "setEpisodeId" | "episodes"
 >;
 
 export function HeaderControls({
@@ -19,8 +17,6 @@ export function HeaderControls({
   episodeId,
   setEpisodeId,
   episodes,
-  refreshing,
-  onRefresh,
 }: Props) {
   return (
     <>
@@ -47,18 +43,6 @@ export function HeaderControls({
         ) : null
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => void onRefresh()}
-        disabled={refreshing}
-        title="从磁盘重新读取项目与剧集"
-        className={cn(
-          "f2-focus flex shrink-0 items-center gap-1 rounded-md bg-ink-900/50 px-2 py-1 text-micro text-ink-400",
-          refreshing ? "cursor-wait text-ink-300" : "hover:bg-ink-850/60 hover:text-ink-200",
-        )}
-      >
-        <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
-      </button>
     </>
   );
 }

@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Lock, UserRoundCog } from "lucide-react";
+import { Lock } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { WorkspaceKey } from "../store";
 import type { FlowFacts, FlowStepKey } from "../lib/flow";
 import { isFlowTabVisible, type TeamRolePref } from "../lib/teamRole";
 import { DEMO_STEPS, type DemoSeedResult } from "../lib/demoStarter";
+import { flowTabStates, type FlowTabKey, type FlowTabState } from "../lib/flow/tabStates";
 
 /**
  * 项目内流程条（复刻 aid-studio v10 的 create-workflow 滑轨式步骤条）。
@@ -27,8 +28,6 @@ import { DEMO_STEPS, type DemoSeedResult } from "../lib/demoStarter";
  *   3. 业务口径一律沿用 lib/flow.ts 的 locks / stepStates，组件内不重算；
  *   4. 资产库（art）是产物查询库，不进流程条（activeFlowTab 返回 null）。
  */
-export type FlowTabKey = "config" | "script" | "assets" | "storyboard" | "final";
-
 interface TabDef {
   key: FlowTabKey;
   label: string;
@@ -99,20 +98,11 @@ export function defaultFocusOf(ws: WorkspaceKey): FlowTabKey | null {
   }
 }
 
-type StepState = "done" | "doing" | "todo";
-
-/** 各阶段完成口径与顶栏五段进度一致，只认真实数据 */
-function stepStates(f: FlowFacts): Record<FlowStepKey, StepState> {
-  const picked = f.imageOk > 0 || f.videoOk > 0 || f.audioOk > 0;
-  const shotDone = f.shotTotal > 0 && f.imageOk >= f.shotTotal && f.videoOk >= f.shotTotal && f.audioOk >= f.shotTotal;
-  return {
-    writing: f.hasScript ? "done" : "todo",
-    casting: f.shotTotal > 0 && f.castReady >= f.shotTotal ? "done" : f.castReady > 0 ? "doing" : "todo",
-    storyboard: f.shotTotal > 0 ? "done" : f.hasScript ? "doing" : "todo",
-    shoot: shotDone ? "done" : picked ? "doing" : "todo",
-    compose: f.hasCompose ? "done" : f.canCompose > 0 ? "doing" : "todo",
-  };
-}
+const TAB_STATE_TEXT: Record<FlowTabState, string> = {
+  done: "已完成",
+  doing: "进行中",
+  todo: "未开始",
+};
 
 /** 步骤圆勾（aid flow-step__check 同构：实心圆 + 描边勾） */
 function CheckMark() {
@@ -154,9 +144,9 @@ export function FlowTabs({
   demoSeed?: DemoSeedResult | null;
 }) {
   const tabs = FLOW_TABS.filter((t) => isFlowTabVisible(rolePref ?? null, t.key));
-  const roleFilterOn = Boolean(rolePref && rolePref.visible_flow_tabs.length > 0);
   const activeTab = activeFlowTab(ws, focus);
-  const states = stepStates(facts);
+  const states = flowTabStates(facts);
+  const statesKey = Object.values(states).join("|");
   const railRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState({ x: 0, w: 0 });
   const locksKey = FLOW_TABS.map((t) => locks[t.ws] ?? "").join("|");
@@ -175,7 +165,7 @@ export function FlowTabs({
     ro?.observe(rail);
     rail.querySelectorAll<HTMLElement>(".f2-flow-step").forEach((n) => ro?.observe(n));
     return () => ro?.disconnect();
-  }, [activeTab, locksKey, facts.hasScript, facts.shotTotal]);
+  }, [activeTab, locksKey, statesKey]);
 
   return (
     <div className="f2-glass-bar shrink-0 rounded-card bg-ink-850">
@@ -189,10 +179,10 @@ export function FlowTabs({
           />
           {tabs.map((t) => {
             const on = activeTab === t.key;
-            const state = t.step ? states[t.step] : "todo";
+            const state = states[t.key];
             // 项目配置是项目级入口，不跟随「还没有剧集」的上游锁
             const lock = t.key === "config" ? "" : t.step ? (locks[t.ws] ?? "") : "";
-            const railState = on ? "active" : lock ? "locked" : state === "done" ? "done" : "open";
+            const railState = on ? "active" : lock ? "locked" : state === "done" ? "done" : state === "doing" ? "doing" : "open";
             return (
               <button
                 key={t.key}
@@ -202,7 +192,7 @@ export function FlowTabs({
                 data-state={railState}
                 data-active={on ? "1" : undefined}
                 onClick={() => onPick(t)}
-                title={lock ? `锁住：${lock}` : t.label}
+                title={lock ? `暂时不能进入：${lock}` : `${t.label} · ${TAB_STATE_TEXT[state]}`}
                 className="f2-flow-step f2-focus"
               >
                 {lock ? <Lock size={12} className="mr-1.5 shrink-0 opacity-70" strokeWidth={1.8} /> : null}
@@ -216,18 +206,6 @@ export function FlowTabs({
         </div>
         {/* 固定 h-8：右侧控件（剧集选择 / 刷新 / 胶囊）有无都不改变流程条高度，切 tab 不跳 */}
         {right ? <div className="flex h-8 shrink-0 items-center gap-1.5">{right}</div> : null}
-        {/* NF-13 角色视图过滤态：明示「只显示该角色的步骤」，点一下去设置里换角色 */}
-        {roleFilterOn ? (
-          <button
-            type="button"
-            title="当前按团队角色过滤：点一下到「设置 → 团队角色」切换"
-            onClick={() => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "settings" }))}
-            className="f2-focus flex h-6 shrink-0 items-center gap-1 rounded-tag bg-ink-800 px-2 text-micro text-ink-400 transition-colors hover:text-ink-100"
-          >
-            <UserRoundCog size={12} strokeWidth={1.5} />
-            {(rolePref && rolePref.role === "writer" ? "编剧" : rolePref && rolePref.role === "director" ? "导演" : "角色") + "视图"}
-          </button>
-        ) : null}
       </div>
 
       {/* NF-12 新手三分钟样片跟点：刚载入示例项目时在流程条下显示四步（写剧本 → 定人物 → 拆镜头 → 出片） */}

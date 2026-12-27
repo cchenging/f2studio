@@ -5049,6 +5049,73 @@ pub(crate) fn collect_video_refs(store: &Db, root: &Path, shot_id: &str) -> Vec<
     const LIMIT: usize = 6;
     let mut raw: Vec<(String, &'static str, String, bool)> = Vec::new();
 
+    // 0) 手动「已配参考」：shot.video_refs 为非空 JSON 数组时以它为准。
+    //    NULL/空串 = 走下面的自动推导；"[]" = 用户手动清空，明确不用参考图。
+    let manual: Option<Vec<RefPick>> = {
+        let Ok(conn) = store.0.lock() else {
+            return Vec::new();
+        };
+        let shot = db::get_by_id(&conn, "shot", shot_id).unwrap_or(Value::Null);
+        let raw_text = shot
+            .get("video_refs")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if raw_text.is_empty() {
+            None
+        } else {
+            let parsed = serde_json::from_str::<Value>(&raw_text).ok();
+            let items: Vec<(String, String, String)> = parsed
+                .as_ref()
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|it| {
+                            let path = it.get("path").and_then(|x| x.as_str())?.trim().to_string();
+                            if path.is_empty() {
+                                return None;
+                            }
+                            let kind = it.get("kind").and_then(|x| x.as_str()).unwrap_or("cast").to_string();
+                            let label = it.get("label").and_then(|x| x.as_str()).unwrap_or("参考").to_string();
+                            Some((path, kind, label))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            // 解析失败 / 非法内容 → 不认这份手动清单，回落自动推导（避免空清单把参考全吞掉）
+            if parsed.as_ref().and_then(|v| v.as_array()).is_none() {
+                None
+            } else {
+                let mut out: Vec<RefPick> = Vec::new();
+                let mut used_slots = 0usize;
+                for (path, kind, label) in items {
+                    let k: &'static str = match kind.as_str() {
+                        "scene" => "scene",
+                        "prop" => "prop",
+                        _ => "cast",
+                    };
+                    let exists = Path::new(&path).exists();
+                    let used = exists && used_slots < LIMIT;
+                    if used {
+                        used_slots += 1;
+                    }
+                    out.push(RefPick {
+                        path,
+                        kind: k,
+                        label,
+                        order: out.len() + 1,
+                        used,
+                    });
+                }
+                Some(out)
+            }
+        }
+    };
+    if let Some(out) = manual {
+        return out;
+    }
+
     // 1) 角色（三视图拼成 1 张）+ 场景：与出图共用 build_reference_set
     if let Ok(set) = crate::refimage::build_reference_set(store, root, shot_id) {
         for (i, path) in set.paths.iter().enumerate() {

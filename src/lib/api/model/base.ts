@@ -134,6 +134,11 @@ export interface Shot extends Row {
   video_last_frame?: string | null;
   /** G-20：本镜配音的分轨清单 / 表达参数留痕（JSON 字符串，未配音时为 null） */
   audio_tracks?: string | null;
+  /**
+   * 2026-12-27：手动「已配参考」清单（JSON 数组 [{path,kind,label}]）。
+   * null/空串 = 自动按角色/场景/道具资产推导；JSON 数组（含 "[]"）= 手动配置。
+   */
+  video_refs?: string | null;
 }
 
 /** 角色音色配置（同角色只有一个 adopted） */

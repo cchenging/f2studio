@@ -132,7 +132,7 @@ F2Studio 是 Windows 单机桌面应用（Tauri 2 + React 19 + 本地 SQLite + �
 
 | 视图 | 内容 | 定义位置 | 用途 |
 |---|---|---|---|
-| UI 流程条（5 步） | 制片筹划 → 剧本创作 → 资产筹备 → 分镜摄制 → 成片审片 | `src/components/FlowTabs.tsx`，`FlowTabKey = "config" \| "script" \| "assets" \| "storyboard" \| "final"` | 用户看到的进度感 |
+| UI 流程条（5 步） | 项目设定 → 剧本创作 → 角色与场景 → 分镜制作 → 合成出片 | `src/components/FlowTabs.tsx`，`FlowTabKey = "config" \| "script" \| "assets" \| "storyboard" \| "final"` | 用户看到的进度感 |
 | 领域生产流程（9 阶段） | 风格 → 资产 → 分镜 → 出图 → 配音 → 合成 → 判据速查 → AI 执行顺序 → 排障 | 技能包 `PRODUCTION_FLOW.md`、`00-common.md` | 剧组实际干活顺序 |
 | 代码工作区（10 个） | `projects` / `writing` / `casting` / `art` / `storyboard` / `shoot` / `jobs` / `compose` / `skills` / `settings` | `src/store.tsx` 的 `WorkspaceKey`，`LEGACY_KEY_MAP` 兼容 `prep`/`script`→`writing`、`assets`→`art` | 功能点的真实落点 |
 
@@ -142,7 +142,7 @@ F2Studio 是 Windows 单机桌面应用（Tauri 2 + React 19 + 本地 SQLite + �
 2. **资产未就绪 → 出的图只能是草案**（`shot.image_draft=1`，写入点 `media::draft_reason_of(has_characters, ref_empty)`）；
 3. **草案不进合成**（`media::compose_skips_draft`：无视频 + 有图 + `image_draft=1` 排除出片并计入 `draft_excluded`；全部为草案时报错「本集只有草案图，未绑定参考图，不能成片」）。
 
-全站术语唯一源在 `src/lib/flow/next.ts` 的 `FLOW_LABEL`（writing=剧本创作、casting=资产筹备、storyboard|shoot=分镜摄制、compose=成片审片），**必须与 `FlowTabs.tsx` 的 `FLOW_TABS` 逐字一致**——这是需求里"术语统一"的验收依据。
+全站术语唯一源在 `src/lib/flow/next.ts` 的 `FLOW_LABEL`（writing=剧本创作、casting=角色与场景、storyboard=分镜制作、compose=合成出片），**必须与 `FlowTabs.tsx` 的 `FLOW_TABS` 逐字一致**；内部 `shoot` 阶段在 `FlowBanner` 中显示「出图与配音」，不作为第六个页面入口。
 
 ### 用户视角的唯一闭环
 
@@ -202,7 +202,7 @@ F2Studio 是 Windows 单机桌面应用（Tauri 2 + React 19 + 本地 SQLite + �
 | FR-1.7 | 热榜/案例榜（外网只读取样） | `views/home/HomeRail.tsx` | `http_get_json` / `http_get_text`（`netfetch.rs`，域名白名单 4 项） | A |
 | FR-1.8 | 工作区切换与侧栏 | `components/Sidebar.tsx`、`store.tsx` 的 `WorkspaceKey` | 无 | A |
 | FR-1.9 | 命令面板（全局搜命令/跳转） | `components/CommandPalette.tsx`、`App.tsx:97` | 无 | A |
-| FR-1.10 | 五步流程条与阶段推进 | `components/FlowTabs.tsx`、`lib/flow/next.ts`、`lib/flow/derive.ts` | 无（纯前端派生） | A |
+| FR-1.10 | 五步流程条与阶段推进 | `components/FlowTabs.tsx`、`components/FlowBanner.tsx`、`lib/flow/tabStates.ts`、`lib/flow/next.ts`、`lib/flow/derive.ts` | 无（纯前端派生） | A |
 | FR-1.11 | 首启引导清单（可关闭、状态记忆） | `localStorage: f2studio.startChecklist.dismissed` | 无 | A |
 
 ## F2 制片筹划（`writing` 工作区 `focus=config`）
@@ -454,6 +454,8 @@ F2Studio 是 Windows 单机桌面应用（Tauri 2 + React 19 + 本地 SQLite + �
 - **主流程**：①进度由 `flow/derive.ts` 从数据派生 → ②`FlowTabs` 渲染 5 步 → ③点击可跳转对应工作区。
 - **异常**：派生逻辑与页面实际能力不一致时，必须修派生而不是改标签；术语必须与 `FLOW_LABEL` 逐字一致。
 - **后置/验收**：五步名称与 `lib/flow/next.ts` 的 `FLOW_LABEL` 完全一致；完成某步后该步状态即时变化。
+- **新手引导补充**：`FlowBanner` 必须逐页解释“当前在做什么 / 还缺什么 / 下一步去哪里”；内部 `shoot` 阶段对用户统一显示为「出图与配音」，不暴露重复技术页名。
+- **状态验收**：上游未真实完成时，下游不得显示完成勾；项目设定 12 集已建时，同页不得同时显示「未识别任何分集 / 按规划建 0 集」。
 
 ### FR-1.11 首启引导清单
 - **角色/目标**：新用户｜第一次打开知道"先配通道、再建项目"。

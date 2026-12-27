@@ -50,11 +50,18 @@ export function PrepPlanCard({
   onAppendRow: () => void;
   onGotoScript: () => void;
 }) {
+  const hasEpisodes = episodeCount > 0;
+  const hasDraft = planDraft.trim().length > 0 || planParsed.rows.length > 0 || planParsed.skipped.length > 0;
   return (
     <div className="space-y-3">
       <Card className="space-y-3 p-3">
+        {hasEpisodes ? (
+          <div className="rounded-md bg-ink-950/40 px-3 py-2 text-micro leading-5 text-ink-400">
+            已有 {episodeCount} 集。重新生成规划只会改下方草稿，不会自动覆盖或删除已有剧集；确认后再点「更新剧集」。
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="整季集数（目标值，可超出）">
+          <Field label="计划集数（只用于生成规划）">
             <div className="flex items-center gap-1">
               <Input className="w-[92px]" value={epCount} onChange={(e) => onEpCount(e.target.value)} inputMode="numeric" />
               {EP_COUNT_PRESETS.map((v) => (
@@ -69,23 +76,36 @@ export function PrepPlanCard({
             onClick={onGenPlan}
           >
             {busy === "plan" ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-            {busy === "plan" ? "生成中…" : "整季生成分集规划"}
+            {busy === "plan" ? "生成中…" : hasEpisodes ? "重新生成分集规划" : "整季生成分集规划"}
           </Button>
           {/* P0-2 提交预告：一次整季规划 = 1 条文本调用 */}
           <SubmitForecast kind="text" tasks={1} unit="条调用" />
           {/* 禁用原因写在按钮旁边：只挂 title 的话用户看不到，会以为「点了没反应」 */}
           <BlockedHint reason={genPlanBlockedHint} truncate />
-          <Button
-            disabled={busy === "apply" || !!planBlocked}
-            title={planBlocked ?? `把下面 ${planParsed.rows.length} 集写入项目（同号视为更新）`}
-            onClick={onApplyPlan}
-          >
-            <Save size={14} /> {busy === "apply" ? "写入中…" : `整季按规划建 ${planParsed.rows.length} 集`}
-          </Button>
+          {planParsed.rows.length > 0 || busy === "apply" ? (
+            <Button
+              disabled={busy === "apply" || !!planBlocked}
+              title={planBlocked ?? `把下面 ${planParsed.rows.length} 集写入项目（同号视为更新）`}
+              onClick={onApplyPlan}
+            >
+              <Save size={14} />{" "}
+              {busy === "apply"
+                ? "写入中…"
+                : hasEpisodes
+                  ? `按规划更新剧集（${planParsed.rows.length} 集）`
+                  : `整季按规划建 ${planParsed.rows.length} 集`}
+            </Button>
+          ) : null}
           {/* P0-3 禁用原因内联：灰按钮旁直接写原因，不靠悬停 */}
-          <BlockedHint reason={planBlocked} truncate />
-          <span className="text-micro text-ink-500">{planFormatText}</span>
+          {!hasEpisodes || hasDraft ? <BlockedHint reason={planBlocked} truncate /> : null}
+          {hasDraft ? <span className="text-micro text-ink-500">{planFormatText}</span> : null}
         </div>
+
+        {hasEpisodes && !hasDraft ? (
+          <p className="text-micro leading-5 text-ink-500">
+            当前没有待写入的新规划，已建好的 {episodeCount} 集不受影响。要调整分集时再点「重新生成分集规划」。
+          </p>
+        ) : null}
 
         {planIssues.length > 0 ? (
           <div className="rounded-md bg-ink-900/70 px-3 py-2 text-micro leading-5 text-ink-100">
@@ -166,7 +186,8 @@ export function PrepPlanCard({
             ? "规划还没落库：点上方「按规划建集」才算出分集。"
             : "还没有分集规划：先生成或手写规划，再点「按规划建集」。"
         }
-        actionLabel="下一步：逐集写正文"
+        todoHint="先写故事梗概 → 生成分集规划 → 核对每一集 → 按规划建立剧集"
+        actionLabel="下一步：剧本创作"
         onClick={onGotoScript}
       />
     </div>

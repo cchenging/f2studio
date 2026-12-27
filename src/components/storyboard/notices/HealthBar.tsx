@@ -46,9 +46,10 @@ export function HealthBar({
   {/* T2-1 体检条：正文 / 提示词 / 定妆 / 合成。unknown 必须显示「未知 · 需确认」，不许写「正常」 */}
   <div className="rounded-md border border-ink-800 bg-ink-950/40 px-2 py-1.5">
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-micro font-medium tracking-wider text-ink-500">体检</span>
+      <span className="mr-1 text-micro font-medium tracking-wider text-ink-500">素材检查</span>
       {healthSegments().map((seg: any) => {
         const open = healthOpen === seg.key;
+        const plainState = seg.state === "fresh" ? "已就绪" : seg.state === "stale" ? "需更新" : "无法自动判断";
         const tone =
           seg.state === "fresh"
             ? "border-emerald-900/60 bg-emerald-950/25 text-emerald-300"
@@ -64,7 +65,7 @@ export function HealthBar({
             onClick={() => setHealthOpen(open ? "" : seg.key)}
           >
             <span className="text-ink-200">{seg.label}</span>
-            <span>{healthStateText(seg.state)}</span>
+            <span>{plainState}</span>
             {seg.state === "stale" ? <span className="text-micro">（点开看原因）</span> : null}
             <ChevronDown size={11} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
           </button>
@@ -89,7 +90,7 @@ export function HealthBar({
           return (
             <>
               <div className="text-ink-300">
-                {seg.label}：{healthStateText(seg.state)}
+                {seg.label}：{seg.state === "fresh" ? "已就绪" : seg.state === "stale" ? "需更新" : "无法自动判断"}
               </div>
               <div className="break-words text-ink-500">{seg.detail}</div>
               {/* 统一体检中心：同一份清单、同一套词，展开即可看到「谁、为什么、怎么修」 */}

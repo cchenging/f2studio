@@ -102,7 +102,7 @@ export function AssetLite({ kind, projectId }: { kind: LiteKind; projectId: stri
             : { label: "新建", onClick: () => void createNew() }
         }
         next={{
-          label: "下一步：做分镜",
+          label: "下一步：分镜制作",
           title: "素材齐了就去排镜头",
           onClick: () => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "storyboard" })),
         }}

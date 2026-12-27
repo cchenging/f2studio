@@ -179,7 +179,7 @@ test("接入契约：前端缺项阻断 + 模型 look 落库 + 后端唯一锚�
   const drawer = read("src/views/casting/sections/CastDrawer.tsx");
   assert.ok(drawer.includes("lookBlock={lookBlock}"), "抽屉把阻断语传给定妆与提示词卡");
   assert.ok(read("src/views/casting/sections/LookCard.tsx").includes("必填 {filled}/{LOOK_REQUIRED_TOTAL}"));
-  assert.ok(read("src/views/casting/sections/CastCard.tsx").includes("造型 {lookN}/{LOOK_REQUIRED_TOTAL}"));
+  assert.ok(read("src/views/casting/sections/CastCard.tsx").includes("造型资料 {lookN}/{LOOK_REQUIRED_TOTAL}"));
 
   // 后端：look 口径与唯一锚点来源
   const lookRs = read("src-tauri/src/look.rs");

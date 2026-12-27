@@ -60,7 +60,7 @@ fn episode_shot_ids(conn: &rusqlite::Connection, episode_id: &str) -> Result<Vec
 }
 
 /// 按提交顺序重写 index_no（1..N），返回最终顺序。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn timeline_reorder(
     state: State<'_, Db>,
     episode_id: String,
@@ -84,7 +84,7 @@ pub fn timeline_reorder(
 }
 
 /// 调整单镜时长；有配音时如实返回 compose 实际生效的配音口径时长。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn timeline_set_duration(
     state: State<'_, Db>,
     shot_id: String,
@@ -122,7 +122,7 @@ pub fn timeline_set_duration(
 
 /// 局部重渲：复用 compose_render_core 的整套规范化/混音/落盘逻辑，只跑这一镜，
 /// 输出独立小片段，不覆盖整集成片的 episode.compose_path。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn timeline_rerender_shot(
     app: tauri::AppHandle,
     state: State<'_, Db>,

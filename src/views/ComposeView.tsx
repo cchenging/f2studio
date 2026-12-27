@@ -30,7 +30,11 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
   /** 缩略图定位条：高亮该行并滚到「逐镜设置」里对应的那一行 */
   const focusShot = useCallback((id: string) => {
     state.setFocusShotId(id);
-    document.getElementById(`shotrow-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const panel = document.getElementById("compose-shot-settings") as HTMLDetailsElement | null;
+    if (panel) panel.open = true;
+    requestAnimationFrame(() => {
+      document.getElementById(`shotrow-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   }, [state.setFocusShotId]);
 
   if (!episode) {
@@ -62,7 +66,7 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
       {state.shots.length === 0 ? (
         <EmptyState
           title="没有可合成的镜头"
-          desc="合成页按镜头顺序硬拼，不提供时间线；这一集还没有分镜镜头，所以无片可合。"
+          desc="这一集还没有镜头，所以暂时无片可合。先回「分镜制作」把正文拆成镜头。"
           action={
             <Button size="sm" variant="primary" onClick={() => gotoWorkspace("storyboard")}>
               去分镜建镜头
@@ -100,54 +104,42 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
                 onOpenDirectory={openDirectory}
               />
 
-              {/* G-22：字幕逐句对轴 —— 复用 G-20 逐句时间码，微调起止时间并即时预览，保存后合成直接采用 */}
-              <SubtitleAxisCard episodeId={episode.id} previewUrl={derived.previewUrl} />
-              <TimelineEditCard episodeId={episode.id} shots={state.shots} onChanged={() => void load()} />
-              {/* G-24：单集累计数据洞察（复用 cost.rs 与 job/shot 数据） */}
-              <EpisodeInsightCard episodeId={episode.id} />
-              {/* NF-01：单集开工单（预计调用/耗时/必经/可跳过 + 跑完回填实际值） */}
-              <WorkOrderCard episodeId={episode.id} />
-              {/* NF-02：镜头一致性看板（同角色全部出图缩略一屏 · 差异高亮 · 一键重出该镜） */}
-              <ConsistencyBoardCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
-              {/* NF-06：台词-字幕-配音三方对齐表（任一列变更即标红未同步） */}
-              <DialogueTriCheckCard episodeId={episode.id} />
-              {/* NF-04：一键返工包（审片反馈按镜聚合 · 成本护栏确认后一次性提交重出） */}
-              <ReworkPackCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
-              {/* G-26：审片清单外发（每镜一行 · 时间码/摘要/反馈位 · 导出 md / html 发给他人对照成片） */}
-              <ReviewSheetCard episodeId={episode.id} />
-              {/* NF-03：项目健康分（五步流程加权 0-100 分 · 失分原因可点击跳到失分处） */}
-              <ProjectHealthCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
-              {/* NF-14：成片质量自检（ffprobe/ffmpeg 输出时长 / 黑帧 / 静音段 / 字幕越界，逐项可跳转） */}
-              <ComposeQaCard
-                episodeId={episode.id}
-                projectId={String(episode.project_id ?? "")}
-                videoPath={state.result?.path || episode.compose_path || ""}
-                refreshKey={state.result?.path || ""}
-              />
-
-              {/* 批次4-B：逐镜时间轴 —— 转场 / 字幕 / 音效下放到每一镜，覆盖整集默认 */}
-              <ComposeShotsTable
-                shots={state.shots}
-                skip={state.skip}
-                setSkip={state.setSkip}
-                drafts={state.drafts}
-                setDrafts={state.setDrafts}
-                updateShotField={actions.updateShotField}
-                commitDraft={actions.commitDraft}
-                resetTimeline={actions.resetTimeline}
-                customTransitionCount={derived.customTransitionCount}
-                hideSubtitleCount={derived.hideSubtitleCount}
-                sfxShotCount={derived.sfxShotCount}
-                focusShotId={state.focusShotId}
-                previewRef={state.previewRef}
-                total={derived.total}
-                readyCount={derived.readyCount}
-                imagedCount={derived.imagedCount}
-                active={derived.active}
-                voiced={derived.voiced}
-                production={derived.production}
-                plan={state.plan}
-              />
+              <details id="compose-shot-settings" className="rounded-card bg-ink-900/45 p-3">
+                <summary className="cursor-pointer text-body font-medium text-ink-200">
+                  逐镜修改（可选）：字幕时间、镜头顺序、单镜画面和配音
+                </summary>
+                <p className="mt-1 text-micro leading-5 text-ink-500">
+                  只想快速出片可以先不管这里。需要精修某一镜时再展开；点击上方缩略图会自动打开并定位到对应镜头。
+                </p>
+                <div className="mt-3 space-y-3">
+                  {/* G-22：字幕逐句对轴 —— 复用 G-20 逐句时间码，微调起止时间并即时预览，保存后合成直接采用 */}
+                  <SubtitleAxisCard episodeId={episode.id} previewUrl={derived.previewUrl} />
+                  <TimelineEditCard episodeId={episode.id} shots={state.shots} onChanged={() => void load()} />
+                  {/* 批次4-B：逐镜时间轴 —— 转场 / 字幕 / 音效下放到每一镜，覆盖整集默认 */}
+                  <ComposeShotsTable
+                    shots={state.shots}
+                    skip={state.skip}
+                    setSkip={state.setSkip}
+                    drafts={state.drafts}
+                    setDrafts={state.setDrafts}
+                    updateShotField={actions.updateShotField}
+                    commitDraft={actions.commitDraft}
+                    resetTimeline={actions.resetTimeline}
+                    customTransitionCount={derived.customTransitionCount}
+                    hideSubtitleCount={derived.hideSubtitleCount}
+                    sfxShotCount={derived.sfxShotCount}
+                    focusShotId={state.focusShotId}
+                    previewRef={state.previewRef}
+                    total={derived.total}
+                    readyCount={derived.readyCount}
+                    imagedCount={derived.imagedCount}
+                    active={derived.active}
+                    voiced={derived.voiced}
+                    production={derived.production}
+                    plan={state.plan}
+                  />
+                </div>
+              </details>
 
               <ComposeHistory
                 composeState={derived.composeState}
@@ -179,6 +171,38 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
               result={state.result}
             />
           </div>
+
+          <details className="rounded-card bg-ink-900/45 p-3">
+            <summary className="cursor-pointer text-body font-medium text-ink-200">
+              检查与数据（可选）：成片质量、费用、耗时、返工和导出审片清单
+            </summary>
+            <p className="mt-1 text-micro leading-5 text-ink-500">
+              这些是辅助检查和记录，不影响完成“生成成片”。先出片，发现问题再回来展开。
+            </p>
+            <div className="mt-3 space-y-3">
+              {/* G-24：单集累计数据洞察（复用 cost.rs 与 job/shot 数据） */}
+              <EpisodeInsightCard episodeId={episode.id} />
+              {/* NF-01：单集开工单（预计调用/耗时/必经/可跳过 + 跑完回填实际值） */}
+              <WorkOrderCard episodeId={episode.id} />
+              {/* NF-02：镜头一致性看板（同角色全部出图缩略一屏 · 差异高亮 · 一键重出该镜） */}
+              <ConsistencyBoardCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
+              {/* NF-06：台词-字幕-配音三方对齐表（任一列变更即标红未同步） */}
+              <DialogueTriCheckCard episodeId={episode.id} />
+              {/* NF-04：一键返工包（审片反馈按镜聚合 · 成本护栏确认后一次性提交重出） */}
+              <ReworkPackCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
+              {/* G-26：审片清单外发（每镜一行 · 时间码/摘要/反馈位 · 导出 md / html 发给他人对照成片） */}
+              <ReviewSheetCard episodeId={episode.id} />
+              {/* NF-03：项目健康分（五步流程加权 0-100 分 · 失分原因可点击跳到失分处） */}
+              <ProjectHealthCard projectId={String(episode.project_id ?? "")} episodeId={episode.id} />
+              {/* NF-14：成片质量自检（ffprobe/ffmpeg 输出时长 / 黑帧 / 静音段 / 字幕越界，逐项可跳转） */}
+              <ComposeQaCard
+                episodeId={episode.id}
+                projectId={String(episode.project_id ?? "")}
+                videoPath={state.result?.path || episode.compose_path || ""}
+                refreshKey={state.result?.path || ""}
+              />
+            </div>
+          </details>
         </>
       )}
     </div>

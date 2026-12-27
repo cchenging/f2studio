@@ -14,9 +14,12 @@ import { AlertTriangle, ArrowRight, Info } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { WorkspaceKey } from "../store";
 import { FLOW_LABEL, type FlowFacts, type FlowStaleNote, type FlowStepKey } from "../lib/flow";
+import type { FlowTabKey } from "../lib/flow/tabStates";
 
 interface Props {
   ws: WorkspaceKey;
+  /** 剧本创作区内要区分「项目设定 / 剧本创作」两页 */
+  focus?: FlowTabKey | null;
   facts: FlowFacts;
   /** 本集正文字数：由调用方传入，避免这里再读一次 episode */
   scriptChars: number;
@@ -46,33 +49,36 @@ const FLOW_ORDER: Partial<Record<WorkspaceKey, number>> = {
 };
 
 /** 各阶段回填条左侧的一句话：只报事实，不写解释性长句 */
-function summaryOf(ws: WorkspaceKey, f: FlowFacts, scriptChars: number): string {
-  if (!f.hasEpisode) return "还没有剧集：先在「首页」立项";
+function summaryOf(ws: WorkspaceKey, focus: FlowTabKey | null | undefined, f: FlowFacts, scriptChars: number): string {
+  if (!f.hasEpisode) return "还没有剧集：先写故事梗概，生成分集规划，再按规划建立剧集";
   switch (ws) {
     case "writing":
-      return f.hasScript ? `正文 ${scriptChars} 字已保存` : "正文还是空的";
+      if (focus === "config") {
+        return f.hasEpisode ? "项目设定已完成：已有剧集，可以继续逐集写正文" : "先写故事梗概，再生成分集规划并建立剧集";
+      }
+      return f.hasScript ? `本集正文已保存（${scriptChars} 字），下一步去准备角色参考图` : "写本集正文；写好后才能拆镜头和出图";
     case "casting":
-      return f.shotTotal > 0
-        ? `参考图已采用 ${f.castReady}/${f.shotTotal} 镜${f.unboundShots > 0 ? ` · ${f.unboundShots} 镜未绑角色` : ""}`
-        : "还没有采用参考图";
+      return f.assetsTotal > 0
+        ? `给角色和场景准备统一形象图 · 已就绪 ${f.assetsReady}/${f.assetsTotal} 个`
+        : "给角色和场景准备统一形象图（参考图），之后每个镜头都按它保持人物一致";
     case "storyboard":
-      return f.shotTotal > 0 ? `已拆 ${f.shotTotal} 镜` : f.hasScript ? "尚未拆镜" : "正文为空，拆镜会得到空镜头";
+      return f.shotTotal > 0 ? `把正文拆成镜头 · 当前 ${f.shotTotal} 镜；接着逐镜出图、配音` : "把本集正文拆成可制作的镜头；正文为空时先回去写正文";
     case "shoot":
       return f.shotTotal > 0
-        ? `静帧 ${f.imageOk}/${f.shotTotal} · 视频 ${f.videoOk}/${f.shotTotal} · 配音 ${f.audioOk}/${f.shotTotal}`
-        : "还没有镜头";
+        ? `给镜头准备画面、配音和视频 · 画面 ${f.imageOk}/${f.shotTotal} · 视频 ${f.videoOk}/${f.shotTotal} · 配音 ${f.audioOk}/${f.shotTotal}`
+        : "先把正文拆成镜头，再给每个镜头准备画面、配音和视频";
     case "compose":
-      return f.hasCompose ? "本集已有成片" : f.shotTotal > 0 ? `可合成 ${f.canCompose}/${f.shotTotal} 镜` : "还没有镜头可合成";
+      return f.hasCompose ? "本集已经生成成片，可以播放、检查或重新合成" : f.shotTotal > 0 ? `最后一步：把 ${f.shotTotal} 个镜头合成为成片 · 当前可合成 ${f.canCompose}/${f.shotTotal} 镜` : "先把正文拆成镜头，再来合成成片";
     default:
       return "";
   }
 }
 
 /** 当前阶段对应的「下一步」目标：已完成成片的不再劝进 */
-function targetOf(ws: WorkspaceKey, f: FlowFacts, nextKey: FlowStepKey | null): FlowStepKey | null {
+function targetOf(ws: WorkspaceKey, focus: FlowTabKey | null | undefined, f: FlowFacts, nextKey: FlowStepKey | null): FlowStepKey | null {
   switch (ws) {
     case "writing":
-      return f.hasScript ? "casting" : null;
+      return focus === "config" ? null : f.hasScript ? "casting" : null;
     case "casting":
       return "storyboard";
     case "storyboard":
@@ -86,11 +92,17 @@ function targetOf(ws: WorkspaceKey, f: FlowFacts, nextKey: FlowStepKey | null): 
   }
 }
 
+function targetLabelOf(target: FlowStepKey): string {
+  if (target === "shoot") return "出图与配音";
+  if (target === "writing") return "写剧本";
+  return FLOW_LABEL[target];
+}
+
 /** 目标阶段被锁时把按钮变成不可点，并在右侧说明缺什么 */
-export function FlowBanner({ ws, facts, scriptChars, nextKey, staleNotes = [], onGoto, embedded = false }: Props) {
-  const summary = summaryOf(ws, facts, scriptChars);
+export function FlowBanner({ ws, focus, facts, scriptChars, nextKey, staleNotes = [], onGoto, embedded = false }: Props) {
+  const summary = summaryOf(ws, focus, facts, scriptChars);
   if (!summary) return null;
-  const target = targetOf(ws, facts, nextKey);
+  const target = targetOf(ws, focus, facts, nextKey);
   /** 上游已变只报第一条（最靠上游的那条），全部说明挂在 title 上，不让条带变高 */
   const stale = staleNotes[0] ?? null;
   /**
@@ -163,7 +175,7 @@ export function FlowBanner({ ws, facts, scriptChars, nextKey, staleNotes = [], o
                 : "text-ink-300 hover:bg-white/8 hover:text-ink-100",
           )}
         >
-          <span>{`${recalcFirst ? "先处理" : "下一步"}：${FLOW_LABEL[realTarget]}`}</span>
+          <span>{`${recalcFirst ? "先处理" : "下一步"}：${targetLabelOf(realTarget)}`}</span>
           <ArrowRight size={12} strokeWidth={1.8} />
         </button>
       ) : null}

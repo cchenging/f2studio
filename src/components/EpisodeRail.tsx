@@ -1,6 +1,7 @@
 import { cn } from "../lib/utils";
 import { useApp } from "../store";
 import type { Episode } from "../lib/api";
+import { isLocked } from "../lib/episodeLock";
 
 /**
  * 次左侧剧集目录（PRD §2.1-3）。
@@ -11,14 +12,16 @@ import type { Episode } from "../lib/api";
  *
  * 状态灯口径只认真实字段，不猜：
  *   已成片 = episode.compose_path 有值
- *   待确认 = 有正文（script）
+ *   已定稿 = 正文已锁定
+ *   正文已写 = 有正文（script），但还没定稿
  *   仅大纲 = 只有 outline
  *   待开始 = 三样都没有
  */
 function stateOf(e: Episode) {
   if (String(e.compose_path ?? "").trim()) return { label: "已成片", dot: "bg-emerald-400" };
-  if (String(e.script ?? "").trim()) return { label: "待确认", dot: "bg-ember-400" };
-  if (String(e.outline ?? "").trim()) return { label: "仅大纲", dot: "bg-ink-500" };
+  if (isLocked(e)) return { label: "已定稿", dot: "bg-emerald-400" };
+  if (String(e.script ?? "").trim()) return { label: "正文已写", dot: "bg-ember-400" };
+  if (String(e.outline ?? "").trim()) return { label: "有分集大纲", dot: "bg-ink-500" };
   return { label: "待开始", dot: "bg-ink-700" };
 }
 

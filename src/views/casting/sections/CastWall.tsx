@@ -95,7 +95,7 @@ export function CastWall(p: CastWallProps) {
         }}
         primary={{ label: "新建角色", onClick: () => void createChar() }}
         next={{
-          label: "下一步：做分镜",
+          label: "下一步：分镜制作",
           title: "角色参考图齐了就去排镜头",
           onClick: gotoStoryboard,
         }}

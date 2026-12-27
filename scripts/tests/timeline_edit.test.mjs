@@ -47,6 +47,10 @@ test("文案：配音生效时长说明与总时长摘要", () => {
 
 test("后端契约：timeline.rs / media.rs 复用 / main.rs 注册", () => {
   const rs = read("src-tauri/src/timeline.rs");
+  assert.ok(
+    rs.split('#[tauri::command(rename_all = "snake_case")]').length - 1 >= 3,
+    "时间轴命令必须声明 snake_case，否则前端 episode_id / shot_id 会被 Tauri 拒绝",
+  );
   for (const k of [
     "pub fn timeline_reorder", "pub fn timeline_set_duration", "pub async fn timeline_rerender_shot",
     "pub fn validate_order", "pub fn clamp_duration", "MIN_DUR", "MAX_DUR",

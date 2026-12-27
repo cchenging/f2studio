@@ -30,7 +30,7 @@ export function deriveFlow(f: FlowFacts): FlowState {
     key: "casting",
     label: "角色与场景",
     lock: f.hasEpisode ? "" : NO_EPISODE,
-    todo: f.castReady > 0 ? "" : "还没有角色完成参考图采用",
+    todo: f.assetsReady > 0 ? "" : "还没有角色/场景完成参考图采用",
   });
 
   // ③ 分镜：没有正文就无从拆镜

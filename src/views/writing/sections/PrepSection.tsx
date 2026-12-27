@@ -21,12 +21,9 @@ export function PrepSection({ initialStep, onGotoScript }: { initialStep: Step |
       {/* 顶部精简操作栏（PRD 页面 2）：左边说清这一步在干什么，右边固定两个流转按钮 */}
       <PrepHeader
         episodeCount={episodes.length}
-        busy={state.busy}
-        hasTopic={derived.hasTopic}
         onNext={() =>
           window.dispatchEvent(new CustomEvent("f2-goto", { detail: { ws: "writing", focus: "script" } }))
         }
-        onAutoPipeline={() => void actions.autoPipeline()}
       />
 
       <div className="grid min-h-0 grid-cols-[324px_minmax(0,1fr)] items-start gap-4">

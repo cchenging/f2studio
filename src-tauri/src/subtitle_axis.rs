@@ -375,7 +375,7 @@ fn result_of(conn: &rusqlite::Connection, episode_id: &str, cues: Vec<Cue>, sour
 }
 
 /// 逐句时间轴校对界面读轴：有人工轴就给人工轴，否则自动派生。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn subtitle_axis_cues(state: State<'_, Db>, episode_id: String) -> Result<Value, String> {
     let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     let ep = db::get_by_id(&conn, "episode", episode_id.trim())?;
@@ -392,7 +392,7 @@ pub fn subtitle_axis_cues(state: State<'_, Db>, episode_id: String) -> Result<Va
 }
 
 /// 保存人工微调后的轴（只接受时间微调，正文与镜号一并回读校验）。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn subtitle_axis_save(state: State<'_, Db>, episode_id: String, cues: Vec<Value>) -> Result<Value, String> {
     let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     let ep = db::get_by_id(&conn, "episode", episode_id.trim())?;
@@ -423,7 +423,7 @@ pub fn subtitle_axis_save(state: State<'_, Db>, episode_id: String, cues: Vec<Va
 }
 
 /// 恢复自动：清掉人工轴，重新派生。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn subtitle_axis_reset(state: State<'_, Db>, episode_id: String) -> Result<Value, String> {
     let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     conn.execute(
@@ -437,7 +437,7 @@ pub fn subtitle_axis_reset(state: State<'_, Db>, episode_id: String) -> Result<V
 }
 
 /// 给合成用的人工轴 SRT 正文：没保存 / 已过期时返回空串，调用方回退到自动 buildSrt。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn subtitle_axis_srt(state: State<'_, Db>, episode_id: String) -> Result<Value, String> {
     let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     let (saved, stale) = saved_cues(&conn, episode_id.trim());
@@ -462,7 +462,7 @@ pub fn subtitle_axis_srt(state: State<'_, Db>, episode_id: String) -> Result<Val
 
 /// 即时预览：给出当前轴的 SRT / VTT 正文；burn=true 且已有成片时，
 /// 用 ffmpeg 把字幕烧进成片前 12 秒，输出一个小体积 mp4 供核对（同名覆盖，不堆积）。
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn subtitle_axis_preview(
     app: tauri::AppHandle,
     state: State<'_, Db>,

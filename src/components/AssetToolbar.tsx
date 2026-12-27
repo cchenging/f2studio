@@ -44,7 +44,7 @@ export interface AssetToolbarProps {
   gen?: (ToolbarAction & { count: number; tone?: "primary" | "outline" }) | null;
   /** 主操作：新建 / 导入视频 */
   primary?: ToolbarAction | null;
-  /** 右侧唯一 ember 主按钮：下一步：做分镜 */
+  /** 右侧唯一 ember 主按钮：下一步：分镜制作 */
   next?: ToolbarAction | null;
 }
 

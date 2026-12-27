@@ -168,6 +168,7 @@ const TABLES: &[TableDef] = &[
             "video_last_frame",
             // G-20：本镜配音的分轨清单 / 表达参数留痕（JSON 字符串）
             "audio_tracks",
+            "video_refs",
         ],
     },
     // [deprecated] 与 scene 同理：镜头版本历史没有 UI 入口，
@@ -602,7 +603,8 @@ CREATE TABLE IF NOT EXISTS shot (
   video_first_frame TEXT,
   video_last_frame TEXT,
   -- G-20：本镜配音的分轨清单 / 表达参数留痕（JSON，重建表时必须搬运）
-  audio_tracks TEXT
+  audio_tracks TEXT,
+  video_refs TEXT
 );
 
 -- shot_version 已删除：镜头版本历史没有产品入口，产物分层由 shot_assets 承担。
@@ -1101,7 +1103,7 @@ fn column_type(col: &str) -> &'static str {
 }
 
 /// shot 表的完整列（顺序与原表一致）。重建表时逐列搬运，迁移后会校验列集合完全一致。
-const SHOT_COLUMNS: [&str; 48] = [
+const SHOT_COLUMNS: [&str; 49] = [
     "id",
     "episode_id",
     "scene_id",
@@ -1157,6 +1159,7 @@ const SHOT_COLUMNS: [&str; 48] = [
     "video_last_frame",
     // G-20：本镜配音的分轨清单 / 表达参数留痕（重建表必须一并搬运）
     "audio_tracks",
+    "video_refs",
 ];
 
 // B2-08 成本统计要判断 job / shot / episode 表在不在，跨模块也走同一份探测逻辑
