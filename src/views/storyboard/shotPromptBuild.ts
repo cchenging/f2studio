@@ -48,11 +48,14 @@ async function previewShotPrompt(target: "image" | "video", shotArg?: Shot) {
   }
 }
 
-/** ① 单镜：确认后 write 落库，并把编辑弹窗里的文本同步成刚写进去的内容 */
-async function commitShotPrompt() {
+/** ① 单镜：确认后 write 落库，并把编辑弹窗里的文本同步成刚写进去的内容。
+ *  2026-12-28：关闭弹窗的动作交给调用方（卡片直接生视频时要接着提交任务，
+ *  不能在这里抢先关掉），这里只落库并回传结果；镜头 id 允许调用方兜底
+ *  （editing 为空时预览弹窗的「确认写入」不能再静默 return）。 */
+async function commitShotPrompt(): Promise<boolean> {
   const shotId = String(editing?.id ?? "").trim();
   const target = pbPreview?.target ?? "image";
-  if (!shotId || !pbPreview) return;
+  if (!shotId || !pbPreview) return false;
   setPbBusy(target);
   setPbErr("");
   try {
@@ -82,8 +85,8 @@ async function commitShotPrompt() {
         tone: "warn",
         ttl: 9000,
       });
+      return false;
     } else {
-      setPbOpen(false);
       toast({
         text: `已重组并写入${target === "video" ? "生视频" : "出图"}提示词（${res.len} 字${
           res.checks.issues.length > 0 ? `，仍有 ${res.checks.issues.length} 条硬告警` : "，体检通过"
@@ -91,10 +94,12 @@ async function commitShotPrompt() {
         tone: res.checks.ok ? "ok" : "warn",
         ttl: 7000,
       });
+      return true;
     }
   } catch (e) {
     setPbErr(`写入失败：${String(e)}`);
     toast({ text: `写入失败：${String(e)}`, tone: "err", ttl: 8000 });
+    return false;
   } finally {
     setPbBusy("");
   }

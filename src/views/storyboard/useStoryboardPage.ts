@@ -4,6 +4,7 @@
  * 按依赖顺序串起：状态 → 数据 → 既有领域 hook（定妆 / 任务 / 资产 / 提示词）
  * → 体检条 → 派生 → 动作，最后摊平成渲染区需要的扁平对象。不含 JSX、不改业务判断。
  */
+import { useState } from "react";
 import { useCastPanel } from "./useCastPanel";
 import type { Shot } from "../../lib/api";
 import { useShotAssets } from "./useShotAssets";
@@ -156,9 +157,37 @@ export function useStoryboardPage() {
     previewShotPrompt, commitShotPrompt, runEpisodeBuild,
   } = shotPrompt;
 
-  /* ---- 生视频前先看提示词（2026-12-27）：直接按镜头 dry_run 视频提示词预览 ---- */
+  /* ---- 生视频/出图 提交闭环（2026-12-28 用户反馈修复）----
+   * 旧 bug：commitShotPrompt 只认「编辑弹窗里的镜头 editing」，从镜头卡直接点生视频时
+   * editing 为空，预览弹窗里点「确认写入」直接 return——表现就是「确认也点不了/没反应」。
+   * 修法：预览时把目标镜头记进 pbShot；「确认写入」先把 editing 对齐到这颗镜头再落库，
+   * 成功后接着提交出图/生视频任务（手改稿被拒只提示，不提交任务）。 */
+  const [pbShot, setPbShot] = useState<Shot | null>(null);
+  const previewShotPromptFrom = (target: "image" | "video", shotArg?: Shot) => {
+    if (shotArg) setPbShot(shotArg);
+    void previewShotPrompt(target, shotArg);
+  };
   const genVideoWithPrompt = (shot: Shot) => {
-    void previewShotPrompt("video", shot);
+    previewShotPromptFrom("video", shot);
+  };
+  /** 预览弹窗「确认写入」：先落库提示词（能落就落），再按 target 提交任务 */
+  const commitPromptAndSubmit = async () => {
+    const shot = pbShot ?? ((editing as Shot | null) ?? null);
+    const target = pbPreview?.target === "video" ? "video" : "image";
+    if (!shot) return;
+    // commitShotPrompt 以 editing 为镜头来源：把预览的那颗镜头对齐进去，
+    // 顺带让「先落库弹窗改动再组装」的既有口径继续成立。
+    if (String(editing?.id ?? "") !== String(shot.id)) setEditing(shot);
+    // commitShotPrompt 自己消化异常并回传结果：手改稿被拒 / 写库失败时不提交任务
+    const written = await commitShotPrompt().catch(() => false);
+    if (!written) return;
+    if (target === "video") {
+      setPbOpen(false);
+      await submitVideoTask(shot);
+    } else {
+      setPbOpen(false);
+      await submitImageTask(shot);
+    }
   };
 
   /* ---- 动作层：生产向导 / 场景绑定 / 配音与出图任务提交 ---- */
@@ -231,6 +260,8 @@ export function useStoryboardPage() {
     buildPreview, openAssetsPanel, adoptAsset, applyPreview, openRebind, applyRebind, move,
     fillMissingAnchors, regenShotPrompt, saveShot, patchShot, removeShot, promptOverrides,
     previewShotPrompt, commitShotPrompt, runEpisodeBuild,
+    // 预览弹窗「确认写入」= 落库提示词 + 提交出图/生视频任务（2026-12-28 闭环修复）
+    commitPromptAndSubmit,
   };
 }
 

@@ -46,7 +46,8 @@ export function PromptBuildPreviewModal(props: PromptBuildPreviewModalProps) {
           取消
         </Button>
         <Button variant="primary" disabled={pbBusy !== ""} onClick={() => void commitShotPrompt()}>
-          {pbBusy !== "" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} 确认写入
+          {pbBusy !== "" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{" "}
+          {pbPreview?.target === "video" ? "确认写入并生视频" : pbPreview?.target === "image" ? "确认写入并出图" : "确认写入"}
         </Button>
       </>
     }
@@ -54,8 +55,9 @@ export function PromptBuildPreviewModal(props: PromptBuildPreviewModalProps) {
     {pbPreview ? (
       <>
         <p className="text-micro leading-5 text-ink-400">
-          这里只是预览，<span className="text-amber-300">还没有写入</span>。确认后才会写回镜头并把来源标记置为「自动 · 重拆会覆盖」；
-          若这段是「手改」稿（prompt_auto=0），后端会拒绝覆盖并在此说明原因。
+          这里只是预览，<span className="text-amber-300">还没有写入</span>。点右侧按钮 = 写回提示词并
+          {pbPreview?.target === "video" ? "提交生视频任务" : "提交出图任务"}；
+          若这段是「手改」稿（prompt_auto=0），后端会拒绝覆盖、只提示原因，不会提交任务。
         </p>
 
         {/* 用户视角结论放在最前：下面那一堆字数/区间/裁剪是技术细节，不必逐条读懂 */}

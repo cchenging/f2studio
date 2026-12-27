@@ -11,9 +11,13 @@ import { ComposeView } from "../../views/ComposeView";
 import { SkillsView } from "../../views/SkillsView";
 import type { AppShell } from "../useAppShell";
 
-type Props = Pick<AppShell, "needProject" | "projectId" | "ws" | "activeTab" | "onDemoSeeded">;
+type Props = Pick<AppShell, "needProject" | "projectId" | "ws" | "activeTab" | "onDemoSeeded"> & {
+  /** 首页项目闭环（2026-12-28）：离开首页时的工位记录；null = 没有可回的工位 */
+  homeReturn: { ws: AppShell["ws"]; focus: import("../../lib/flow/tabStates").FlowTabKey | null } | null;
+  onBackToProject: (fallback?: AppShell["ws"]) => void;
+};
 
-export function WorkspaceMain({ needProject, projectId, ws, activeTab, onDemoSeeded }: Props) {
+export function WorkspaceMain({ needProject, projectId, ws, activeTab, onDemoSeeded, homeReturn, onBackToProject }: Props) {
   return (
     <main
       className={cn(
@@ -28,7 +32,13 @@ export function WorkspaceMain({ needProject, projectId, ws, activeTab, onDemoSee
         </div>
       ) : (
         <>
-          {ws === "projects" && <ProjectsView onDemoSeeded={onDemoSeeded} />}
+          {ws === "projects" && (
+            <ProjectsView
+              onDemoSeeded={onDemoSeeded}
+              backHint={homeReturn}
+              onBackToProject={onBackToProject}
+            />
+          )}
           {ws === "writing" && <WritingView initialTab={activeTab === "config" ? "setup" : "script"} />}
           {ws === "casting" && <CastingView />}
           {ws === "art" && <AssetsView />}

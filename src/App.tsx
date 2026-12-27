@@ -43,6 +43,8 @@ export default function App() {
     rolePref,
     demoSeed,
     onDemoSeeded,
+    homeReturn,
+    backToProject,
   } = useAppShell();
 
   /** 内容区右上角控件：随流程条 / 独立细行两种位置复用同一份 */
@@ -110,7 +112,15 @@ export default function App() {
           {/* 剧集目录与正文区并排：剧集栏从流程条下方开始，不再和流程条左对齐（2026-12-17 按反馈下移） */}
           <div className="flex min-h-0 flex-1 gap-2">
             <EpisodeRail active={railActive} />
-            <WorkspaceMain needProject={needProject} projectId={projectId} ws={ws} activeTab={activeTab} onDemoSeeded={onDemoSeeded} />
+          <WorkspaceMain
+            needProject={needProject}
+            projectId={projectId}
+            ws={ws}
+            activeTab={activeTab}
+            onDemoSeeded={onDemoSeeded}
+            homeReturn={ws === "projects" && homeReturn && projectId ? homeReturn : null}
+            onBackToProject={backToProject}
+          />
           </div>
         </div>
         {/* 剧组工作群（PRD §5.1）：项目内右侧 300px，可收起 */}

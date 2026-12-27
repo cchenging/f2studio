@@ -5764,16 +5764,32 @@ pub async fn video_generate_core(
             "return_mode": 1
         })
     } else if teleai {
-        // 只认公网 URL 的 2.1 通道：本地首/尾帧走回环本地代理（或通道 extra.frame_public_base）
+        // 只认公网 URL 的 2.1 通道：本地首/尾帧走回环本地代理（或通道 extra.frame_public_base）。
+        // 2026-12-28 用户拍板：送不了本地帧（公网通道没配对外地址）时**静默跳过该帧**、
+        // 按资产参考生成——首/尾帧是连戏手段，不该挡整镜生视频；跳过要记日志说明。
         let mut media: Vec<Value> = Vec::new();
         let mut proxy_mode: &'static str = "local_proxy";
+        let mut frames_skipped: Vec<&'static str> = Vec::new();
         for (kind, f) in frame_pairs.iter() {
             if let Some(fr) = f {
-                let (u, m) = crate::videoframe::frame_url_for(&fr.path, &cfg.extra, &cfg.base_url).await?;
-                media.push(json!({ "type": kind, "url": u }));
-                frames_sent.push(kind);
-                proxy_mode = m;
+                match crate::videoframe::frame_url_for(&fr.path, &cfg.extra, &cfg.base_url).await {
+                    Ok((u, m)) => {
+                        media.push(json!({ "type": kind, "url": u }));
+                        frames_sent.push(kind);
+                        proxy_mode = m;
+                    }
+                    Err(_) => {
+                        frames_skipped.push(kind);
+                    }
+                }
             }
+        }
+        if !frames_skipped.is_empty() {
+            crate::storage::log_line(&format!(
+                "视频帧降级（镜头 {shot_id}）：通道={} 只收公网 URL 且未配 frame_public_base，\
+                 已跳过本地帧 {:?}，本次按资产参考生成（首/尾帧是连戏手段，不挡生视频）",
+                cfg.name, frames_skipped
+            ));
         }
         if !media.is_empty() {
             frame_mode = proxy_mode;

@@ -30,6 +30,10 @@ type AssetRow = { id: string; ready?: boolean };
 
 export function useAppShell() {
   const [ws, setWs] = useState<WorkspaceKey>("projects");
+  /** 侧栏「首页」的返回落脚点（2026-12-28 UX 修复）：
+   *  在项目里点侧栏「首页」只是想切出去看一眼（项目上下文一直在 store 里没丢）；
+   *  回到首页后项目卡上会有「回到《项目》」直达按钮，点了回刚才的工位。 */
+  const [homeReturn, setHomeReturn] = useState<{ ws: WorkspaceKey; focus: FlowTabKey | null } | null>(null);
   /** 进设置前停在哪个页面：关闭覆盖面板后回到这里（设置是覆盖层，不占路由） */
   const [wsBeforeSettings, setWsBeforeSettings] = useState<WorkspaceKey>("projects");
   /** 流程标签的二级焦点（同一工作区内的不同阶段：项目配置/剧本创作、音画同步/成品预览） */
@@ -324,6 +328,9 @@ export function useAppShell() {
     const reason = f === "config" ? "" : flow.locks[target];
     if (target === "settings" && ws !== "settings") setWsBeforeSettings(ws);
     if (!reason) {
+      // 2026-12-28 首页闭环：在项目工位里点侧栏「首页」切出去看一眼时，记住此刻工位，
+      // 回到首页后页顶出现「回到工位」直达条——用户并没有要离开项目的意思。
+      if (ws !== "projects" && target === "projects") setHomeReturn({ ws, focus });
       setWs(target);
       setFocus(nextFocus);
       return;
@@ -336,6 +343,14 @@ export function useAppShell() {
       setWs(next);
       setFocus(defaultFocusOf(next));
     }
+  };
+
+  /** 首页「回到工位」直达条：回到切去首页前的工位（没有记录时按智能落脚兜底），用后即清 */
+  const backToProject = (fallback: WorkspaceKey = "storyboard") => {
+    const dest = homeReturn?.ws && homeReturn.ws !== "projects" ? homeReturn.ws : fallback;
+    setWs(dest);
+    setFocus(homeReturn?.ws === dest ? (homeReturn.focus ?? defaultFocusOf(dest)) : defaultFocusOf(dest));
+    setHomeReturn(null);
   };
 
   /** 关闭覆盖式设置面板：回到进入前的页面 */
@@ -373,6 +388,9 @@ export function useAppShell() {
     roHint,
     paletteOpen,
     closePalette,
+    // 首页项目闭环（2026-12-28）：首页项目卡「回到项目」直达按钮
+    homeReturn,
+    backToProject,
     // NF-12 新手三分钟样片
     demoSeed,
     onDemoSeeded: (r: DemoSeedResult) => setDemoSeed(r),

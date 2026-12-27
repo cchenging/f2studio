@@ -18,13 +18,25 @@
  */
 import { useRef, useState } from "react";
 import { useApp } from "../store";
+import { FLOW_LABEL } from "../lib/flow";
+import type { FlowTabKey } from "../lib/flow/tabStates";
+import type { WorkspaceKey } from "../store";
 import { ComposerPanel } from "./home/ComposerPanel";
 import { DemoStarterCard } from "./home/DemoStarterCard";
 import { HomeRail, TemplateStrip } from "./home/HomeRail";
 import { ProjectShelf } from "./home/ProjectShelf";
 import { ProjectTrash } from "./home/ProjectTrash";
 
-export function ProjectsView({ onDemoSeeded }: { onDemoSeeded?: (r: import("../lib/demoStarter").DemoSeedResult) => void }) {
+export function ProjectsView({
+  onDemoSeeded,
+  backHint,
+  onBackToProject,
+}: {
+  onDemoSeeded?: (r: import("../lib/demoStarter").DemoSeedResult) => void;
+  /** 离开首页时的工位（2026-12-28 首页闭环）：非空时页顶显示「回到工位」直达条 */
+  backHint?: { ws: WorkspaceKey; focus: FlowTabKey | null } | null;
+  onBackToProject?: (fallback?: WorkspaceKey) => void;
+}) {
   const { error, projects } = useApp();
   const [draft, setDraft] = useState("");
   const [advOpen, setAdvOpen] = useState(false);
@@ -45,6 +57,25 @@ export function ProjectsView({ onDemoSeeded }: { onDemoSeeded?: (r: import("../l
 
   return (
     <div className="f2-home-wrap f2-home-hero">
+      {/* 首页项目闭环（2026-12-28）：从项目里切回首页看一眼时，顶部给一条「回到刚才工位」的直达 */}
+      {backHint && onBackToProject ? (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-card bg-white/[0.05] px-3 py-2">
+          <p className="text-note text-ink-300">
+            你刚才在工位
+            <span className="mx-1 font-medium text-ink-100">
+              {(FLOW_LABEL as Partial<Record<WorkspaceKey, string>>)[backHint.ws] ?? String(backHint.ws)}
+            </span>
+            ，项目还开着，不用重新点项目卡。
+          </p>
+          <button
+            type="button"
+            onClick={() => onBackToProject()}
+            className="f2-focus shrink-0 rounded-ctl bg-ink-800 px-2.5 py-1 text-note text-ink-100 hover:bg-ink-700"
+          >
+            回到工位 →
+          </button>
+        </div>
+      ) : null}
       {error ? (
         <div className="mb-6 rounded-card bg-white/[0.04] px-3 py-2 text-note text-ink-200">
           {error}

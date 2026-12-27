@@ -15,7 +15,7 @@ import type { ShellProps } from "./types";
 export function SbEditModals(props: ShellProps) {
   const {
     adoptAsset, assetsPanel, auditBad, auditNote, auditOk, auditOpen, audits,
-    busy, charWarn, commitShotPrompt, editing, editShot, fillMissingAnchors,
+    busy, charWarn, commitShotPrompt, commitPromptAndSubmit, editing, editShot, fillMissingAnchors,
     fixBusy, fixNote, genImage, genVoice, genVideo, helpOpen, isSubmitted, load, no,
     openCast, pbBusy, pbErr, pbOpen, pbPreview, preview,
     previewShotPrompt, previewSrc, project, regenShotPrompt, saveShot,
@@ -89,7 +89,7 @@ export function SbEditModals(props: ShellProps) {
         editing={editing}
         setPbOpen={setPbOpen}
         setPbErr={setPbErr}
-        commitShotPrompt={commitShotPrompt}
+        commitShotPrompt={commitPromptAndSubmit ?? commitShotPrompt}
       />
     </>
   );

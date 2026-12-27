@@ -816,16 +816,17 @@ pub fn frame_public_base(extra: &str) -> Result<Option<String>, String> {
 /// 给本地帧生成模型可取的 URL：
 /// - 通道 extra 配了 `frame_public_base` → `{base}/f/<token>/<id>`（本地代理的对外入口）；
 /// - 通道 Base URL 是本机/局域网 → `http://127.0.0.1:<port>/f/<token>/<id>`；
-/// - 公网 URL-only 通道且未配对外地址 → 明确报错（不把 127.0.0.1 发出去等对方超时）。
-pub async fn frame_url_for(path: &str, extra: &str, base_url: &str) -> Result<(String, &'static str), String> {
+/// - 公网 URL-only 通道且未配对外地址 → 回 `Err(None)`：2026-12-28 用户拍板——
+///   首/尾帧本来就是「上一镜成片之后」的连戏手段，国内直连通道送不了本地帧时
+///   **静默跳过该帧、按资产参考生成**（调用方记日志说明），不再硬失败挡整镜。
+pub async fn frame_url_for(
+    path: &str,
+    extra: &str,
+    base_url: &str,
+) -> Result<(String, &'static str), Option<String>> {
     let public = frame_public_base(extra)?;
     if public.is_none() && !base_is_local(base_url) {
-        return Err(
-            "该视频通道只接受公网 URL 作为首/尾帧，本地素材无法直接送达公网：\
-             请在通道配置 extra 里填写 frame_public_base（本地代理的对外地址），\
-             或改用支持 Base64 的 Xing-Video2.0-Reference 通道"
-                .into(),
-        );
+        return Err(None);
     }
     let port = ensure_bridge_started().await?;
     let id = register_frame_path(path).ok_or_else(|| {
@@ -1164,11 +1165,12 @@ mod tests {
         let r3 = reqwest::Client::new().get(&raw_path).send().await.unwrap();
         assert_eq!(r3.status().as_u16(), 404);
 
-        // 公网 URL-only 通道且没配 frame_public_base：发请求前明确报错，不把 127.0.0.1 发出去
+        // 公网 URL-only 通道且没配 frame_public_base（2026-12-28 口径）：
+        // 回 Err(None) = 调用方静默跳过该帧、按资产参考生成，不再硬失败挡整镜。
         let err = frame_url_for(&img.to_string_lossy(), "", "https://api-maas.teleai.com.cn")
             .await
-            .expect_err("公网 URL-only 通道必须明确报错");
-        assert!(err.contains("frame_public_base") && err.contains("Reference"), "{err}");
+            .expect_err("公网 URL-only 通道必须回 Err 让调用方跳过该帧");
+        assert!(err.is_none(), "未配对外地址时应回 Err(None)（跳过帧），不是硬报错：{err:?}");
 
         // 配了对外地址 → 用对外地址拼同一 token/id 路由
         let (pub_url, mode2) = frame_url_for(

@@ -74,6 +74,9 @@ function submitVideoTask(s: Shot) {
   if (isSubmitted("video", s.id)) return;
   setImgErr("");
   markSubmitted(key);
+  // 提交即失败提示（2026-12-28）：批量/单镜的通道级报错原来只进任务面板，
+  // 用户看不到「为什么失败」。这里 3 秒内快速失败就地 toast 原文，慢任务照常提交即返回。
+  const t0 = Date.now();
   void api
     .videoGenerate(s.id)
     .then(async (r) => {
@@ -91,12 +94,16 @@ function submitVideoTask(s: Shot) {
     })
     .catch((e) => {
       const msg = e instanceof Error ? e.message : String(e);
+      const quick = Date.now() - t0 < 3000;
       setImgErr(`第${String(s.index_no).padStart(2, "0")} 镜视频任务失败：${msg}`);
       toast({
         tone: "err",
-        text: `第${Number(s.index_no)}镜视频任务失败：${msg.slice(0, 120)}`,
+        // 快速失败 = 通道级拒绝（帧送达方式/参数/内容审核），必须把原因原样给到用户
+        text: quick
+          ? `第${Number(s.index_no)}镜生视频被通道拒绝：${msg.slice(0, 160)}`
+          : `第${Number(s.index_no)}镜视频任务失败：${msg.slice(0, 120)}`,
         action: { label: "重试", onClick: () => submitVideoTask(s) },
-        ttl: 9000,
+        ttl: quick ? 15000 : 9000,
       });
     })
     .finally(() => {
