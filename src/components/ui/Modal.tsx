@@ -10,6 +10,8 @@ const MODAL_WIDTH = {
   lg: "max-w-3xl",
   xl: "max-w-5xl",
   full: "max-w-[min(1280px,94vw)]",
+  /** 影院模式：占满整个视口（视频审片用） */
+  screen: "max-w-none",
 } as const;
 
 export function Modal({
@@ -58,7 +60,11 @@ export function Modal({
       }}
     >
       <div
-        className={cn("flex max-h-[88vh] w-full flex-col overflow-hidden rounded-card bg-ink-900 shadow-2xl", MODAL_WIDTH[size])}
+        className={cn(
+          "flex w-full flex-col overflow-hidden rounded-card bg-ink-900 shadow-2xl",
+          size === "screen" ? "h-[96vh]" : "max-h-[88vh]",
+          MODAL_WIDTH[size],
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between bg-ink-850 px-4 py-3">

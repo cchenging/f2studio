@@ -5,6 +5,7 @@
  * → 体检条 → 派生 → 动作，最后摊平成渲染区需要的扁平对象。不含 JSX、不改业务判断。
  */
 import { useCastPanel } from "./useCastPanel";
+import type { Shot } from "../../lib/api";
 import { useShotAssets } from "./useShotAssets";
 import { useShotPrompt } from "./useShotPrompt";
 import { useShotTasks } from "./useShotTasks";
@@ -155,6 +156,11 @@ export function useStoryboardPage() {
     previewShotPrompt, commitShotPrompt, runEpisodeBuild,
   } = shotPrompt;
 
+  /* ---- 生视频前先看提示词（2026-12-27）：直接按镜头 dry_run 视频提示词预览 ---- */
+  const genVideoWithPrompt = (shot: Shot) => {
+    void previewShotPrompt("video", shot);
+  };
+
   /* ---- 动作层：生产向导 / 场景绑定 / 配音与出图任务提交 ---- */
   const act = useStoryboardActions({
     episode,
@@ -221,7 +227,7 @@ export function useStoryboardPage() {
     taskLoading, setTaskLoading, taskAct, setTaskAct,
     batchVideoBusy, setBatchVideoBusy, batchVideoNote, setBatchVideoNote, batchStopRef, prevTaskStatus,
     refreshTasks, markSubmitted, clearSubmitted, isSubmitted, retryTask, cancelTask,
-    submitImageTask, submitVideoTask, batchGenVideos, genImage, genVideo,
+    submitImageTask, submitVideoTask, batchGenVideos, genImage, genVideo, genVideoWithPrompt,
     buildPreview, openAssetsPanel, adoptAsset, applyPreview, openRebind, applyRebind, move,
     fillMissingAnchors, regenShotPrompt, saveShot, patchShot, removeShot, promptOverrides,
     previewShotPrompt, commitShotPrompt, runEpisodeBuild,

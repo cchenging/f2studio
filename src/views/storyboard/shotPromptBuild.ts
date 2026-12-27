@@ -27,8 +27,9 @@ export function useShotPromptBuild(deps: UseShotPromptDeps, helpers: { promptOve
 
   const { promptOverrides } = helpers;
 
-async function previewShotPrompt(target: "image" | "video") {
-  const shotId = String(editing?.id ?? "").trim();
+async function previewShotPrompt(target: "image" | "video", shotArg?: Shot) {
+  // 生视频入口会直接带上镜头（editing 可能还没落定），有传参就用传参
+  const shotId = String(shotArg?.id ?? editing?.id ?? "").trim();
   if (!shotId) {
     toast({ text: "先保存镜头，再重组提示词", tone: "warn" });
     return;

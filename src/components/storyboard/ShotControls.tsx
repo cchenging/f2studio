@@ -1,6 +1,6 @@
 /** ShotControls：卡片右栏控件（卡与抽屉共用）。上半 = 拍摄技巧 / 连戏 / 站位轴线 / 画面描述 / 生视频参考 */
 /** 下半 = 台词 / 声音 / 音效面板 / 已有配音；各区已拆到 shotControls/sections，本文件只做装配与 cast 解析 */
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Character, Shot } from "../../lib/api";
 import { CastAxis } from "./shotControls/sections/CastAxis";
 import { ChainRow } from "./shotControls/sections/ChainRow";
@@ -37,6 +37,17 @@ export type ShotControlsProps = {
   onPickReference?: () => void;
 };
 
+/** 卡片密度（2026-12-27）：标准=六段全展开可折叠；紧凑=只显示前三段，其余收进「更多」。 */
+const DENSITY_KEY = "f2_shot_density";
+type Density = "standard" | "compact";
+function readDensity(): Density {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === "compact" ? "compact" : "standard";
+  } catch {
+    return "standard";
+  }
+}
+
 export function ShotControls({
   shot,
   index,
@@ -49,9 +60,38 @@ export function ShotControls({
 }: ShotControlsProps) {
   const charIds = useMemo(() => readCharIds(shot.character_ids), [shot.character_ids]);
   const cast = useMemo(() => readCast(shot.cast_state), [shot.cast_state]);
+  const [density, setDensity] = useState<Density>(readDensity);
+  const toggleDensity = useCallback(() => {
+    setDensity((d) => {
+      const next: Density = d === "compact" ? "standard" : "compact";
+      try {
+        localStorage.setItem(DENSITY_KEY, next);
+      } catch {
+        /* 隐私模式写不进就算 */
+      }
+      return next;
+    });
+  }, []);
+  // 多卡同屏时跟随第一张的选择，避免一屏两种密度
+  useEffect(() => {
+    const onStorage = () => setDensity(readDensity());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const compact = density === "compact";
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={toggleDensity}
+          className="f2-focus rounded px-1 text-micro text-ink-500 hover:text-ink-300"
+          title={compact ? "展开台词、视频驱动与高级信息" : "只看镜头 / 画面 / 已配参考"}
+        >
+          {compact ? "展开更多 ▾" : "紧凑 ▴"}
+        </button>
+      </div>
       {/* ① 镜头：景别 / 机位 / 运镜 / 时长 + 连戏 */}
       <section className="space-y-2">
         <SectionLabel>镜头（景别 / 机位 / 运镜 / 时长）</SectionLabel>
@@ -78,24 +118,45 @@ export function ShotControls({
         <ShotRefs shot={shot} onPatch={onPatch} />
       </section>
 
-      {/* ④ 台词与声音 */}
-      <section className="space-y-2">
-        <SectionLabel>台词与声音</SectionLabel>
-        <DialogueBlock shot={shot} onPatch={onPatch} />
-        <AudioRow shot={shot} onPatch={onPatch} />
-        <VoiceRow shot={shot} />
-      </section>
+      {compact ? (
+        <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
+          <summary className="cursor-pointer select-none text-note text-ink-400">更多：台词与声音 · 视频驱动与首尾帧 · 站位轴线</summary>
+          <div className="mt-2 space-y-3">
+            <section className="space-y-2">
+              <SectionLabel>台词与声音</SectionLabel>
+              <DialogueBlock shot={shot} onPatch={onPatch} />
+              <AudioRow shot={shot} onPatch={onPatch} />
+              <VoiceRow shot={shot} />
+            </section>
+            <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
+            <section className="space-y-2">
+              <SectionLabel>高级分镜信息：站位与轴线</SectionLabel>
+              <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+            </section>
+          </div>
+        </details>
+      ) : (
+        <>
+          {/* ④ 台词与声音 */}
+          <section className="space-y-2">
+            <SectionLabel>台词与声音</SectionLabel>
+            <DialogueBlock shot={shot} onPatch={onPatch} />
+            <AudioRow shot={shot} onPatch={onPatch} />
+            <VoiceRow shot={shot} />
+          </section>
 
-      {/* ⑤ 视频驱动与首尾帧（可选，默认收起） */}
-      <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
+          {/* ⑤ 视频驱动与首尾帧（可选，默认收起） */}
+          <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
 
-      {/* ⑥ 高级分镜信息（站位与轴线） */}
-      <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-        <summary className="cursor-pointer select-none text-note text-ink-400">高级分镜信息：站位与轴线</summary>
-        <div className="mt-1.5">
-          <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
-        </div>
-      </details>
+          {/* ⑥ 高级分镜信息（站位与轴线） */}
+          <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
+            <summary className="cursor-pointer select-none text-note text-ink-400">高级分镜信息：站位与轴线</summary>
+            <div className="mt-1.5">
+              <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+            </div>
+          </details>
+        </>
+      )}
     </div>
   );
 }

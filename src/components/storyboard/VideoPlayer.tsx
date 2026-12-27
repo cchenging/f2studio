@@ -7,10 +7,22 @@
  * 切镜键位让给播放器（← → 是快进快退），切镜走 Shift + ← → 或胶片条。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import {
+  ExternalLink,
+  Maximize2,
+  Pause,
+  Play,
+  Repeat,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { cn } from "../../lib/utils";
 
-const RATES = [1, 1.25, 1.5, 2];
+const RATES = [0.5, 1, 1.25, 1.5, 2];
 
 function fmt(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -23,10 +35,13 @@ export function VideoPlayer({
   src,
   className,
   onError,
+  /** 独立窗口用：视频高度撑满容器，而不是按弹窗 92vh 计算 */
+  fullHeight = false,
 }: {
   src: string;
   className?: string;
   onError?: () => void;
+  fullHeight?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -35,6 +50,7 @@ export function VideoPlayer({
   const [dur, setDur] = useState(0);
   const [muted, setMuted] = useState(false);
   const [rateIdx, setRateIdx] = useState(0);
+  const [loop, setLoop] = useState(false);
 
   // 换片重置
   useEffect(() => {
@@ -90,12 +106,49 @@ export function VideoPlayer({
     if (videoRef.current) videoRef.current.playbackRate = RATES[next];
   };
 
+  const jump = (delta: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.min(Math.max(0, v.currentTime + delta), v.duration || 0);
+    setCur(v.currentTime);
+  };
+
+  /** 逐帧：按 30fps 估半步进（视频帧率未知，桌面审片够用） */
+  const stepFrame = (dir: 1 | -1) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.pause();
+    v.currentTime = Math.min(Math.max(0, v.currentTime + dir / 30), v.duration || 0);
+    setCur(v.currentTime);
+  };
+
+  const toggleLoop = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.loop = !v.loop;
+    setLoop(v.loop);
+  };
+
+  const goPictureInPicture = async () => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await v.requestPictureInPicture();
+    } catch {
+      /* WebView2 不支持就静默 */
+    }
+  };
+
   const goFullscreen = () => {
     const box = boxRef.current;
     if (!box) return;
     if (document.fullscreenElement) void document.exitFullscreen();
     else void box.requestFullscreen?.();
   };
+
+  /** 双击画面 = 全屏/退出（原生播放器习惯） */
+  const onDoubleClick = () => goFullscreen();
 
   const pct = dur > 0 ? (cur / dur) * 100 : 0;
 
@@ -105,10 +158,12 @@ export function VideoPlayer({
         ref={videoRef}
         key={src}
         src={src}
-        className="block max-h-[62vh] w-full bg-black"
+        className="block max-h-[calc(92vh-120px)] w-full bg-black"
+        style={fullHeight ? { maxHeight: "none", height: "100%" } : undefined}
         playsInline
         preload="metadata"
         onClick={toggle}
+        onDoubleClick={onDoubleClick}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
@@ -130,7 +185,7 @@ export function VideoPlayer({
       ) : null}
 
       {/* 控制条 */}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/85 to-transparent px-2 pb-1.5 pt-6 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-1.5 bg-gradient-to-t from-black/85 to-transparent px-2 pb-1.5 pt-6 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
           onClick={toggle}
@@ -138,6 +193,43 @@ export function VideoPlayer({
           className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-100 hover:text-white"
         >
           {playing ? <Pause size={14} /> : <Play size={14} />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => jump(-10)}
+          aria-label="快退 10 秒"
+          title="快退 10 秒"
+          className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-200 hover:text-white"
+        >
+          <SkipBack size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => jump(10)}
+          aria-label="快进 10 秒"
+          title="快进 10 秒"
+          className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-200 hover:text-white"
+        >
+          <SkipForward size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => stepFrame(-1)}
+          aria-label="上一帧"
+          title="上一帧（暂停微调）"
+          className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-200 hover:text-white"
+        >
+          <StepBack size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => stepFrame(1)}
+          aria-label="下一帧"
+          title="下一帧（暂停微调）"
+          className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-200 hover:text-white"
+        >
+          <StepForward size={13} />
         </button>
 
         <span className="shrink-0 text-micro tabular-nums text-ink-200">
@@ -155,6 +247,19 @@ export function VideoPlayer({
             style={{ width: `${pct}%` }}
           />
         </div>
+
+        <button
+          type="button"
+          onClick={toggleLoop}
+          aria-label={loop ? "取消循环" : "循环播放"}
+          title={loop ? "循环：开" : "循环：关"}
+          className={cn(
+            "f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded",
+            loop ? "text-ember-400" : "text-ink-200 hover:text-white",
+          )}
+        >
+          <Repeat size={13} />
+        </button>
 
         <button
           type="button"
@@ -177,6 +282,16 @@ export function VideoPlayer({
           title="倍速"
         >
           {RATES[rateIdx]}×
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void goPictureInPicture()}
+          aria-label="画中画"
+          title="画中画（悬浮小窗）"
+          className="f2-focus flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-200 hover:text-white"
+        >
+          <ExternalLink size={13} />
         </button>
 
         <button

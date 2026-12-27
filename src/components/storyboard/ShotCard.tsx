@@ -1,6 +1,6 @@
 /** ShotCard：导演拍摄表卡片（方案 A）。左视觉区 9:16 预览 + 悬浮操作；右栏控件由父组件以 children 注入（ShotControls） */
 import type { ReactNode } from "react";
-import { ImageIcon, SlidersHorizontal, Video } from "lucide-react";
+import { ImageIcon, Play, SlidersHorizontal, Video } from "lucide-react";
 import { assetUrl, type Episode, type Shot } from "../../lib/api";
 import { Badge, Button } from "../ui";
 import { cn } from "../../lib/utils";
@@ -30,6 +30,8 @@ export type ShotCardProps = {
   onRecast: () => void;
   onAdvanced: () => void;
   onGenerateVideo: () => void;
+  /** 已有视频时点击封面打开预览弹窗（不再内嵌原生 controls） */
+  onPlayVideo?: () => void;
   /** 头行右侧 ⋮ 下拉内容（删除本镜 / 上移 / 下移），由父组件传入 */
   menu?: ReactNode;
   /** 右栏控件 */
@@ -50,6 +52,7 @@ export function ShotCard({
   onRecast,
   onAdvanced,
   onGenerateVideo,
+  onPlayVideo,
   menu,
   children,
 }: ShotCardProps) {
@@ -66,7 +69,7 @@ export function ShotCard({
         focused ? "border-ember-500/40 bg-ink-850/60" : "",
       )}
     >
-      <div className="grid gap-4" style={{ gridTemplateColumns: "196px 1fr" }}>
+      <div className="grid max-w-[880px] gap-4" style={{ gridTemplateColumns: "196px minmax(0, 1fr)" }}>
         {/* 左：9:16 预览 + 底部主按钮 */}
         <div className="flex min-w-0 flex-col gap-2">
           <div
@@ -74,12 +77,31 @@ export function ShotCard({
             style={{ width: PREVIEW_W, height: PREVIEW_H }}
           >
             {hasVideo ? (
-              <video
-                className="h-full w-full object-cover"
-                src={assetUrl(shot.video_path)}
-                controls
-                preload="metadata"
-              />
+              <button
+                type="button"
+                className="group/vid relative block h-full w-full"
+                onClick={onPlayVideo}
+                title="点击在大播放器里预览"
+              >
+                {hasImage ? (
+                  <img
+                    className="h-full w-full object-cover"
+                    src={assetUrl(shot.image_path)}
+                    alt={`第${index + 1}镜画面`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center bg-ink-900 text-micro text-ink-500">
+                    已有视频
+                  </span>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover/vid:opacity-100">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink-950 shadow">
+                    <Play size={16} className="ml-0.5" />
+                  </span>
+                </span>
+                <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-micro text-ink-100">视频</span>
+              </button>
             ) : hasImage ? (
               <img
                 className="h-full w-full object-cover"

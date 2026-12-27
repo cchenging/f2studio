@@ -30,6 +30,8 @@ mod media;
 mod mediaproxy;
 // G-19 视频参考本地素材：首/尾帧取材、时长自适应、本地帧入库与回环素材代理
 mod videoframe;
+// 2026-12-27 独立视频播放窗口（审片大屏 / 第二屏）
+mod videowin;
 // G-20 配音表达力：多角色对白分轨、情绪/语气参数能力探测与下发
 mod voiceexpr;
 // G-22 字幕逐句对轴：复用 G-20 时间码、人工微调起止、SRT/VTT 即时预览
@@ -249,6 +251,7 @@ fn main() {
             netfetch::http_get_json,
             netfetch::http_get_text,
             mediaproxy::media_proxy_url,
+            videowin::open_video_window,
             db_list,
             db_upsert,
             db_delete,

@@ -34,13 +34,14 @@ use crate::db::{self, Db};
 /// 出图提示词要求区间（STORYBOARD_REDESIGN §4.1：七段合计 110–190 字）
 pub const IMAGE_MIN: usize = 110;
 pub const IMAGE_MAX: usize = 190;
-/// 生视频提示词要求区间（60–120 字）
-pub const VIDEO_MIN: usize = 60;
-pub const VIDEO_MAX: usize = 120;
+/// 生视频提示词要求区间（2026-12-27 升级：五段式动作链要展开，60–120 太薄；
+/// 上限放到 280 是为了给「动作先后链 + 运镜节奏 + 终态」留空间，仍低于出图上限）
+pub const VIDEO_MIN: usize = 100;
+pub const VIDEO_MAX: usize = 260;
 
 /// 体检判据（与 promptcheck.LEN_LIMIT 的 min/max 一致，留容差以免差几个字就一片飘红）
 const IMAGE_CHECK: (usize, usize) = (100, 210);
-const VIDEO_CHECK: (usize, usize) = (50, 140);
+const VIDEO_CHECK: (usize, usize) = (90, 300);
 
 /// 裁剪时各段至少留这么多字，免得把一段剪成半个词
 const MIN_KEEP: usize = 8;
@@ -193,6 +194,29 @@ fn first_half(s: &str) -> String {
         }
     }
     t.to_string()
+}
+
+/// 取「终态」候选：正文的最后一个分句（按 ，。；！? 切），且不能与动作段相同。
+/// 纯字面规则，不做语义判断；切不出增量就返回 None（终态段留空）。
+fn tail_clause(description: &str, action: &str) -> Option<String> {
+    let t = description.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let mut parts: Vec<&str> = t
+        .split(|c: char| matches!(c, '，' | '。' | '；' | '！' | '？' | ',' | ';' | '!' | '?'))
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let tail = parts.pop()?.trim().to_string();
+    let a = action.trim();
+    if tail == a || (!a.is_empty() && (tail.contains(a) || a.contains(&tail))) {
+        return None;
+    }
+    Some(tail)
 }
 
 fn split_arrow(s: &str) -> Option<(String, String)> {
@@ -432,15 +456,17 @@ pub fn build(
         } else {
             format!("{name}，{anchor}")
         });
-        // 视频只有 60–120 字，用锚点的短造型短语（不锁脸，锁的是同一套造型描述）
-        let short = short_anchor(&anchor, &name, 16);
+        // 视频用锚点的短造型短语（不锁脸，锁的是同一套造型描述）；区间放宽后给到 24 字
+        let short = short_anchor(&anchor, &name, 24);
         video_subject_bits.push(if name.is_empty() { short } else { format!("{name}，{short}") });
     }
 
     let mut parts: Vec<Part> = Vec::new();
 
     if video {
-        // ---- 视频七要素：主体 / 动作 / 情绪 / 机位运动 / 时长 / 排除项 ----
+        // ---- 视频五段式（resources/skills/08-video.md）：
+        // 起手与主体 → 场景 → 核心动作链（含情绪落点）→ 运镜与时长节奏 → 终态 ----
+        // 方法论全文仍不进模型，这里只是把它的段落骨架落成字段。
         let mut subject = Part::new("subject", "主体", video_subject_bits.join("；"), vec!["character.name", "character.sheet_prompt|appearance"])
             .locked();
         if characters.is_empty() && !facts.description.is_empty() {
@@ -448,13 +474,41 @@ pub fn build(
         }
         parts.push(subject);
 
-        let mut action = Part::new("action", "动作", facts.action.clone(), vec!["shot.action"]);
-        if action.text.is_empty() && !facts.description.is_empty() {
-            action = Part::new("action", "动作", facts.description.clone(), vec!["shot.description"]).fallback(true);
+        // 场景段：文生视频必须交代场景；图生视频时参考图已承载背景，这里只写地点名 +  scene_note 的氛围增量
+        let mut scene_bits: Vec<String> = Vec::new();
+        if !loc_name.is_empty() {
+            scene_bits.push(loc_name.clone());
+        }
+        for s in [loc_atmosphere.clone(), facts.scene_note.clone()] {
+            let s = s.trim().to_string();
+            if !s.is_empty() && !scene_bits.iter().any(|x| x == &s) && !loc_appearance.contains(&s) {
+                scene_bits.push(s);
+            }
+        }
+        if !scene_bits.is_empty() {
+            parts.push(Part::new("scene", "场景", scene_bits.join("，"), vec!["location.name", "location.atmosphere", "shot.scene_note"]));
+        }
+
+        // 动作链：action 为主体，description 在 action 为空时兜底；情绪不再单独成段，
+        // 按 08-video.md 第 4 条折进动作的收尾（「…，情绪从X转到Y」），让表演可见。
+        let action_core = if facts.action.trim().is_empty() {
+            facts.description.clone()
+        } else {
+            facts.action.clone()
+        };
+        let emo = emotion_trend(&facts.emotion);
+        let action_text = if emo.is_empty() {
+            action_core
+        } else if action_core.is_empty() {
+            emo.clone()
+        } else {
+            format!("{action_core}，{emo}")
+        };
+        let mut action = Part::new("action", "动作", action_text, vec!["shot.action", "shot.description", "shot.emotion"]);
+        if facts.action.trim().is_empty() && !facts.description.is_empty() {
+            action = action.fallback(true);
         }
         parts.push(action);
-
-        parts.push(Part::new("emotion", "情绪", emotion_trend(&facts.emotion), vec!["shot.emotion"]));
 
         let mut camera = facts.camera.clone();
         if camera.is_empty() {
@@ -463,7 +517,9 @@ pub fn build(
             // 运镜 + 机位：先「怎么动」再「从哪儿拍」
             camera = format!("{}{}", facts.camera_position, facts.camera);
         }
-        parts.push(Part::new("camera", "机位运动", camera, vec!["shot.camera", "shot.camera_position"]));
+        if !camera.is_empty() {
+            parts.push(Part::new("camera", "运镜", camera, vec!["shot.camera", "shot.camera_position"]));
+        }
 
         if facts.duration > 0.0 {
             parts.push(Part::new(
@@ -472,6 +528,11 @@ pub fn build(
                 format!("时长约{}秒", sec_text(facts.duration)),
                 vec!["shot.duration_sec"],
             ));
+        }
+        // 终态段：镜头收在哪一帧。没有单独字段就从 description 的尾句取（不做语义猜测）；
+        // 取不到就留空，宁缺勿灌。
+        if let Some(end) = tail_clause(&facts.description, &facts.action) {
+            parts.push(Part::new("ending", "终态", end, vec!["shot.description"]).fallback(true));
         }
         // 视频提示词允许写排除项（静帧那边反而是违规词，所以只在视频这里加）
         parts.push(Part::new("exclude", "排除项", "画面不要分屏，也不要字幕".to_string(), vec!["固定排除项"]).locked());
@@ -1393,8 +1454,13 @@ mod tests {
     }
 
     #[test]
-    fn video_prompt_is_compact_and_has_no_multiview_violation() {
-        let shot = shot_row();
+    fn video_prompt_follows_five_stage_skeleton() {
+        // 夹具按真实镜头素材给足信息量（动作链 + 场景备注 + 灯光），
+        // shot_row 的极简字段只够验证结构，不够验证字数区间。
+        let mut shot = shot_row();
+        shot["description"] = json!("雨夜山门外，林渡按剑立于石阶下，雨水顺着刀鞘滴落，抬眼望向门檐匾额");
+        shot["action"] = json!("从石阶下缓步跨上两级，右手按紧剑柄 → 停在门檐下侧身，目光钉在匾额上");
+        shot["scene_note"] = json!("檐角滴水成线，石阶泛着水光");
         let chars = vec![character("林渡", ANCHOR)];
         let out = build("video", &shot, &chars, &location(), STYLE, None, &[]);
         let prompt = out["prompt"].as_str().unwrap();
@@ -1404,12 +1470,27 @@ mod tests {
         assert!(prompt.contains("不要分屏"));
         let issues = out["checks"]["issues"].as_array().unwrap();
         assert!(!issues.iter().any(|v| v.as_str() == Some("多视图词")), "视频不该判多视图词：{issues:?}");
-        // 视频不塞整句锚点（60-120 字塞不下）
+        // 视频不塞整句锚点，只用短造型短语
         assert!(!prompt.contains(ANCHOR));
         assert!(prompt.contains("林渡，"));
-        for needle in ["情绪从警惕转到冷硬", "缓推", "时长约5秒"] {
+        // 五段式骨架：主体 / 场景 / 动作链（情绪折进收尾）/ 运镜与时长 / 终态
+        for needle in ["山门", "夜雨，雾气贴地", "情绪从警惕转到冷硬", "缓推", "时长约5秒", "抬眼望向门檐匾额"] {
             assert!(prompt.contains(needle), "缺 {needle}：{prompt}");
         }
+        let keys: Vec<&str> = out["parts"].as_array().unwrap().iter().filter_map(|p| p["key"].as_str()).collect();
+        for k in ["subject", "scene", "action", "camera", "duration", "exclude"] {
+            assert!(keys.contains(&k), "缺段 {k}：{keys:?}");
+        }
+    }
+
+    #[test]
+    fn tail_clause_only_takes_distinct_last_clause() {
+        // 尾句与动作重复 → 不出终态段
+        assert!(tail_clause("林渡停步，抬眼看向山门", "抬眼看向山门").is_none());
+        // 只有一句 → 切不出增量
+        assert!(tail_clause("林渡在雨里停步", "").is_none());
+        // 正常增量 → 取尾句
+        assert_eq!(tail_clause("林渡在雨里停步，抬眼看向山门", "").as_deref(), Some("抬眼看向山门"));
     }
 
     #[test]

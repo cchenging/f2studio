@@ -12,7 +12,7 @@ export function SbShotArea(props: ShellProps) {
   const {
     buildPreview, chars, propsList, drawerIdx, drawerShot, episode, imgBusy, move,
     openCast, patchShot, removeShot, selId, setDrawerShotId, setEditing,
-    setSelId, setView, shots, submitImageTask, submitVideoTask, view,
+    setSelId, setView, setVideoOpen, shots, submitImageTask, submitVideoTask, view, genVideoWithPrompt,
   } = props;
 
   return (
@@ -28,7 +28,8 @@ export function SbShotArea(props: ShellProps) {
       badgesOf={badgesOf}
       submitImageTask={submitImageTask}
       setEditing={setEditing}
-      submitVideoTask={submitVideoTask}
+      submitVideoTask={genVideoWithPrompt ?? submitVideoTask}
+      setVideoOpen={setVideoOpen}
       move={move}
       removeShot={removeShot}
       patchShot={patchShot}

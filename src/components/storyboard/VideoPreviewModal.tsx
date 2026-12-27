@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, Modal, toast } from "../ui";
-import { api, type Shot } from "../../lib/api";
+import { api, isTauri, type Shot } from "../../lib/api";
 import { VideoPlayer } from "./VideoPlayer";
 import { cn } from "../../lib/utils";
 import { ACTIONS } from "../../lib/actions";
@@ -40,6 +40,11 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
   const curId = String(videoOpen?.shotId ?? "");
   const at = list.findIndex((s) => String(s.id) === curId);
   const [fact, setFact] = useState<RefFact | null>(null);
+  /** 影院模式：弹窗占满视口、播放器撑高，右侧事实栏收起（审片用） */
+  const [cinema, setCinema] = useState(false);
+  useEffect(() => {
+    if (!videoOpen) setCinema(false);
+  }, [videoOpen?.shotId]);
 
   // 参考事实：与后端取材同源
   useEffect(() => {
@@ -93,7 +98,7 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
   return (
     <Modal
       open={!!videoOpen}
-      size="full"
+      size={cinema ? "screen" : "full"}
       title={videoOpen?.title ?? "视频预览"}
       onClose={() => setVideoOpen(null)}
       footer={
@@ -115,9 +120,17 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
       }
     >
       {videoOpen ? (
-        <div className="grid gap-3 lg:grid-cols-[1fr_288px]">
+        <div className={cinema ? "flex h-full min-h-0 flex-col gap-2" : "grid gap-3 lg:grid-cols-[1fr_288px]"}>
           <div className="min-w-0">
             <div className="mb-2 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant={cinema ? "primary" : "ghost"}
+                onClick={() => setCinema((c) => !c)}
+                title={cinema ? "退出影院模式" : "影院模式：播放器占满整屏，隐藏侧栏"}
+              >
+                {cinema ? "退出影院" : "影院模式"}
+              </Button>
               <span className="text-note text-ink-300">
                 {videoOpen.indexNo != null ? `第 ${videoOpen.indexNo} 镜` : "当前镜头"}
               </span>
@@ -147,8 +160,13 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
               </Button>
             </div>
 
+            {/* 独立窗口在 Tauri v2 + Windows 上白屏（webview 未初始化），已摘除入口，见
+                docs/F2Studio_小白走查与首屏剔除清单_20261227.md 的「播放器」一节。
+                大屏审片走播放器自带的全屏 / 画中画。 */}
             <VideoPlayer
               src={videoOpen.src}
+              fullHeight={cinema}
+              className={cinema ? "h-[calc(96vh-150px)]" : undefined}
               onError={() =>
                 toast({
                   text: "这个视频文件打不开（可能已被移动或格式不受支持）：重新提交视频任务即可",
@@ -197,8 +215,8 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
             ) : null}
           </div>
 
-          {/* 右侧事实栏：这条视频到底用了什么 */}
-          <aside className="flex min-w-0 flex-col gap-2 rounded border border-ink-800 bg-ink-950/40 p-2">
+          {/* 右侧事实栏：这条视频到底用了什么（影院模式隐藏） */}
+          <aside className={cinema ? "hidden" : "flex min-w-0 flex-col gap-2 rounded border border-ink-800 bg-ink-950/40 p-2"}>
             <div className="text-micro font-medium tracking-wider text-ink-500">这条视频用了什么</div>
             {fact ? (
               <>

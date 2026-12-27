@@ -20,8 +20,8 @@ export const LEN_LIMIT = {
   assetView: { min: 150, max: 320, label: "160-300" },
   /** 镜头出图提示词：要求 110-190 */
   shotImage: { min: 100, max: 210, label: "110-190" },
-  /** 分镜生视频提示词：要求 60-120 */
-  shotVideo: { min: 50, max: 140, label: "60-120" },
+  /** 分镜生视频提示词：要求 100-260（2026-12-27 五段式升级，与 prompt_build.rs 的 VIDEO_MIN/MAX 同步） */
+  shotVideo: { min: 90, max: 300, label: "100-260" },
 } as const;
 
 /** 跨镜/跨视角指代：每条提示词都必须能独立投喂。 */

@@ -1,4 +1,5 @@
 import { Film, Plus, Wand2 } from "lucide-react";
+import { assetUrl } from "../../lib/api";
 import { Button } from "../ui";
 import { ShotCard } from "./ShotCard";
 import { ShotControls } from "./ShotControls";
@@ -21,6 +22,8 @@ export interface ShotListAreaProps {
   submitImageTask: any;
   setEditing: any;
   submitVideoTask: any;
+  /** 已有视频的镜头 → 打开视频预览弹窗 */
+  setVideoOpen?: (v: { src: string; title: string; shotId?: string; indexNo?: number } | null) => void;
   move: any;
   removeShot: any;
   patchShot: any;
@@ -49,6 +52,7 @@ export function ShotListArea(props: ShotListAreaProps) {
     submitImageTask,
     setEditing,
     submitVideoTask,
+  setVideoOpen,
     move,
     removeShot,
     patchShot,
@@ -110,6 +114,17 @@ export function ShotListArea(props: ShotListAreaProps) {
             onRecast={() => submitImageTask(s)}
             onAdvanced={() => setEditing(s)}
             onGenerateVideo={() => submitVideoTask(s)}
+            onPlayVideo={
+              String(s.video_path ?? "").trim() && setVideoOpen
+                ? () =>
+                    setVideoOpen({
+                      src: assetUrl(s.video_path),
+                      title: `镜头 ${String(s.index_no)} · 视频预览`,
+                      shotId: String(s.id),
+                      indexNo: Number(s.index_no),
+                    })
+                : undefined
+            }
             menu={
               <details className="relative">
                 <summary

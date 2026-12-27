@@ -12,6 +12,10 @@ export const render = {
       duration_sec: durationSec ?? null,
     }),
 
+  /** 2026-12-27：把视频丢进独立 WebView 窗口播放（不受预览弹窗尺寸限制） */
+  openVideoWindow: (src: string, title?: string) =>
+    invoke<void>("open_video_window", { src, title: title ?? null }),
+
   /**
    * 配音合成：后端把音频落盘并写回 shot.audio_path / audio_duration，
    * 返回的 shot 就是写库后的记录。
