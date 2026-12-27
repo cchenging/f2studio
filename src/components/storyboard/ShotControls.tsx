@@ -8,6 +8,7 @@ import { DescBlock } from "./shotControls/sections/DescBlock";
 import { DialogueBlock } from "./shotControls/sections/DialogueBlock";
 import { AudioRow } from "./shotControls/sections/AudioRow";
 import { RefVideoRow } from "./shotControls/sections/RefVideoRow";
+import { VideoFramesRow } from "./shotControls/sections/VideoFramesRow";
 import { TechRow } from "./shotControls/sections/TechRow";
 import { VoiceRow } from "./shotControls/sections/VoiceRow";
 import { readCast, readCharIds } from "./shotControls/shared";
@@ -120,7 +121,7 @@ export function ShotControls({
 
       {compact ? (
         <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-          <summary className="cursor-pointer select-none text-note text-ink-400">更多：台词与声音 · 视频驱动与首尾帧 · 站位轴线</summary>
+          <summary className="cursor-pointer select-none text-note text-ink-400">更多：台词与声音 · 视频驱动 · 站位轴线与连戏帧</summary>
           <div className="mt-2 space-y-3">
             <section className="space-y-2">
               <SectionLabel>台词与声音</SectionLabel>
@@ -130,8 +131,16 @@ export function ShotControls({
             </section>
             <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
             <section className="space-y-2">
-              <SectionLabel>高级分镜信息：站位与轴线</SectionLabel>
+              <SectionLabel>高级分镜信息：站位与轴线 · 连戏帧</SectionLabel>
               <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+              {/* 2026-12-27 用户拍板：首/尾帧是「上一镜成片出来之后」接下一镜连戏用的，
+                  不再放进视频驱动区默认展示；只有显式选「首帧图/首尾帧」驱动时才会真的送帧。 */}
+              <div className="mt-1 rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
+                <div className="text-note text-ink-400">连戏首/尾帧（上一镜成片出来后才用）</div>
+                <div className="mt-1">
+                  <VideoFramesRow shot={shot} onPatch={onPatch} />
+                </div>
+              </div>
             </section>
           </div>
         </details>
@@ -145,14 +154,21 @@ export function ShotControls({
             <VoiceRow shot={shot} />
           </section>
 
-          {/* ⑤ 视频驱动与首尾帧（可选，默认收起） */}
+          {/* ⑤ 视频驱动方式（可选，默认收起；首/尾帧已挪进⑥高级信息） */}
           <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
 
-          {/* ⑥ 高级分镜信息（站位与轴线） */}
+          {/* ⑥ 高级分镜信息（站位与轴线 + 连戏首/尾帧） */}
           <details className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
-            <summary className="cursor-pointer select-none text-note text-ink-400">高级分镜信息：站位与轴线</summary>
-            <div className="mt-1.5">
+            <summary className="cursor-pointer select-none text-note text-ink-400">高级分镜信息：站位与轴线 · 连戏帧</summary>
+            <div className="mt-1.5 space-y-2">
               <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+              {/* 2026-12-27 用户拍板：首/尾帧是连戏手段（上一镜成片→接下一镜），不是生视频的默认路径 */}
+              <div className="rounded-md border border-ink-800/70 bg-ink-950/30 px-2 py-1.5">
+                <div className="text-note text-ink-400">连戏首/尾帧（上一镜成片出来后才用）</div>
+                <div className="mt-1">
+                  <VideoFramesRow shot={shot} onPatch={onPatch} />
+                </div>
+              </div>
             </div>
           </details>
         </>

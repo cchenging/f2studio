@@ -90,24 +90,35 @@ export function statsOf(shots: Shot[]): { count: number; totalSec: number; withI
   return { count: shots.length, totalSec, withImg, voiced };
 }
 
-export type DriveKind = "first_frame" | "first_last" | "ref_video" | "multi_asset";
+/** asset_ref = 按资产参考图生视频（2026-12-27 起的默认，与后端 videoframe::norm_drive 同源） */
+export type DriveKind = "asset_ref" | "first_frame" | "first_last" | "ref_video" | "multi_asset";
 
 export const DRIVE_LABEL: Record<DriveKind, string> = {
-  first_frame: "首帧图",
-  first_last: "首尾帧",
+  asset_ref: "按资产参考（推荐）",
+  first_frame: "首帧图（连戏用）",
+  first_last: "首尾帧（连戏用）",
   ref_video: "参考视频",
   multi_asset: "多元素参考",
 };
 
 /**
  * 生视频驱动方式（设计 §5.1 / §5.2）。
- * 口径：video_drive 有合法值取之；否则 reference_video 非空 → ref_video；否则 first_frame。
+ * 2026-12-27 用户拍板顺序：资产参考图 → 生视频 → 视频出来后才谈首/尾帧。
+ * 口径：video_drive 有合法值取之；否则 reference_video 非空 → ref_video；否则 asset_ref（默认，不送帧）。
  * NULL 不回写库，避免迁移期脏写。
  */
 export function driveOf(s: Shot): DriveKind {
   const d = String(s.video_drive ?? "").trim();
-  if (d === "first_frame" || d === "first_last" || d === "ref_video" || d === "multi_asset") return d;
-  return has(s.reference_video) ? "ref_video" : "first_frame";
+  if (
+    d === "asset_ref" ||
+    d === "first_frame" ||
+    d === "first_last" ||
+    d === "ref_video" ||
+    d === "multi_asset"
+  ) {
+    return d;
+  }
+  return has(s.reference_video) ? "ref_video" : "asset_ref";
 }
 
 /** 连戏可用性：上一镜必须有 video_path（取它的尾帧当本镜首帧） */

@@ -146,7 +146,8 @@ test("后端契约：时长自适应 + 首尾帧取材 + 回环代理 + 两条�
     assert.ok(main.includes(k), `main.rs 缺 ${k}`);
   }
   const db = read("src-tauri/src/db.rs");
-  for (const k of ["video_first_frame", "video_last_frame", "audio_tracks", "const SHOT_COLUMNS: [&str; 48]"]) {
+  // 2026-12-28：shot 表已加过列（48 → 49），契约只锁「列清单常量存在」，不再锁死数量
+  for (const k of ["video_first_frame", "video_last_frame", "audio_tracks", "const SHOT_COLUMNS: [&str;"]) {
     assert.ok(db.includes(k), `db.rs 缺 ${k}`);
   }
   // 原样保留：时长策略沿用既有区间，不偷偷放宽
@@ -163,8 +164,18 @@ test("前端契约：客户端/类型/首尾帧行与选择器接入", () => {
   }
   const base = read("src/lib/api/model/base.ts");
   assert.ok(base.includes("video_first_frame") && base.includes("video_last_frame"), "Shot 类型缺首/尾帧字段");
+  // 2026-12-28 口径（用户拍板）：生视频默认按资产参考，不送帧；首/尾帧只是连戏手段，
+  // 挪进「高级分镜信息」（ShotControls），RefVideoRow 只留驱动方式，不再默认展示首/尾帧。
   const row = read("src/components/storyboard/shotControls/sections/RefVideoRow.tsx");
-  assert.ok(row.includes("VideoFramesRow") && row.includes("首/尾帧"), "RefVideoRow 未接入首尾帧行");
+  assert.ok(!row.includes("VideoFramesRow"), "RefVideoRow 不应再默认接入首尾帧行（连戏用，已挪进高级信息）");
+  assert.ok(row.includes("驱动方式") && row.includes("资产参考"), "RefVideoRow 缺驱动方式与资产参考口径");
+  const controls = read("src/components/storyboard/ShotControls.tsx");
+  assert.ok(
+    controls.includes("VideoFramesRow") && controls.includes("连戏首/尾帧"),
+    "ShotControls 未接入连戏首/尾帧行",
+  );
+  const shotView = read("src/components/storyboard/shotView.ts");
+  assert.ok(shotView.includes("asset_ref") && shotView.includes('"asset_ref"'), "shotView 缺 asset_ref 默认驱动");
   const ui = read("src/components/storyboard/shotControls/sections/VideoFramesRow.tsx");
   for (const k of [
     "shotVideoRefs(",

@@ -30,7 +30,9 @@ pub const MSG_FRAME_NOT_FOUND: &str = "选的本地图片不存在（可能已�
 pub const MSG_FRAME_NOT_IMAGE: &str = "选的文件不是可识别的图片：首/尾帧只支持 PNG / JPG / WebP";
 pub const MSG_FRAME_TOO_LARGE: &str = "选的首/尾帧图片太大了（超过 20MB），请换一张小一点的图片";
 
-/// 兼容前端的驱动方式口径（与 `shotView.driveOf` 一致）
+/// 兼容前端的驱动方式口径（与 `shotView.driveOf` 一致）。
+/// 2026-12-27 起默认是 `asset_ref`（按资产参考图生视频）：静帧不再自动当首帧送模型，
+/// 首/尾帧只在用户显式选择 `first_frame` / `first_last` 时才生效（用户拍板）。
 pub fn norm_drive(shot: &Value) -> &'static str {
     let d = shot
         .get("video_drive")
@@ -38,6 +40,7 @@ pub fn norm_drive(shot: &Value) -> &'static str {
         .unwrap_or("")
         .trim();
     match d {
+        "asset_ref" => "asset_ref",
         "first_frame" => "first_frame",
         "first_last" => "first_last",
         "ref_video" => "ref_video",
@@ -49,7 +52,7 @@ pub fn norm_drive(shot: &Value) -> &'static str {
                 .unwrap_or("")
                 .trim();
             if rv.is_empty() {
-                "first_frame"
+                "asset_ref"
             } else {
                 "ref_video"
             }
@@ -196,10 +199,13 @@ fn next_shot_pick(conn: &rusqlite::Connection, shot: &Value) -> Option<(FramePic
     })
 }
 
-/// 解析这一镜实际会送进模型的首/尾帧（单一事实源）：
-/// - 首帧：显式指定 `video_first_frame`（须是真图片）→ 否则本镜当前画面 `image_path`；
-/// - 尾帧：仅「首尾帧过渡」（`video_drive=first_last`）时生效：显式指定 `video_last_frame` → 否则下一镜当前画面；
-/// - 不用尾帧的驱动方式忽略尾帧字段，不会偷偷送第二张。
+/// 解析这一镜实际会送进模型的首/尾帧（单一事实源）。
+/// 2026-12-27 用户拍板的顺序：**资产参考图 → 生视频 → 视频出来后才谈首/尾帧**。
+/// 因此默认驱动（`asset_ref` / `ref_video` / `multi_asset`）**不送任何帧**；
+/// 静帧（`image_path`）永远不自动当首帧，只有用户显式选择驱动方式才送：
+/// - `first_frame`：显式指定 `video_first_frame`（须是真图片）→ 否则本镜当前画面 `image_path`；
+/// - `first_last`：首帧同上；尾帧显式指定 `video_last_frame` → 否则下一镜当前画面；
+/// - 其余驱动忽略首尾帧字段，不会偷偷送。
 pub fn resolve_video_frames(store: &Db, shot_id: &str) -> Result<FramePlan, String> {
     let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     let shot = db::get_by_id(&conn, "shot", shot_id.trim())?;
@@ -208,6 +214,16 @@ pub fn resolve_video_frames(store: &Db, shot_id: &str) -> Result<FramePlan, Stri
     }
     let drive = norm_drive(&shot).to_string();
     let mut notes: Vec<String> = Vec::new();
+
+    // 默认/参考类驱动：不送首尾帧（首尾帧是「上一镜成片出来之后」的连戏手段）
+    if drive == "asset_ref" || drive == "ref_video" || drive == "multi_asset" {
+        return Ok(FramePlan {
+            drive,
+            first: None,
+            last: None,
+            notes,
+        });
+    }
 
     let explicit_first = str_of(&shot, "video_first_frame");
     let first = if !explicit_first.is_empty() {
@@ -948,11 +964,20 @@ mod tests {
             .unwrap();
         }
 
-        // 默认驱动 first_frame：只送首帧，不偷偷送尾帧（即使有下一镜）
+        // 默认驱动 asset_ref（2026-12-27 用户拍板）：不送任何帧，静帧不自动当首帧
         let p2 = resolve_video_frames(&store, "s2").unwrap();
-        assert_eq!(p2.drive, "first_frame");
-        assert!(p2.first.is_some() && p2.last.is_none());
-        assert_eq!(p2.first.unwrap().source, "shot");
+        assert_eq!(p2.drive, "asset_ref");
+        assert!(p2.first.is_none() && p2.last.is_none());
+
+        // 显式 first_frame：只送首帧，不偷偷送尾帧（即使有下一镜）
+        {
+            let conn = store.0.lock().unwrap();
+            db::upsert(&conn, "shot", &json!({"id":"s2","video_drive":"first_frame"})).unwrap();
+        }
+        let p2b = resolve_video_frames(&store, "s2").unwrap();
+        assert_eq!(p2b.drive, "first_frame");
+        assert!(p2b.first.is_some() && p2b.last.is_none());
+        assert_eq!(p2b.first.unwrap().source, "shot");
 
         // first_last：首帧=本镜当前画面，尾帧=同集下一镜当前画面
         let p1 = resolve_video_frames(&store, "s1").unwrap();

@@ -23,8 +23,9 @@ export const FRAME_MODE_LABEL: Record<string, string> = {
 };
 
 export const FRAME_DRIVE_LABEL: Record<string, string> = {
-  first_frame: "首帧图",
-  first_last: "首尾帧",
+  asset_ref: "按资产参考",
+  first_frame: "首帧图（连戏用）",
+  first_last: "首尾帧（连戏用）",
   ref_video: "参考视频",
   multi_asset: "多元素参考",
 };
@@ -43,6 +44,10 @@ export function frameTileTitle(which: "first" | "last", pick: VideoFramePick | n
 /** 是否需要用户注意的尾帧提示：仅首尾帧驱动会送尾帧，缺尾帧时明确说只送首帧 */
 export function framePlanHint(plan: VideoFramePlan | null | undefined): string {
   if (!plan) return "";
+  // 2026-12-27 默认口径：asset_ref/ref_video/multi_asset 一帧都不送（视频按资产参考生成）
+  if (plan.drive !== "first_frame" && plan.drive !== "first_last") {
+    return `当前是「${FRAME_DRIVE_LABEL[plan.drive] ?? plan.drive}」驱动：本次不送首/尾帧，按资产参考生成`;
+  }
   if (plan.drive !== "first_last") return "当前不是「首尾帧」驱动：本次只送首帧，不送尾帧";
   if (!plan.last) return "首尾帧过渡缺少尾帧：下一镜还没有可用画面，本次只送首帧";
   if (!plan.first) return "本镜还没有当前画面：首帧缺失，只送尾帧";

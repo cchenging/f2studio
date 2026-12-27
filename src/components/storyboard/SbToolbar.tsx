@@ -1,5 +1,5 @@
 /** SbToolbar：分镜制作页顶部工具栏 —— 集数徽章 + 镜头统计 + 视图切换（导演拍摄表 / 故事板网格）+ 四主操作（AI 自动分镜 / + 加镜 / 批量生视频 / 去合成）+ 更多工具下拉。纯展示 + 回调，不直接调 api.* */
-import { ChevronDown, Clapperboard, LayoutGrid, Loader2, Plus, Square, Table2, Wand2 } from "lucide-react";
+import { ChevronDown, Clapperboard, LayoutGrid, Loader2, PanelsTopLeft, Plus, Square, Table2, Wand2 } from "lucide-react";
 import type { Episode, Shot } from "../../lib/api";
 import { Badge, Button, SectionTitle } from "../ui";
 import { cn, fmtDuration } from "../../lib/utils";
@@ -22,6 +22,7 @@ export function SbToolbar({
   batchBusy = false,
   batchNote = "",
   videoPending = 0,
+  onOverview,
   moreActions,
 }: {
   episode: Episode | null;
@@ -40,6 +41,8 @@ export function SbToolbar({
   batchNote?: string;
   /** 有图无视频的镜数：0 时批量生视频置灰 */
   videoPending?: number;
+  /** 镜头总览（2026-12-28）：整集缩略图弹窗，点一格滚动定位 */
+  onOverview?: () => void;
   /** 更多工具面板内容：现有入口原样搬入，点击逻辑仍由 StoryboardView 承担 */
   moreActions?: React.ReactNode;
 }) {
@@ -105,6 +108,19 @@ export function SbToolbar({
 
           <Button onClick={onAddShot} title="手动加一镜：默认排在最后一镜之后">
             <Plus size={14} /> 加镜
+          </Button>
+
+          <Button
+            variant="outline"
+            disabled={count === 0 || !onOverview}
+            onClick={() => onOverview?.()}
+            title={
+              count === 0
+                ? "本集还没有镜头"
+                : "镜头总览：整集缩略图网格（镜号 / 状态 / 已配参考数），点一格滚动定位到对应镜头"
+            }
+          >
+            <PanelsTopLeft size={14} /> 镜头总览
           </Button>
 
           {batchBusy && batchNote ? (
