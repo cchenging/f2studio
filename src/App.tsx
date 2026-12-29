@@ -4,6 +4,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
 import { CrewPanel } from "./components/CrewPanel";
+import { Home, MoreHorizontal, Settings as SettingsIcon } from "lucide-react";
 
 import { ConfirmHost, ToastHost, ReadOnlyBanner } from "./components/ui";
 import { ReasonLayer } from "./components/health/ReasonLayer";
@@ -14,8 +15,11 @@ import { FlowBarArea } from "./app/sections/FlowBarArea";
 import { HeaderControls } from "./app/sections/HeaderControls";
 import { WorkspaceMain } from "./app/sections/WorkspaceMain";
 import { SettingsView } from "./views/SettingsView";
+import { SettingsDrawer } from "./components/SettingsDrawer";
+import { ProjectMenu } from "./components/ProjectMenu";
 
 export default function App() {
+  const shell = useAppShell();
   const {
     ws,
     focus,
@@ -28,6 +32,7 @@ export default function App() {
     gotoWorkspace,
     closeSettings,
     projectId,
+    project,
     episodes,
     episodeId,
     setEpisodeId,
@@ -45,12 +50,49 @@ export default function App() {
     onDemoSeeded,
     homeReturn,
     backToProject,
-  } = useAppShell();
+    // 2026-12-29 导航重构
+    inProject,
+    PROJECT_WORKSPACES,
+    settingsDrawerOpen,
+    openSettingsDrawer,
+    closeSettingsDrawer,
+    openProjectMenu,
+    openProjectAt,
+  } = shell;
 
   /** 内容区右上角控件：随流程条 / 独立细行两种位置复用同一份 */
   const [crewOpen, setCrewOpen] = useState(false);
+
+  /**
+   * 2026-12-29 导航重构：全铺开项目工作区。
+   * 进入项目后全局侧栏完全隐藏；工作区左上角一行「 首页 + 项目名」，右上角常驻「⚙ 设置 + ⋯ 菜单」，
+   * 顶部流程条（FlowTabs）保留。
+   */
+  const inProjectWs = (PROJECT_WORKSPACES as string[]).includes(ws) && Boolean(projectId);
+  /** 全铺开工作区左上角：只有工作区上下文（有项目）且不在全局页时才显示 */
+  const showProjectBar = inProjectWs;
+  const projectName = String(project?.title ?? "未命名项目");
+
   const headerControls = (
     <div className="flex items-center gap-1.5">
+      {inProjectWs ? (
+        <>
+          {/* ⚙ 设置：右侧抽屉（约 420px，复用 PG-10 设置组件同一份数据） */}
+          <button
+            type="button"
+            onClick={openSettingsDrawer}
+            aria-haspopup="dialog"
+            aria-expanded={settingsDrawerOpen}
+            title="项目设置抽屉：模型通道 / 项目参数（与设置页同一份数据）"
+            className="f2-focus inline-flex h-7 items-center gap-1 rounded-tag border border-[var(--f2-glass-line)] px-2 text-micro text-[var(--f2-t3)] transition-colors hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
+          >
+            <SettingsIcon size={13} strokeWidth={1.5} />
+            设置
+          </button>
+          {/* ⋯ 菜单：任务 / 技能包 / 切换项目（回项目列表） */}
+          <ProjectMenu onPick={(what) => openProjectMenu(what)} />
+        </>
+      ) : null}
       {hasFlowBar && projectId ? (
         <button
           type="button"
@@ -72,6 +114,38 @@ export default function App() {
     </div>
   );
 
+  /**
+   * 2026-12-29 导航重构：项目内左上角一行「 首页（图标）+ 项目名（纯文字，无面包屑）」。
+   * 点回首页 → 去 projects 工作区（项目页 projects-list）；回项目由侧栏「← 项目」/ 项目墙卡片直达。
+   */
+  const projectBar = showProjectBar ? (
+    <div className="flex shrink-0 items-center gap-2 px-1 pb-1" data-f2-project-bar="1">
+      <button
+        type="button"
+        onClick={() => gotoWorkspace("projects")}
+        title="回首页（项目墙 / 回收站 / 样片在「项目」页）"
+        aria-label="回首页"
+        className="f2-focus inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-note text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-100"
+      >
+        <Home size={15} strokeWidth={1.5} />
+        <span className="text-micro">首页</span>
+      </button>
+      <span className="truncate text-body font-medium text-ink-100" title={projectName}>
+        {projectName}
+      </span>
+    </div>
+  ) : null;
+
+  /**
+   * 2026-12-29 导航重构（防丢项目）：未铺开时（首页 / 项目 / 技能 / 设置）有 inProject 记录就显示
+   * 侧栏顶部「← 项目」直达按钮，回到同一项目同一步骤；首页不再落回「首页」。
+   */
+  const backToProjectBtn = showProjectBar
+    ? undefined
+    : inProject.sess
+      ? () => backToProject()
+      : undefined;
+
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       {/* 顶部自定义窗口栏（PRD §2.1-1）：应用标识 / 任务胶囊 / 窗口控制 */}
@@ -89,9 +163,19 @@ export default function App() {
         }}
       />
       <div className="relative z-10 flex min-h-0 w-full flex-1 overflow-hidden">
-        <Sidebar active={ws} onChange={(k) => gotoWorkspace(k)} locks={flow.locks} rolePref={rolePref} />
+        {/* 2026-12-29 导航重构：任何项目工作区内隐藏全局侧栏（全铺开） */}
+        {!inProjectWs ? (
+          <Sidebar
+            active={ws}
+            onChange={(k) => gotoWorkspace(k)}
+            locks={flow.locks}
+            rolePref={rolePref}
+            backToProject={backToProjectBtn}
+          />
+        ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2">
+          {projectBar}
           <FlowBarArea
             hasFlowBar={hasFlowBar}
             episodeScoped={episodeScoped}
@@ -112,15 +196,17 @@ export default function App() {
           {/* 剧集目录与正文区并排：剧集栏从流程条下方开始，不再和流程条左对齐（2026-12-17 按反馈下移） */}
           <div className="flex min-h-0 flex-1 gap-2">
             <EpisodeRail active={railActive} />
-          <WorkspaceMain
-            needProject={needProject}
-            projectId={projectId}
-            ws={ws}
-            activeTab={activeTab}
-            onDemoSeeded={onDemoSeeded}
-            homeReturn={ws === "projects" && homeReturn && projectId ? homeReturn : null}
-            onBackToProject={backToProject}
-          />
+            <WorkspaceMain
+              needProject={needProject}
+              projectId={projectId}
+              ws={ws}
+              activeTab={activeTab}
+              onDemoSeeded={onDemoSeeded}
+              homeReturn={ws === "projects" && homeReturn && projectId ? homeReturn : null}
+              onBackToProject={backToProject}
+              onEnterProject={openProjectAt}
+              onEnterProjectAt={openProjectAt}
+            />
           </div>
         </div>
         {/* 剧组工作群（PRD §5.1）：项目内右侧 300px，可收起 */}
@@ -135,6 +221,9 @@ export default function App() {
 
       {/* 设置：覆盖式全屏面板（盖住侧栏与流程条），关闭后回到进入前的页面 */}
       {ws === "settings" ? <SettingsView onClose={closeSettings} /> : null}
+
+      {/* 2026-12-29 导航重构：项目内右上角 ⚙ 设置抽屉（约 420px，复用 PG-10 设置同一份数据） */}
+      {inProjectWs ? <SettingsDrawer open={settingsDrawerOpen} onClose={closeSettingsDrawer} onOpenFull={() => gotoWorkspace("settings")} /> : null}
 
       <CommandPalette
         open={paletteOpen}

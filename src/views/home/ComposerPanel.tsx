@@ -27,13 +27,16 @@ export function ComposerPanel({
   setDraft,
   advOpen,
   setAdvOpen,
+  onEnterProject,
 }: {
   draft: string;
   setDraft: (v: string) => void;
   advOpen: boolean;
   setAdvOpen: (v: boolean) => void;
+  /** 2026-12-29 导航重构：建完项目 → 外壳落「项目 + 项目设定」（写 inProject 记录） */
+  onEnterProject?: (pid: string, ws: import("../../store").WorkspaceKey, focus: import("../../lib/flow/tabStates").FlowTabKey | null) => void;
 }) {
-  const { state, actions, aspectShort } = useComposerPage({ draft, setDraft, advOpen, setAdvOpen });
+  const { state, actions, aspectShort } = useComposerPage({ draft, setDraft, advOpen, setAdvOpen, onCreated: onEnterProject });
 
   return (
     <section className="mx-auto w-full max-w-[1040px]">

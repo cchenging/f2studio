@@ -20,10 +20,18 @@ import {
 } from "../lib/teamRole";
 import type { DemoSeedResult } from "../lib/demoStarter";
 
-/** 需要项目上下文才渲染的视图（首页 / 技能 / 设置是全局页） */
+/** 需要项目上下文才渲染的视图（首页 / 项目 / 技能 / 设置是全局页） */
 export const NEED_PROJECT: WorkspaceKey[] = ["writing", "casting", "art", "storyboard", "shoot", "compose", "jobs"];
 /** 剧集级视图：启用剧集选择器 */
 export const EPISODE_SCOPED: WorkspaceKey[] = ["storyboard", "shoot", "compose", "jobs"];
+/**
+ * 2026-12-29 导航重构：项目工作区（进项目后的全铺开工作区）。
+ * 在这些工作区里：全局侧栏隐藏、顶部一行「首页 + 项目名」、右上角常驻「⚙ 设置 / ⋯ 菜单」。
+ * 首页 / 项目 / 技能包 / 完整设置是全局页，不属于项目工作区。
+ */
+export const PROJECT_WORKSPACES: WorkspaceKey[] = ["writing", "casting", "art", "storyboard", "shoot", "compose", "jobs"];
+/** 项目上下文菜单「切换项目」等场景：从项目工作区撤回全局页时记住的工位 */
+export type NavRecord = { pid: string; ws: WorkspaceKey; focus: FlowTabKey | null };
 
 /** asset_list 返回的资产行（含就绪字段） */
 type AssetRow = { id: string; ready?: boolean };
@@ -36,6 +44,13 @@ export function useAppShell() {
   const [homeReturn, setHomeReturn] = useState<{ ws: WorkspaceKey; focus: FlowTabKey | null } | null>(null);
   /** 进设置前停在哪个页面：关闭覆盖面板后回到这里（设置是覆盖层，不占路由） */
   const [wsBeforeSettings, setWsBeforeSettings] = useState<WorkspaceKey>("projects");
+  /**
+   * 2026-12-29 导航重构：从项目工作区打开的「完整设置」（⚙ 抽屉 → 打开完整设置）记下的项目 + 步骤；
+   * 关闭设置后回这里 → 防丢项目。
+   */
+  const [settingsFromProject, setSettingsFromProject] = useState<{ ws: WorkspaceKey; focus: FlowTabKey | null } | null>(null);
+  /** 2026-12-29 导航重构：项目内右上角 ⚙ 设置抽屉开合 */
+  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   /** 流程标签的二级焦点（同一工作区内的不同阶段：项目配置/剧本创作、音画同步/成品预览） */
   const [focus, setFocus] = useState<FlowTabKey | null>(null);
   const {
@@ -44,12 +59,14 @@ export function useAppShell() {
     episodes,
     episodeId,
     setEpisodeId,
+    setProjectId,
     episode,
     error,
     notice,
     clearNotice,
     reloadAll,
     reloadEpisodes,
+    inProject,
   } = useApp();
 
   // 启动时把已存的网络代理偏好推给后端（默认直连，不推也没问题）
@@ -254,23 +271,30 @@ export function useAppShell() {
 
   // 任意页面可以 dispatchEvent(new CustomEvent("f2-goto", { detail: "jobs" })) 跳工作区；
   // 需要精确落到某个阶段时传对象：{ ws: "writing", focus: "config" }。
+  // 2026-12-29 导航重构扩展：对象 detail 可带 projectId（切换项目 + 落同一步骤），
+  // 由 store.inProject.back 派发回来时用；同时清掉「正在进设置」的标记。
   useEffect(() => {
     const onGoto = (e: Event) => {
       const detail = (e as CustomEvent).detail as
         | WorkspaceKey
-        | { ws?: WorkspaceKey; focus?: FlowTabKey | null }
+        | { ws?: WorkspaceKey; focus?: FlowTabKey | null; projectId?: string }
         | null;
       if (!detail) return;
       const rawKey = typeof detail === "string" ? detail : detail.ws;
       if (!rawKey) return;
       const k = normalizeWorkspaceKey(rawKey);
       const wanted = typeof detail === "string" ? null : (detail.focus ?? null);
+      const pid = typeof detail === "string" ? "" : String(detail.projectId ?? "");
+      if (pid && pid !== projectIdRef.current) {
+        setProjectId(pid);
+        setSettingsFromProject(null);
+      }
       setWs(k);
       setFocus(wanted ?? defaultFocusOf(k));
     };
     window.addEventListener("f2-goto", onGoto as EventListener);
     return () => window.removeEventListener("f2-goto", onGoto as EventListener);
-  }, []);
+  }, [setProjectId]);
 
   // ── Cmd/Ctrl+K 命令面板 ────────────────────────────────────────────────────
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -315,12 +339,18 @@ export function useAppShell() {
   const scriptChars = String(episode?.script ?? "").trim().length;
 
   /**
-   * 所有跳转的唯一入口（侧栏 / 流程标签 / 回填条 / 命令面板都走这里）。
+   * 所有跳转的唯一入口（侧栏 / 流程标签 / 回填条 / 命令面板 / 项目内菜单都走这里）。
    * 对锁定阶段不做静默拦截：先 toast 说清缺什么，再把用户送到该去的那一步。
+   *
+   * 2026-12-29 导航重构（防丢项目）：
+   *   - 项目工作区 → 全局页（任务 / 技能包 / 设置）之前，把「当前项目 + 当前步骤」记进 store.inProject，
+   *     返回（侧栏「← 项目」/ 关设置 / 项目内菜单）一律回到同一项目的同一步骤；
+   *   - 从全局页直接点另一个项目时清掉记录；从项目内点「首页 / 切换项目」保留记录（可回）。
    */
   const stepLabel = (k: WorkspaceKey) => (FLOW_LABEL as Partial<Record<WorkspaceKey, string>>)[k] ?? String(k);
+  const isProjectWs = (k: WorkspaceKey) => PROJECT_WORKSPACES.includes(k);
 
-  const gotoWorkspace = (k: WorkspaceKey, f?: FlowTabKey | null) => {
+  const gotoWorkspace = (k: WorkspaceKey, f?: FlowTabKey | null, opts?: { keepRecord?: boolean }) => {
     const target = normalizeWorkspaceKey(k);
     const nextFocus = f ?? defaultFocusOf(target);
     // 「项目配置」是项目级入口（立项 / 设定 / 分集规划，在这里建集），不能因为还没有剧集就被锁回去，
@@ -328,9 +358,18 @@ export function useAppShell() {
     const reason = f === "config" ? "" : flow.locks[target];
     if (target === "settings" && ws !== "settings") setWsBeforeSettings(ws);
     if (!reason) {
-      // 2026-12-28 首页闭环：在项目工位里点侧栏「首页」切出去看一眼时，记住此刻工位，
-      // 回到首页后页顶出现「回到工位」直达条——用户并没有要离开项目的意思。
+      // 2026-12-29 导航重构：进入项目工作区 → 记下「项目 + 步骤」；离开项目去全局页 → 记下可回工位
+      if (isProjectWs(target) && projectId) {
+        inProject.enter(projectId, target, nextFocus);
+        setSettingsFromProject(null);
+      } else if (!isProjectWs(target)) {
+        // 从项目工作区去全局页：保留记录（首页/项目/技能包都可一键回项目）；从全局页进全局页不覆盖
+        if (target === "settings" && ws !== "settings" && settingsFromProject === null) {
+          setSettingsFromProject(isProjectWs(ws) ? { ws, focus } : null);
+        }
+      }
       if (ws !== "projects" && target === "projects") setHomeReturn({ ws, focus });
+      // 从全局页直接点项目工作区（例如首页建完项目）：用当前 projectId 记上下文
       setWs(target);
       setFocus(nextFocus);
       return;
@@ -345,16 +384,71 @@ export function useAppShell() {
     }
   };
 
-  /** 首页「回到工位」直达条：回到切去首页前的工位（没有记录时按智能落脚兜底），用后即清 */
+  /**
+   * 2026-12-29 导航重构：回到项目（防丢项目）。
+   * 优先级：store.inProject 记录（项目 + 步骤）→ 首页离开时的工位 homeReturn → 智能落脚兜底。
+   * 说明：inProject.back() 会切回记录里的项目并派发 f2-goto（{ws, focus, projectId}），
+   * 由上面的 f2-goto 监听统一落回「同一项目 + 同一步骤」；这里不要再重复 setProjectId，
+   * 否则会触发 reloadEpisodes 把刚恢复的剧集选择清掉。
+   */
   const backToProject = (fallback: WorkspaceKey = "storyboard") => {
+    // 1) 先按 inProject 记录回到同一项目的同一步骤（记录里含项目 id，切项目后也能回）
+    if (inProject.sess) {
+      inProject.back();
+      return;
+    }
+    // 2) 旧逻辑兜底：首页离开时的工位
     const dest = homeReturn?.ws && homeReturn.ws !== "projects" ? homeReturn.ws : fallback;
     setWs(dest);
     setFocus(homeReturn?.ws === dest ? (homeReturn.focus ?? defaultFocusOf(dest)) : defaultFocusOf(dest));
     setHomeReturn(null);
   };
 
-  /** 关闭覆盖式设置面板：回到进入前的页面 */
-  const closeSettings = () => setWs((cur) => (cur === "settings" ? wsBeforeSettings : cur));
+  /**
+   * 2026-12-29 导航重构：项目内右上角「⚙ 设置」抽屉。
+   * 与 PG-10 设置页共用同一份 SettingsApi（useSettings → 同一后端口径），改完即一致；不丢工作区状态。
+   */
+  const openSettingsDrawer = () => setSettingsDrawerOpen(true);
+  const closeSettingsDrawer = () => setSettingsDrawerOpen(false);
+
+  /** 关闭覆盖式设置面板：回到进入前的页面（从项目内打开的开完整设置 → 回原项目同一步骤） */
+  const closeSettings = () => {
+    if (settingsFromProject) {
+      const rec = settingsFromProject;
+      setSettingsFromProject(null);
+      inProject.enter(projectId, rec.ws, rec.focus);
+      setWs(rec.ws);
+      setFocus(rec.focus ?? defaultFocusOf(rec.ws));
+      return;
+    }
+    setWs((cur) => (cur === "settings" ? wsBeforeSettings : cur));
+  };
+
+  /** 2026-12-29 导航重构：项目内「⋯ 菜单」：任务 / 技能包 / 切换项目（回项目列表） */
+  const openProjectMenu = (what: "jobs" | "skills" | "switch") => {
+    // 进全局页前把「项目 + 步骤」记下来（标题栏「任务」/侧栏也走 gotoWorkspace 的同一逻辑）
+    if (projectId) inProject.remember(projectId, ws, focus);
+    if (what === "switch") {
+      // 切项目：回「项目」页（项目墙列表），记录保留，便于回来
+      setWs("projects-list");
+      setFocus(null);
+      return;
+    }
+    gotoWorkspace(what);
+  };
+
+  /**
+   * 2026-12-29 导航重构：点项目卡后由外壳统一落脚「项目 + 工作区」（首页建项目 / 项目页点卡共用）。
+   * 先 setProjectId（内部会清 episodeId/episodes 并写 lastProjectId），再写 inProject 记录，再跳。
+   */
+  const openProjectAt = (pid: string, destWs: WorkspaceKey, destFocus?: FlowTabKey | null) => {
+    if (pid && pid !== projectId) setProjectId(pid);
+    const f = destFocus ?? defaultFocusOf(destWs);
+    inProject.enter(pid, destWs, f);
+    setSettingsFromProject(null);
+    setWs(destWs);
+    setFocus(f);
+  };
 
   return {
     // 视图与导航
@@ -368,6 +462,15 @@ export function useAppShell() {
     railActive,
     gotoWorkspace,
     closeSettings,
+    isProjectWs,
+    PROJECT_WORKSPACES,
+    // 2026-12-29 导航重构：项目工作区上下文 + ⚙ 抽屉 + ⋯ 菜单
+    inProject,
+    settingsDrawerOpen,
+    openSettingsDrawer,
+    closeSettingsDrawer,
+    openProjectMenu,
+    openProjectAt,
     // 数据
     projectId,
     project,

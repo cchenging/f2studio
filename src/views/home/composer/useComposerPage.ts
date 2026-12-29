@@ -9,9 +9,10 @@ export function useComposerPage(props: {
   setDraft: (v: string) => void;
   advOpen: boolean;
   setAdvOpen: (v: boolean) => void;
+  onCreated?: (pid: string, ws: import("../../../store").WorkspaceKey, focus: import("../../../lib/flow/tabStates").FlowTabKey | null) => void;
 }) {
   const state = useComposerState(props);
-  const actions = useComposerActions(state);
+  const actions = useComposerActions(state, props.onCreated);
   return { state, actions, aspectShort: state.advAspect.replace(/\s*(竖版|横版|方形)$/, "") };
 }
 

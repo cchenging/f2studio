@@ -2,12 +2,18 @@
  * 首页输入条 · 动作层：建项目（含按档位建集、重名避让）、抽灵感、拖文件读入。
  */
 import { api, type Episode, type Project } from "../../../lib/api";
+import type { WorkspaceKey } from "../../../store";
+import type { FlowTabKey } from "../../../lib/flow/tabStates";
 import { toast } from "../../../components/ui";
 import { ASPECTS, pickIdea, type Genre } from "../mockHome";
 import { autoTitle, goWorkspace } from "./shared";
 import type { ComposerState } from "./useComposerState";
 
-export function useComposerActions(state: ComposerState) {
+export function useComposerActions(
+  state: ComposerState,
+  /** 2026-12-29 导航重构：新建项目后由外壳统一落「项目 + 项目设定」（写 inProject 记录，防丢项目） */
+  onCreated?: (pid: string, ws: WorkspaceKey, focus: FlowTabKey | null) => void,
+) {
   const {
     draft,
     setDraft,
@@ -96,8 +102,10 @@ export function useComposerActions(state: ComposerState) {
         text: created > 0 ? `项目「${title}」已创建，并建了 ${created} 集` : `项目「${title}」已创建`,
         tone: "ok",
       });
-      // 创建完直接落到「项目配置」（writing 工作区的 config 阶段），不跳剧本创作
-      goWorkspace("writing", "config");
+      // 创建完直接落到「项目设定」（writing 工作区的 config 阶段），不跳剧本创作
+      // 2026-12-29 导航重构：先让外壳记「项目 + 步骤」（inProject），再跳（防丢项目）
+      if (pid && onCreated) onCreated(pid, "writing", "config");
+      else goWorkspace("writing", "config", pid);
     } catch (e) {
       setBusy(false);
       toast({ text: `创建项目失败：${String(e)}`, tone: "err" });

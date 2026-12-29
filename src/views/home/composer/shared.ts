@@ -5,8 +5,8 @@ import type { WorkspaceKey } from "../../../store";
 import type { Genre } from "../mockHome";
 
 /** 工作台跳转：统一走 f2-goto 自定义事件，供 App 层路由消费 */
-export function goWorkspace(ws: WorkspaceKey, focus?: string) {
-  window.dispatchEvent(new CustomEvent("f2-goto", { detail: focus ? { ws, focus } : ws }));
+export function goWorkspace(ws: WorkspaceKey, focus?: string, projectId?: string) {
+  window.dispatchEvent(new CustomEvent("f2-goto", { detail: { ws, focus: focus ?? null, projectId: projectId ?? "" } }));
 }
 
 /** 一句话自动取名：去掉标点、截断到 12 字，空则用题材兜底 */

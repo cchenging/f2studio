@@ -1,9 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Episode, type Project } from "./lib/api";
 import { pickEpisodeId } from "./lib/episodePick";
+import type { FlowTabKey } from "./lib/flow/tabStates";
 
 export type WorkspaceKey =
   | "projects"
+  /** 2026-12-29 导航重构：项目独立菜单（项目墙 + 回收站 + 样片卡 + 0 项目空态），与首页分开 */
+  | "projects-list"
   /** 编剧部：选题 / 世界观设定 / 分集规划 / 全季剧本（旧 prep + script 合并） */
   | "writing"
   /** 角色与场景：角色卡墙 + 定妆工作台 */
@@ -32,7 +35,7 @@ export const LEGACY_KEY_MAP: Record<string, WorkspaceKey> = {
 export function normalizeWorkspaceKey(raw: unknown): WorkspaceKey {
   const key = String(raw ?? "");
   if (LEGACY_KEY_MAP[key]) return LEGACY_KEY_MAP[key];
-  const legal: WorkspaceKey[] = ["projects", "writing", "casting", "art", "storyboard", "shoot", "jobs", "compose", "skills", "settings"];
+  const legal: WorkspaceKey[] = ["projects", "projects-list", "writing", "casting", "art", "storyboard", "shoot", "jobs", "compose", "skills", "settings"];
   return (legal as string[]).includes(key) ? (key as WorkspaceKey) : "projects";
 }
 
@@ -54,6 +57,23 @@ interface AppCtx {
   reloadEpisodes: (projectId?: string) => Promise<void>;
   /** 便捷方法：从磁盘重读项目与当前剧集（用 ref 取最新 id，避免闭包陈旧） */
   reloadAll: () => Promise<void>;
+  /**
+   * 2026-12-29 导航重构：全局「项目工作区上下文」——任何项目工作区内都要有，用于
+   * 隐藏全局侧栏 + 顶部一行「首页 + 项目名」+ 右上角常驻「⚙ 设置 / ⋯ 菜单」。
+   * 切换项目改 projectId；「回到项目」恢复同一项目的同一步骤（防丢项目）。
+   */
+  inProject: {
+    /** 进入某个项目工作区（点项目卡 / 首页建项目） */
+    enter: (pid: string, ws: WorkspaceKey, focus: FlowTabKey | null) => void;
+    /** 记下当前项目 + 当前步骤（进任务/技能包/完整设置前调用） */
+    remember: (pid: string, ws: WorkspaceKey, focus: FlowTabKey | null) => void;
+    /** 返回记录：回到同一项目的同一步骤；没有记录返回 false，由外壳按智能落脚兜底 */
+    back: () => boolean;
+    /** 收起重启上下文（在全局页直接点其它项目时） */
+    clear: () => void;
+    /** 当前活动记录（null = 没有可回的项目） */
+    sess: { pid: string; ws: WorkspaceKey; focus: FlowTabKey | null } | null;
+  };
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -98,6 +118,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clearNotice = useCallback(() => setNotice(""), []);
   // 供 reloadEpisodes 读取「上一次选中的是哪集」，避免在 setState 更新器里做副作用
   const episodeRef = useRef("");
+  /**
+   * 2026-12-29 导航重构：项目工作区上下文（防丢项目）。
+   * 任何项目工作区内都有它——隐藏全局侧栏、顶部一行「首页 + 项目名」、右上角「⚙ 设置 / ⋯ 菜单」。
+   * 从项目内进任务/技能包/完整设置前记下「项目 + 步骤」，返回即回到同一项目同一步骤。
+   */
+  const [sess, setSess] = useState<{ pid: string; ws: WorkspaceKey; focus: FlowTabKey | null } | null>(null);
   useEffect(() => {
     episodeRef.current = episodeId;
   }, [episodeId]);
@@ -215,6 +241,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void reloadEpisodes(projectId);
   }, [projectId, reloadEpisodes]);
 
+  const inProject = useMemo(
+    () => ({
+      enter: (pid: string, w: WorkspaceKey, f: FlowTabKey | null) => {
+        setSess({ pid, ws: w, focus: f });
+      },
+      remember: (pid: string, w: WorkspaceKey, f: FlowTabKey | null) => {
+        setSess({ pid, ws: w, focus: f });
+      },
+      back: () => {
+        if (!sess) return false;
+        setSess(null);
+        if (sess.pid && sess.pid !== projectIdRef.current) {
+          setProjectIdState(sess.pid);
+          projectIdRef.current = sess.pid;
+          writeLastProjectId(sess.pid);
+          setEpisodeIdState("");
+          setEpisodes([]);
+        }
+        // 回到记录里的工作区：直接派发 f2-goto，由外壳统一落到同一项目 + 同一步骤
+        window.dispatchEvent(new CustomEvent("f2-goto", { detail: { ws: sess.ws, focus: sess.focus, projectId: sess.pid } }));
+        return true;
+      },
+      clear: () => setSess(null),
+      sess,
+    }),
+    [sess],
+  );
+
   const value = useMemo<AppCtx>(
     () => ({
       projects,
@@ -232,8 +286,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reloadProjects,
       reloadEpisodes,
       reloadAll,
+      inProject,
     }),
-    [projects, projectId, episodes, episodeId, ready, error, notice, clearNotice, setProjectId, setEpisodeId, reloadProjects, reloadEpisodes, reloadAll],
+    [projects, projectId, episodes, episodeId, ready, error, notice, clearNotice, setProjectId, setEpisodeId, reloadProjects, reloadEpisodes, reloadAll, inProject],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

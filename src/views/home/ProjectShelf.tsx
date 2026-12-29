@@ -27,8 +27,8 @@ import { coverFor } from "./mockHome";
 const SEGS = ["剧本", "角色与场景", "分镜", "分镜制作", "成片"] as const;
 type SegState = "done" | "doing" | "todo" | "unknown";
 
-function goWorkspace(ws: WorkspaceKey) {
-  window.dispatchEvent(new CustomEvent("f2-goto", { detail: ws }));
+function goWorkspace(ws: WorkspaceKey, focus?: import("../../lib/flow/tabStates").FlowTabKey | null) {
+  window.dispatchEvent(new CustomEvent("f2-goto", { detail: { ws, focus: focus ?? null } }));
 }
 
 /** 等宽时间码：月/日 时:分 */
@@ -72,8 +72,13 @@ function SegBar({ states }: { states: SegState[] }) {
   );
 }
 
-export function ProjectShelf() {
-  const { projects, projectId, setProjectId, episodes, reloadProjects } = useApp();
+export function ProjectShelf({
+  onEnterProject,
+}: {
+  /** 2026-12-29 导航重构：点项目卡后由外壳统一落「项目 + 工作区」（写 store.inProject 记录，防丢项目） */
+  onEnterProject?: (pid: string, ws: WorkspaceKey, focus: import("../../lib/flow/tabStates").FlowTabKey | null) => void;
+} = {}) {
+  const { projects, projectId, setProjectId, episodes, reloadProjects, inProject } = useApp();
   const [allEps, setAllEps] = useState<Episode[]>([]);
   const [known, setKnown] = useState(false);
 
@@ -81,6 +86,31 @@ export function ProjectShelf() {
     () => projects.map((p) => p.id).join("|") + "#" + episodes.map((e) => e.id).join("|"),
     [projects, episodes],
   );
+
+  /**
+   * ISS-004 修复（2026-12-29 导航重构）：智能落脚需要判「有镜头」→ 读 shots 表统计每集镜头数。
+   * 只在项目列表变化时全量读一次（只读，不触发任何外部调用）；失败时按 0 处理（退回剧本创作）。
+   */
+  const [shotCountOf, setShotCountOf] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await api.list<{ id: string; episode_id?: string }>("shot");
+        const m = new Map<string, number>();
+        for (const r of rows) {
+          const k = String(r.episode_id ?? "");
+          if (k) m.set(k, (m.get(k) ?? 0) + 1);
+        }
+        if (!cancelled) setShotCountOf(m);
+      } catch {
+        if (!cancelled) setShotCountOf(new Map());
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sig]);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,20 +137,43 @@ export function ProjectShelf() {
   const epsOf = (pid: string) => allEps.filter((e) => String(e.project_id) === pid);
 
   /**
-   * 智能落脚（PRD §2.3）：点项目卡不是永远进「项目设定」，而是落在它当前最该待的工位。
-   * 判定只认已有字段，不猜：有成片 → 合成；有镜头 → 分镜；有正文 → 剧本；有集 → 分集大纲；否则项目设定。
+   * 智能落脚（PRD §2.3，2026-12-29 导航重构修正规则——ISS-004 已修复）：
+   * 点项目卡不是永远进「项目设定」，而是落在它当前最该待的工位。
+   * 判定只认已有字段，不猜，规则如下（实现与注释已对齐）：
+   *   1. 有成片（任一集 compose_path 非空）→ compose（合成出片）
+   *   2. 有镜头（shots 表存在任一集镜头）→ storyboard（分镜制作）
+   *   3. 有正文（任一集 script 非空）→ writing + focus "script"（剧本创作）
+   *   4. 有集（任一集 outline 非空）→ writing + focus "config"（项目设定 · 分集）
+   *   5. 否则 → writing + focus "config"（项目设定）
+   *
+   * 注：旧实现用「有 script → storyboard」且无「镜头」判据，与注释不一致（ISS-004）；
+   * 这里按注释原意对齐实现：先判镜头（走 shots 表），有正文无镜头落剧本创作。
    */
-  function landingOf(p: Project): WorkspaceKey {
+  function landingOf(p: Project): { ws: WorkspaceKey; focus: import("../../lib/flow/tabStates").FlowTabKey | null } {
     const eps = epsOf(String(p.id));
-    if (eps.some((e) => String(e.compose_path ?? "").trim())) return "compose";
-    if (eps.some((e) => String(e.script ?? "").trim())) return "storyboard";
-    if (eps.some((e) => String(e.outline ?? "").trim())) return "writing";
-    return "writing";
+    if (eps.some((e) => String(e.compose_path ?? "").trim())) return { ws: "compose", focus: null };
+    // 有镜头 → 分镜制作（判 shots 表，任一集存在镜头即算）
+    if (eps.some((e) => shotCountOf.get(String(e.id)) ?? 0 > 0)) return { ws: "storyboard", focus: "storyboard" };
+    // 有正文（无镜头）→ 剧本创作
+    if (eps.some((e) => String(e.script ?? "").trim())) return { ws: "writing", focus: "script" };
+    // 有集（分集大纲）→ 项目设定 · 分集规划
+    if (eps.some((e) => String(e.outline ?? "").trim())) return { ws: "writing", focus: "config" };
+    return { ws: "writing", focus: "config" };
   }
 
   function open(p: Project, ws?: WorkspaceKey) {
-    setProjectId(String(p.id));
-    goWorkspace(ws ?? landingOf(p));
+    const pid = String(p.id);
+    const land = landingOf(p);
+    const dest = ws ?? land.ws;
+    const destFocus: import("../../lib/flow/tabStates").FlowTabKey | null = ws ? null : land.focus;
+    setProjectId(pid);
+    // 2026-12-29 导航重构：点项目卡 = 进入项目工作区，先记「项目 + 步骤」再跳（防丢项目）
+    if (onEnterProject) {
+      onEnterProject(pid, dest, destFocus);
+      return;
+    }
+    inProject.enter(pid, dest, destFocus);
+    goWorkspace(dest, destFocus);
   }
 
   /**
