@@ -107,98 +107,26 @@ fn images_url(base: &str) -> String {
 /// 出图 / 语音通道共用的代理配置：**默认直连**。
 ///
 /// 安全与可预期优先：不再读 `HTTPS_PROXY` 等环境变量，也不读 Windows 注册表 ProxyServer ——
-/// 只有设置页里显式开启「网络代理」并填了地址时才走代理；地址只在设置页可见，日志里一律脱敏。
-static PROXY_CONF: std::sync::OnceLock<std::sync::Mutex<Option<String>>> = std::sync::OnceLock::new();
-static HTTP_LOGGED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-
-fn proxy_cell() -> &'static std::sync::Mutex<Option<String>> {
-    PROXY_CONF.get_or_init(|| std::sync::Mutex::new(None))
-}
-
-/// 当前生效的代理（None = 直连）
+/// 当前生效代理地址（供测试与内部检查，不外泄到 UI / 日志）
 pub(crate) fn proxy_url() -> Option<String> {
-    proxy_cell().lock().ok().and_then(|g| g.clone())
+    crate::smart_proxy::proxy_url()
 }
 
-/// 设置页写入：`enabled=false` 或地址无效 → 直连；日志只写是否启用，不写地址
+/// 兼容旧入口：代理设置已迁至 smart_proxy，保留 set_proxy / net_proxy_set 签名。
 pub fn set_proxy(enabled: bool, url: Option<String>) {
-    let normalized = if enabled {
-        url.as_deref().and_then(normalize_proxy)
-    } else {
-        None
-    };
-    if let Ok(mut g) = proxy_cell().lock() {
-        *g = normalized;
-    }
-    crate::storage::log_line(if proxy_url().is_some() {
-        "代理：已启用（地址已脱敏）"
-    } else {
-        "代理：未启用"
-    });
+    crate::smart_proxy::set_proxy(enabled, url, None);
 }
 
-/// 前端可调：显式开启/关闭网络代理（不需要重启，下一次请求即按新配置）
+/// 前端可调：显式开启/关闭代理（下一次请求即按新配置生效）
 #[tauri::command(rename_all = "snake_case")]
 pub fn net_proxy_set(enabled: bool, url: Option<String>) -> serde_json::Value {
     set_proxy(enabled, url);
-    serde_json::json!({ "ok": true, "enabled": proxy_url().is_some() })
+    serde_json::json!({ "ok": true, "enabled": crate::smart_proxy::smart_proxy_status()["enabled"] })
 }
 
-/// 注册表里可能是一串 `http=host:port;https=host:port`，也可能是裸 `host:port`。
-fn normalize_proxy(raw: &str) -> Option<String> {
-    let v = raw.trim();
-    if v.is_empty() {
-        return None;
-    }
-    let pick = if v.contains('=') {
-        let mut chosen = String::new();
-        for seg in v.split(';') {
-            let seg = seg.trim();
-            if seg.is_empty() {
-                continue;
-            }
-            let (scheme, val) = seg.split_once('=').unwrap_or(("", seg));
-            if scheme.eq_ignore_ascii_case("https") {
-                chosen = val.trim().to_string();
-                break;
-            }
-            if chosen.is_empty() && scheme.eq_ignore_ascii_case("http") {
-                chosen = val.trim().to_string();
-            }
-        }
-        chosen
-    } else {
-        v.to_string()
-    };
-    if pick.is_empty() {
-        return None;
-    }
-    if pick.contains("://") {
-        Some(pick)
-    } else {
-        Some(format!("http://{pick}"))
-    }
-}
-
-/// 统一构造客户端：超时 + 系统代理。所有通道请求都从这里出，避免各写一份漏掉代理。
-fn http_client(timeout_sec: u64) -> Result<reqwest::Client, String> {
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(timeout_sec));
-    let mut enabled = false;
-    if let Some(p) = proxy_url() {
-        if let Ok(proxy) = reqwest::Proxy::all(p.as_str()) {
-            b = b.proxy(proxy);
-            enabled = true;
-        }
-    }
-    // 只记一次：每条请求都写会把日志刷满；**不打印代理地址**（可能含账号口令/内网信息）
-    if HTTP_LOGGED.set(()).is_ok() {
-        crate::storage::log_line(if enabled {
-            "代理：已启用（地址已脱敏）"
-        } else {
-            "代理：未启用"
-        });
-    }
-    b.build().map_err(|e| format!("HTTP 客户端创建失败: {e}"))
+/// 统一构造客户端：超时 + 智能代理（按域名学习直连/代理）。所有出图/生视频请求都从这里出。
+fn http_client(timeout_sec: u64) -> Result<crate::smart_proxy::SmartClient, String> {
+    crate::smart_proxy::SmartClient::build(Duration::from_secs(timeout_sec))
 }
 
 fn safe_name(s: &str) -> String {
@@ -944,7 +872,7 @@ async fn call_image_edits_field(
     if !cfg.api_key.is_empty() {
         req = req.bearer_auth(&cfg.api_key);
     }
-    let resp = req.send().await.map_err(|e| {
+    let resp = client.send(req).await.map_err(|e| {
         if e.is_timeout() {
             format!("参考图出图超时（{}s）", cfg.timeout_sec)
         } else if e.is_connect() {
@@ -987,7 +915,7 @@ async fn call_image_edits_field(
             .map_err(|e| format!("base64 解码失败: {e}"));
     }
     if let Some(link) = item.get("url").and_then(|v| v.as_str()) {
-        let r = client.get(link).send().await.map_err(|e| format!("下载生成图失败: {e}"))?;
+        let r = client.send(client.get(link)).await.map_err(|e| format!("下载生成图失败: {e}"))?;
         if !r.status().is_success() {
             return Err(format!("下载生成图失败: HTTP {}", r.status()));
         }
@@ -1054,7 +982,7 @@ async fn call_image_edits_with_mask(
     if !cfg.api_key.is_empty() {
         req = req.bearer_auth(&cfg.api_key);
     }
-    let resp = req.send().await.map_err(|e| {
+    let resp = client.send(req).await.map_err(|e| {
         if e.is_timeout() {
             format!("局部重绘超时（{}s）", cfg.timeout_sec)
         } else if e.is_connect() {
@@ -1097,7 +1025,7 @@ async fn call_image_edits_with_mask(
             .map_err(|e| format!("base64 解码失败: {e}"));
     }
     if let Some(link) = item.get("url").and_then(|v| v.as_str()) {
-        let r = client.get(link).send().await.map_err(|e| format!("下载生成图失败: {e}"))?;
+        let r = client.send(client.get(link)).await.map_err(|e| format!("下载生成图失败: {e}"))?;
         if !r.status().is_success() {
             return Err(format!("下载生成图失败: HTTP {}", r.status()));
         }
@@ -1261,7 +1189,7 @@ async fn call_image_generations_with_refs(
         if !cfg.api_key.is_empty() {
             req = req.bearer_auth(&cfg.api_key);
         }
-        let resp = req.send().await.map_err(|e| {
+        let resp = client.send(req).await.map_err(|e| {
             if e.is_timeout() {
                 format!("参考图 generations 超时（{}s）", cfg.timeout_sec)
             } else if e.is_connect() {
@@ -1381,7 +1309,7 @@ async fn call_image_api(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<
         req = req.bearer_auth(&cfg.api_key);
     }
 
-    let resp = req.send().await.map_err(|e| {
+    let resp = client.send(req).await.map_err(|e| {
         if e.is_timeout() {
             format!("出图超时（{}s）：{}", cfg.timeout_sec, cfg.name)
         } else if e.is_connect() {
@@ -1420,7 +1348,7 @@ async fn call_image_api(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<
             .decode(b64.trim())
             .map_err(|e| format!("base64 解码失败: {e}"))
     } else if let Some(link) = item.get("url").and_then(|v| v.as_str()) {
-        let r = client.get(link).send().await.map_err(|e| format!("下载生成图失败: {e}"))?;
+        let r = client.send(client.get(link)).await.map_err(|e| format!("下载生成图失败: {e}"))?;
         if !r.status().is_success() {
             return Err(format!("下载生成图失败: HTTP {}", r.status()));
         }
@@ -5850,7 +5778,7 @@ pub async fn video_generate_core(
     ));
 
     let started = std::time::Instant::now();
-    let resp = req.send().await.map_err(|e| {
+    let resp = client.send(req).await.map_err(|e| {
         if e.is_timeout() {
             format!("提交视频任务超时：{}", cfg.name)
         } else if e.is_connect() {
@@ -5941,7 +5869,7 @@ pub async fn video_generate_core(
             if !cfg.api_key.is_empty() {
                 preq = preq.bearer_auth(&cfg.api_key);
             }
-            let pr = preq.send().await.map_err(|e| format!("轮询失败: {e}"))?;
+            let pr = client.send(preq).await.map_err(|e| format!("轮询失败: {e}"))?;
             let pst = pr.status();
             let pb: Value = pr
                 .json()

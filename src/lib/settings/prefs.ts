@@ -2,7 +2,7 @@
  * 前端偏好统一台账（设置页 §6「存储看不懂 + 缺重置」）。
  *
  * 只管 `localStorage` 里的 `f2studio.*` 偏好：
- *   - **不碰**后端通道（provider_config 表）、不碰项目数据（db 文件）；
+ *   - **不碰**后端模型配置（provider_config 表）、不碰项目数据（db 文件）；
  *   - `f2studio.mockdb.v1` 是浏览器预览用的种子数据，不算偏好，故意不列进来；
  *   - 每个 key 都标了所属分组，设置页「恢复默认」按组执行，逐 key 返回结果，
  *     部分失败也如实回报（不吞错、不假装全部成功）。
@@ -105,5 +105,5 @@ export function resetAllPrefs(): ResetResult {
 export function resetScopeText(group?: PrefGroup): string {
   const n = group ? PREF_KEYS.filter((p) => p.group === group).length : PREF_KEYS.length;
   const what = group ? GROUP_LABEL[group] : "全部前端偏好";
-  return `将清除 ${n} 项${what}（localStorage 里的 f2studio.*）。只清前端偏好，不动模型通道 Key，也不动项目数据。`;
+  return `将清除 ${n} 项${what}（localStorage 里的 f2studio.*）。只清前端偏好，不动模型配置 Key，也不动项目数据。`;
 }

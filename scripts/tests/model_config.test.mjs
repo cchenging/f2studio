@@ -1,0 +1,100 @@
+// 2026-12-29 模型配置页改造单测（最小单功能口径，纯静态 + 纯函数，不触发任何真实请求）
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+const strip = (s) => s.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+
+test("命名与结构：设置页「模型通道」全部改名「模型配置」，网络代理移入底部折叠", () => {
+  const shell = read("src/views/settings/SettingsShell.tsx");
+  const panel = read("src/views/settings/panels/ModelPanel.tsx");
+  assert.ok(shell.includes('label: "模型配置"'), "SettingsShell 分组应改名模型配置");
+  assert.ok(!shell.includes("模型通道"), "SettingsShell 不应残留模型通道");
+  assert.ok(panel.includes("data-f2-advanced-settings"), "高级设置折叠应存在");
+  assert.ok(panel.includes("智能直连：先直连，失败自动转代理"), "智能直连开关应存在");
+  assert.ok(panel.includes("已学习的域名路线"), "域名路线状态应存在");
+  assert.ok(!strip(panel).includes("网络代理"), "主界面不应再放顶部网络代理整块");
+  const drawer = read("src/components/SettingsDrawer.tsx");
+  assert.ok(!drawer.includes("模型通道"), "抽屉也不应残留模型通道");
+});
+
+test("厂商卡片墙：三态状态点、logo 首字块、就地展开、三步配置", () => {
+  const ps = strip(read("src/views/settings/panels/ProviderSection.tsx"));
+  for (const k of ["data-f2-vendor", "data-f2-card-state", "data-f2-vendor-detail", "logoColor(", "logoInitial(", "当前模型：", "重置图标", "刷新模型列表", "勾选常用模型", "设为默认模型", "强制直连", "强制代理"]) {
+    assert.ok(ps.includes(k), `ProviderSection 缺少 ${k}`);
+  }
+  assert.ok(!ps.includes("<Modal"), "卡片详情不应弹窗");
+  const pm = read("src/components/SettingsDrawer.tsx");
+  assert.ok(pm.includes("打开完整设置"), "抽屉应保留完整设置入口");
+});
+
+test("后端：models_json 走 ensure_columns、logo 抓取、智能代理域名学习与脱敏日志", () => {
+  const db = read("src-tauri/src/db.rs");
+  assert.ok(db.includes('name: "provider_config"') && db.includes('"models_json"') && db.includes('"proxy_mode"'), "provider_config 白名单应含 models_json / proxy_mode");
+  assert.ok(db.includes("CREATE TABLE IF NOT EXISTS provider_config") && db.includes("models_json TEXT"), "建表 SQL 应含 models_json");
+  assert.ok(db.includes("ensure_columns(&conn)"), "老库补列应走 ensure_columns");
+  const sp = read("src-tauri/src/smart_proxy.rs");
+  for (const k of ["smart_proxy.json", "smart_proxy_status", "smart_proxy_set", "learned", "e.is_connect() || e.is_timeout() || e.is_request()", "本次使用代理=", "MODE_AUTO | MODE_DIRECT | MODE_PROXY"]) {
+    assert.ok(sp.includes(k), `smart_proxy 缺少 ${k}`);
+  }
+  assert.ok(sp.includes('json!({ "smart": g.smart, "learned": g.learned })'), "学习文件只存开关与域名结论，不存地址");
+  assert.ok(!sp.includes('"智能代理：{url}') && !sp.includes('"代理地址：{url}'), "日志不应打印代理地址");
+  const pv = read("src-tauri/src/providers.rs");
+  for (const k of ["provider_logo_fetch", "provider_logo_reset", "/favicon.ico", "/logo.svg", "/logo.png", "provider_logos", "models_fetched_at"]) {
+    assert.ok(pv.includes(k), `providers.rs 缺少 ${k}`);
+  }
+  const main = read("src-tauri/src/main.rs");
+  for (const k of ["mod smart_proxy;", "smart_proxy::smart_proxy_status", "providers::provider_logo_fetch"]) {
+    assert.ok(main.includes(k), `main.rs 未注册 ${k}`);
+  }
+});
+
+test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三态、首字色块", async () => {
+  const out = path.join(root, "temp", "model_config_pure.cjs");
+  const esbuild = createRequire(import.meta.url)(path.join(root, "node_modules/esbuild"));
+  await esbuild.build({
+    entryPoints: [path.join(root, "src/lib/providerModels.ts")],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    outfile: out,
+    plugins: [{
+      name: "stub-api",
+      setup(build) {
+        build.onResolve({ filter: /^\.\/api$/ }, () => ({ path: "api-stub", namespace: "stub" }));
+        build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+          contents: "export const api = { providers: async () => [] };",
+          loader: "js",
+        }));
+      },
+    }],
+  });
+  const m = createRequire(import.meta.url)(out);
+  const all = ["m1", "m2", "m3"];
+  assert.deepEqual(m.modelOptionsOf({ models_json: '["m1","m3"]' }, "image", all), ["m1", "m3"]);
+  assert.deepEqual(m.modelOptionsOf({ models_json: "" }, "image", all), all, "未勾选回落全列表");
+  assert.equal(m.defaultModelOf({ models_json: '["m1","m3"]', model: "m3" }, ["m1", "m3"]), "m3");
+  assert.equal(m.defaultModelOf({ models_json: '["m1","m3"]', model: "" }, ["m1", "m3"]), "m1");
+  assert.equal(m.cardStateOf(null), "unconfigured");
+  assert.equal(m.cardStateOf({ enabled: 1, model: "m1" }), "active");
+  assert.equal(m.cardStateOf({ enabled: 1, model: "m1", last_test_ok: 0, last_test_at: "2026-12-29T10:00:00" }), "failed");
+  assert.equal(m.logoInitial("中国电信 · 星辰"), "中");
+  assert.equal(m.logoInitial("OpenAI"), "O");
+  assert.equal(m.logoColor("teleai"), "#2563eb");
+  assert.ok(m.fetchedAgoText("").includes("还没拉过"));
+  assert.ok(m.lastFailText({ last_test_ok: 0, last_test_at: "2026-12-29T10:00:00", last_test_msg: "超时" }).includes("超时"));
+});
+
+test("文档记录：接力 3.40 节 + 审计 §3.10 现状注记", () => {
+  const hand = read("docs/F2Studio_接力_20261210.md");
+  assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");
+  const audit = read("docs/F2Studio_功能审计_20261228.md");
+  assert.ok(audit.includes("已改名「模型配置」") && audit.includes("现状注记（2026-12-29 模型配置页改造）"), "审计 §3.10 缺现状注记");
+  assert.equal((audit.match(/^\| ISS-0/gm) ?? []).length, 38, "ISS 编号不许动");
+});

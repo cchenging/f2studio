@@ -362,6 +362,11 @@ const TABLES: &[TableDef] = &[
             "last_test_at",
             "last_test_ok",
             "last_test_msg",
+            // 2026-12-29 模型配置：勾选的模型 id 数组、/models 缓存与时间戳、每厂商代理覆盖
+            "models_json",
+            "models_cache_json",
+            "models_fetched_at",
+            "proxy_mode",
         ],
     },
     // —— PRD §5.3 补齐的三张表（2026-12-17）——
@@ -683,6 +688,11 @@ CREATE TABLE IF NOT EXISTS provider_config (
   last_test_at TEXT,
   last_test_ok INTEGER,
   last_test_msg TEXT,
+  -- 模型配置页：勾选的模型 id 数组 / 上次 /models 拉取结果缓存与时间戳 / 代理覆盖（auto|direct|proxy）
+  models_json TEXT,
+  models_cache_json TEXT,
+  models_fetched_at TEXT,
+  proxy_mode TEXT,
   created_at TEXT,
   updated_at TEXT
 );
@@ -2796,7 +2806,16 @@ mod tests {
             let names = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
             names.map(|r| r.unwrap()).collect()
         };
-        for c in ["capabilities", "last_test_at", "last_test_ok", "last_test_msg"] {
+        for c in [
+            "capabilities",
+            "last_test_at",
+            "last_test_ok",
+            "last_test_msg",
+            "models_json",
+            "models_cache_json",
+            "models_fetched_at",
+            "proxy_mode",
+        ] {
             assert!(cols.iter().any(|x| x == c), "老库未补出 {c}：{cols:?}");
         }
 

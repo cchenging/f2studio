@@ -74,6 +74,7 @@ mod netfetch;
 mod prompt_build;
 mod redact;
 mod providers;
+mod smart_proxy;
 mod projects;
 mod refimage;
 mod script_version;
@@ -275,6 +276,10 @@ fn main() {
             providers::provider_test,
             providers::provider_models,
             providers::provider_probe,
+            providers::provider_logo_fetch,
+            providers::provider_logo_reset,
+            smart_proxy::smart_proxy_status,
+            smart_proxy::smart_proxy_set,
             // B2-08 成本护栏（后端）：报价、累计统计、单集预算、单价基准落库
             cost::cost_quote,
             cost::cost_episode_summary,

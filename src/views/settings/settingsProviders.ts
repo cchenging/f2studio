@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isTauri, type BackupResult, type ModelInfo, type ProviderConfig, type ProviderKind, type StorageInfo } from "../../lib/api";
 import { confirmAction, notify, toastSticky } from "../../components/ui";
 import { fmtSize } from "../../lib/utils";
+import { invalidateChannels } from "../../lib/channels";
+import { applyProxyPref, loadProxyPref, saveProxyPref, type ProxyPref } from "../../lib/netProxy";
+import { modelOptionsOf, parseModelsCache } from "../../lib/providerModels";
 import {
   KINDS,
   ProbeState,
@@ -16,11 +19,19 @@ import {
   DAY_MS,
 } from "./shared";
 
-/** 模型通道：列表加载、增删改、连接测试、模型拉取与参考图能力探测 */
+export interface SmartProxyStatus {
+  ok: boolean;
+  enabled: boolean;
+  smart: boolean;
+  url_configured: boolean;
+  learned: { domain: string; mode: "直连" | "代理" }[];
+}
+
+/** 模型配置：列表加载、增删改、厂商卡片墙勾选、logo 抓取与智能代理 */
 export function useSettingsProviders() {
   const [kind, setKind] = useState<ProviderKind>("text");
   const [rows, setRows] = useState<ProviderConfig[]>([]);
-  /** 列表读取失败时保留原数据并把错误显示出来，而不是静默清空成"没有通道" */
+  /** 列表读取失败时保留原数据并把错误显示出来，而不是静默清空成"没有配置" */
   const [loadError, setLoadError] = useState<string>("");
   /** 保存成功后的落地提示：明确告诉用户存进了哪个标签页 */
   const [savedTip, setSavedTip] = useState<string>("");
@@ -30,11 +41,48 @@ export function useSettingsProviders() {
   const [testing, setTesting] = useState<string>("");
   const [results, setResults] = useState<Record<string, { ok: boolean; message: string; latency_ms: number }>>({});
 
-
-  // 弹窗内的探测状态
+  // 弹窗内的探测状态（保留兼容，主界面已改为卡片状态点）
   const [probing, setProbing] = useState<"" | "test" | "models">("");
   const [probeMsg, setProbeMsg] = useState<ProbeState | null>(null);
   const [modelList, setModelList] = useState<ModelInfo[]>([]);
+
+  // 厂商卡片墙
+  const [logos, setLogos] = useState<Record<string, string>>({});
+  const [modelFetching, setModelFetching] = useState<string>("");
+  const [fetchedModels, setFetchedModels] = useState<Record<string, ModelInfo[]>>({});
+  const [modelMsg, setModelMsg] = useState<Record<string, string>>({});
+  const autoFetched = useRef<Set<string>>(new Set());
+
+  // 高级设置：智能直连
+  const [proxy, setProxy] = useState<ProxyPref>(() => loadProxyPref());
+  const [proxySaved, setProxySaved] = useState(false);
+  const [proxyWarn, setProxyWarn] = useState("");
+  const [proxyStatus, setProxyStatus] = useState<SmartProxyStatus | null>(null);
+
+  const refreshProxyStatus = useCallback(async () => {
+    try {
+      setProxyStatus(await api.smartProxyStatus());
+    } catch {
+      /* 浏览器预览模式没有后端，忽略 */
+    }
+  }, []);
+
+  useEffect(() => {
+    void applyProxyPref(proxy);
+    void refreshProxyStatus();
+    // 只在挂载时把已存偏好推一次，避免每次渲染都发命令
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const commitProxy = async (next: ProxyPref) => {
+    setProxy(next);
+    const r = saveProxyPref(next);
+    setProxySaved(r.ok);
+    setProxyWarn(r.ok ? "" : r.warn ?? "保存失败");
+    const ok = await applyProxyPref(next);
+    if (!ok && r.ok) setProxyWarn("代理设置已存本机，但后端未确认（浏览器预览模式正常）");
+    await refreshProxyStatus();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -42,14 +90,12 @@ export function useSettingsProviders() {
       setRows(list);
       setLoadError("");
     } catch (e) {
-      // 以前这里直接 setRows([])：读取失败会伪装成"一条通道都没有"，
-      // 四个标签页同时显示空状态，用户会误判成"配置丢了/视频配不上"。
       setLoadError(String(e));
     }
   }, []);
 
-  /** 某类通道的模型候选：取内置预设里出现过的模型名，去重后给 datalist 用（仍可手填） */
-  function modelChoicesOf(pk: string) {
+  /** 某类模型的候选：内置预设 + 库里已有模型；传 p 时只显示该厂商勾选的模型 */
+  function modelChoicesOf(pk: string, p?: ProviderConfig | null) {
     const k = (KINDS.find((x) => x.key === pk)?.key ?? "text") as ProviderKind;
     const set = new Set<string>();
     for (const v of VENDORS) {
@@ -58,26 +104,26 @@ export function useSettingsProviders() {
     for (const r of rows) {
       if (String(r.kind ?? "") === pk && String(r.model ?? "").trim()) set.add(String(r.model));
     }
-    return [...set];
+    const all = [...set];
+    return p ? modelOptionsOf(p, k, all) : all;
   }
 
-  /** 通道卡上直接改模型：不弹窗，失焦即存 */
+  /** 卡片上直接改模型：不弹窗，失焦即存 */
   async function quickSetModel(p: ProviderConfig, model: string) {
     const next = model.trim();
     if (next === String(p.model ?? "").trim()) return;
     setSavedTip("");
     try {
       await api.saveProvider({ ...p, model: next });
+      invalidateChannels();
       await load();
-      setSavedTip(`「${String(p.name ?? "")}」的模型已改为 ${next || "（空）"}`);
+      setSavedTip(`「${String(p.name ?? "")}」的默认模型已改为 ${next || "（空）"}`);
     } catch (e) {
       toastSticky({ tone: "err", text: `模型保存失败：${String(e)}` });
     }
   }
 
   const list = rows.filter((r) => r.kind === kind);
-
-  /** 弹窗内正在编辑的类型：编辑已有通道时跟记录自身的 kind 走，新建时跟标签页走 */
   const editKind: ProviderKind = (editing?.kind as ProviderKind | undefined) ?? kind;
   const kindLabel = (k: ProviderKind) => KINDS.find((x) => x.key === k)?.label ?? k;
 
@@ -90,10 +136,6 @@ export function useSettingsProviders() {
     setProbing("");
   }
 
-  /**
-   * 新建时在弹窗内切换类型。
-   * 必须连带清空名称/地址/模型：文本的模型名留在视频通道上，保存后必然连不通。
-   */
   function switchKind(next: ProviderKind) {
     if (!editing || editing.id) return;
     setEditing({ ...blank(next), id: undefined });
@@ -103,16 +145,15 @@ export function useSettingsProviders() {
     setProbing("");
   }
 
+  /** 兼容旧弹窗保存 */
   async function save() {
     if (!editing) return;
     const name = String(editing.name ?? "").trim();
     const base = String(editing.base_url ?? "").trim();
     if (!name || !base) {
-      await notify("通道名称与 Base URL 必填");
+      await notify("服务名称与 Base URL 必填");
       return;
     }
-    // 关键修复：提交的是「弹窗里的类型」，不是「当前标签页的 kind」。
-    // 以前无条件写 kind（标签页 state），用户在文本标签下建视频通道会被静默存成 text。
     const targetKind = editKind;
     setBusy(true);
     try {
@@ -120,7 +161,6 @@ export function useSettingsProviders() {
         ...editing,
         kind: targetKind,
         api_key_masked: apiKey ? undefined : editing.api_key_masked,
-        // 明文 key 只在此处一次性递交后端加密，前端不保存
         ...(apiKey ? ({ api_key: apiKey } as unknown as Partial<ProviderConfig>) : {}),
       });
       const savedKind = (saved?.kind as ProviderKind | undefined) ?? targetKind;
@@ -128,12 +168,46 @@ export function useSettingsProviders() {
       const savedModel = String(saved?.model ?? "");
       setApiKey("");
       setEditing(null);
-      // 保存后自动跳到实际落库的标签页，避免"存了却在当前标签看不见"
       setKind(savedKind);
+      invalidateChannels();
       await load();
-      setSavedTip(`已保存到「${kindLabel(savedKind)}」通道：${savedName}${savedModel ? ` · 模型 ${savedModel}` : ""}`);
+      setSavedTip(`已保存「${savedName}」${savedModel ? ` · 默认模型 ${savedModel}` : ""}`);
     } catch (e) {
-      toastSticky({ tone: "err", text: `通道保存失败：${String(e)}（弹窗里的内容未落库，改完再点保存）` });
+      toastSticky({ tone: "err", text: `保存失败：${String(e)}（弹窗里的内容未落库，改完再点保存）` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 卡片详情显式保存：toast 写明存了哪个厂商；首次带 Key 保存后自动测一次 */
+  async function saveVendor(
+    p: ProviderConfig,
+    patch: Partial<ProviderConfig>,
+    plainKey?: string,
+    autoTest = false,
+  ) {
+    setBusy(true);
+    try {
+      const saved = await api.saveProvider({
+        ...p,
+        ...patch,
+        api_key_masked: plainKey ? undefined : p.api_key_masked,
+        ...(plainKey ? ({ api_key: plainKey } as unknown as Partial<ProviderConfig>) : {}),
+      });
+      invalidateChannels();
+      await load();
+      const name = String(saved?.name ?? p.name);
+      toastSticky({ tone: "ok", text: `已保存「${name}」的配置` });
+      if (autoTest && saved?.id) {
+        await test({ ...p, ...saved } as ProviderConfig);
+      }
+      // Base URL 有变化或首次配置成功 → 静默抓一次官方 logo（失败不弹错）
+      const newBase = String(patch.base_url ?? p.base_url ?? "").trim();
+      if (newBase) void fetchLogoFor(p, newBase);
+      return saved;
+    } catch (e) {
+      toastSticky({ tone: "err", text: `保存「${p.name}」失败：${String(e)}` });
+      return null;
     } finally {
       setBusy(false);
     }
@@ -144,8 +218,6 @@ export function useSettingsProviders() {
     try {
       const r = await api.testProvider(p.id);
       setResults((m) => ({ ...m, [p.id]: r }));
-      // 后端已把本次结果写回 provider_config（last_test_*），这里同步进 rows：
-      // 徽章立即按「本次结果」变，重新打开设置页时又能从持久化结果读回同样的结论。
       if (r.last_test_at !== undefined || r.last_test_ok !== undefined || r.last_test_msg !== undefined) {
         setRows((m) =>
           m.map((row) =>
@@ -169,14 +241,98 @@ export function useSettingsProviders() {
 
   async function remove(p: ProviderConfig) {
     const ok = await confirmAction({
-      title: "删除通道？",
+      title: "删除配置？",
       desc: `「${p.name}」删除后，已选它的操作会失去模型来源，不可恢复。`,
       confirmText: "删除",
       danger: true,
     });
     if (!ok) return;
     await api.deleteProvider(p.id);
+    invalidateChannels();
     await load();
+  }
+
+  /** 拉 /models（免费接口）；auto=true 表示粘完 Key 自动那一次 */
+  async function fetchModelsFor(p: ProviderConfig, plainKey?: string, auto = false) {
+    const base = String(p.base_url ?? "").trim();
+    if (!base) {
+      setModelMsg((m) => ({ ...m, [p.id]: "先填 Base URL" }));
+      return;
+    }
+    setModelFetching(p.id);
+    setModelMsg((m) => ({ ...m, [p.id]: "" }));
+    try {
+      const r = await api.fetchModels({
+        id: p.id,
+        base_url: base,
+        api_key: plainKey || undefined,
+        timeout_sec: Number(p.timeout_sec ?? 30),
+      });
+      if (r.ok) {
+        const models = r.models ?? [];
+        setFetchedModels((m) => ({ ...m, [p.id]: models }));
+        setModelMsg((m) => ({
+          ...m,
+          [p.id]: models.length > 0
+            ? `取到 ${models.length} 个模型，勾选常用的即可`
+            : "该厂商可能没开模型列表接口，可手动填模型名",
+        }));
+        if (auto) autoFetched.current.add(p.id);
+        await load(); // 读回 models_fetched_at 时间戳缓存
+      } else {
+        setModelMsg((m) => ({
+          ...m,
+          [p.id]: r.message || "模型列表拉取失败，可手动填模型名",
+        }));
+      }
+    } catch (e) {
+      setModelMsg((m) => ({ ...m, [p.id]: String(e) }));
+    } finally {
+      setModelFetching("");
+    }
+  }
+
+  /** 粘完 API Key 自动拉一次（每厂商每会话仅一次，之后手点「刷新模型列表」） */
+  function autoFetchAfterKey(p: ProviderConfig, plainKey: string) {
+    if (!plainKey.trim() || !String(p.base_url ?? "").trim()) return;
+    if (autoFetched.current.has(p.id)) return;
+    autoFetched.current.add(p.id);
+    void fetchModelsFor(p, plainKey, true);
+  }
+
+  /** 勾选常用模型 + 标默认（写 models_json 与 model 字段） */
+  async function saveCheckedModels(p: ProviderConfig, checked: string[], defaultModel?: string) {
+    const next = [...new Set(checked.filter((x) => x.trim()))];
+    const patch: Partial<ProviderConfig> = { models_json: JSON.stringify(next) };
+    if (defaultModel !== undefined) patch.model = defaultModel;
+    else if (next.length > 0 && !next.includes(String(p.model ?? ""))) patch.model = next[0];
+    await saveVendor(p, patch);
+  }
+
+  /** 静默抓官方 logo；失败不弹错不阻塞 */
+  async function fetchLogoFor(p: ProviderConfig, baseUrl = String(p.base_url ?? "")) {
+    const key = String(p.id || p.name || "custom");
+    if (!baseUrl.trim() || !isTauri()) return;
+    try {
+      const r = await api.logoFetch(key, baseUrl);
+      if (r.ok && r.path) setLogos((m) => ({ ...m, [key]: r.path }));
+    } catch {
+      /* 静默回落首字块 */
+    }
+  }
+
+  async function resetLogoFor(p: ProviderConfig) {
+    const key = String(p.id || p.name || "custom");
+    try {
+      await api.logoReset(key);
+      setLogos((m) => {
+        const next = { ...m };
+        delete next[key];
+        return next;
+      });
+    } catch {
+      /* 忽略 */
+    }
   }
 
   /** 弹窗内：测试连接（未保存也能测） */
@@ -243,8 +399,11 @@ export function useSettingsProviders() {
     kind, setKind, rows, setRows, loadError, setLoadError, savedTip, setSavedTip,
     editing, setEditing, apiKey, setApiKey, busy, setBusy, testing, setTesting, results, setResults,
     probing, setProbing, probeMsg, setProbeMsg, modelList, setModelList,
+    logos, modelFetching, setModelFetching, fetchedModels, modelMsg,
+    proxy, proxySaved, proxyWarn, proxyStatus, commitProxy, refreshProxyStatus,
     load, list, kindLabel, editKind, modelChoicesOf, quickSetModel, openEdit, switchKind,
-    save, test, remove, probeInModal, fetchModels,
+    save, saveVendor, test, remove, fetchModelsFor, autoFetchAfterKey, saveCheckedModels,
+    fetchLogoFor, resetLogoFor, probeInModal, fetchModels,
   };
 }
 

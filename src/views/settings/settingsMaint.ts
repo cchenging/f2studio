@@ -16,7 +16,7 @@ import {
   DAY_MS,
 } from "./shared";
 
-/** 本地维护：孤儿配音清理与图像通道参考图能力探测 */
+/** 本地维护：孤儿配音清理与图像模型参考图能力探测 */
 export function useSettingsMaint() {
   const [refProbe, setRefProbe] = useState<Record<string, string>>({});
   const [refBusy, setRefBusy] = useState("");
@@ -56,7 +56,7 @@ export function useSettingsMaint() {
     }
   }
 
-  /** 手动重新探测某图像通道是否支持参考图（edits） */
+  /** 手动重新探测某图像模型是否支持参考图（edits） */
   async function probeRef(id: string) {
     setRefBusy(id);
     try {

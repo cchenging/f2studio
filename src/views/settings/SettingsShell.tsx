@@ -23,7 +23,7 @@ const TAB_KEY = "f2studio.settings.tab";
 type Tab = "model" | "crew" | "role" | "glossary" | "storage" | "about";
 
 const TABS: { key: Tab; label: string; icon: typeof Users }[] = [
-  { key: "model", label: "模型通道", icon: SlidersHorizontal },
+  { key: "model", label: "模型配置", icon: SlidersHorizontal },
   { key: "crew", label: "岗位技能", icon: Users },
   { key: "role", label: "团队角色", icon: UserRoundCog },
   { key: "glossary", label: "项目词典", icon: BookMarked },

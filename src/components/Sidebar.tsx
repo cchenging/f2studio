@@ -30,7 +30,7 @@ export const WORKSPACES: {
   { key: "art", label: "资产库", hint: "资产库：场景与道具参考图", scope: "project", icon: Image },
   { key: "jobs", label: "任务", hint: "任务：渲染队列 / 台账 / 变更留痕", scope: "episode", icon: Sparkles },
   { key: "skills", label: "技能包", hint: "技能包：可复用的创作能力与团队技能包", scope: "global", icon: Wand2 },
-  { key: "settings", label: "设置", hint: "设置：模型通道与密钥", scope: "global", icon: Settings },
+  { key: "settings", label: "设置", hint: "设置：模型配置与密钥", scope: "global", icon: Settings },
 ];
 
 export function Sidebar({

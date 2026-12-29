@@ -123,7 +123,7 @@ export function PrepBasicInfo({
                 value={cfg.model_strategy}
                 onChange={(v) => onSaveCfg({ model_strategy: v })}
               />
-              <p className="text-micro leading-4 text-ink-500">决定自动制作时更看重质量还是速度；具体用哪个模型仍在「设置 → 模型通道」里管理。</p>
+              <p className="text-micro leading-4 text-ink-500">决定自动制作时更看重质量还是速度；具体用哪个模型仍在「设置 → 模型配置」里管理。</p>
               {noProvider ? (
                 <p className="text-micro leading-4 text-ink-500">还没有可用的文字模型：到「设置」配置</p>
               ) : null}

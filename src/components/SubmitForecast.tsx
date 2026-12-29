@@ -2,7 +2,7 @@
  * 提交前预告（阶段 4 · P0-2）。
  *
  * 一行小字，写在提交按钮旁边，回答「这次点下去会怎样」：
- *   会提交 N 条任务 · 通道名 · 模型 · 本地/按量
+ *   会提交 N 条任务 · 服务名 · 模型 · 本地/按量
  *
  * 为什么不做成弹窗：预告的价值在于「随手可见」。拦一道确认框只会让人条件反射点「确定」，
  * 反而比一行常驻小字更容易被忽略。真正需要确认的（重建分镜、覆盖产物）另有专门的确认流程。
@@ -18,7 +18,7 @@ import { useChannelBrief } from "../lib/channels";
 export function SubmitForecast({
   kind,
   tasks,
-  /** 任务单位，如「镜」「条」「集」；null 时只报通道不报数量 */
+  /** 任务单位，如「镜」「条」「集」；null 时只报服务不报数量 */
   unit = "条",
   /** 额外补充，如「含 3 条重试」 */
   note,
@@ -34,15 +34,15 @@ export function SubmitForecast({
 
   if (!ch.ok) {
     return (
-      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="通道配置读取失败，提交前建议先去「设置」确认">
-        <AlertTriangle size={11} className="shrink-0" /> 通道未知
+      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="模型配置读取失败，提交前建议先去「设置」确认">
+        <AlertTriangle size={11} className="shrink-0" /> 模型未知
       </span>
     );
   }
   if (ch.count === 0) {
     return (
-      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="这个类型还没有启用的通道，提交会失败">
-        <AlertTriangle size={11} className="shrink-0" /> 无可用通道
+      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="这个类型还没有启用的模型，提交会失败">
+        <AlertTriangle size={11} className="shrink-0" /> 无可用模型
       </span>
     );
   }
@@ -56,7 +56,7 @@ export function SubmitForecast({
       title={[
         countText ? `本次会提交 ${countText}任务` : "",
         `模型：${ch.label || "—"}`,
-        ch.count > 1 ? `另有 ${ch.count - 1} 条同类型通道未参与（按优先级取第一条）` : "",
+        ch.count > 1 ? `另有 ${ch.count - 1} 条同类型服务未参与（按优先级取第一条）` : "",
         ch.billing === "本地" ? "计费：本地运行（不产生云端费用）" : "计费：云端（具体费用以服务商账单为准，本工具不估算金额）",
         note ?? "",
       ]

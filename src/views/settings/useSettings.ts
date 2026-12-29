@@ -2,7 +2,7 @@
  * 设置页的状态与副作用（原 SettingsView 的全部逻辑原样搬出，只把组件改成 hook）。
  * 面板通过 props 拿这一个对象，不各自新增后端命令；分组切换只切可见性，状态因此不会丢。
  *
- * 2026-12-22 P3 拆分：本地偏好 / 模型通道 / 存储备份 / 本地维护四组各持自己的状态，
+ * 2026-12-22 P3 拆分：本地偏好 / 模型配置 / 存储备份 / 本地维护四组各持自己的状态，
  * 本文件只做装配与首次加载（返回键与顺序不变）。
  */
 import { useEffect } from "react";
@@ -68,6 +68,17 @@ export function useSettings() {
     setProbeMsg: providers.setProbeMsg,
     modelList: providers.modelList,
     setModelList: providers.setModelList,
+    logos: providers.logos,
+    modelFetching: providers.modelFetching,
+    setModelFetching: providers.setModelFetching,
+    fetchedModels: providers.fetchedModels,
+    modelMsg: providers.modelMsg,
+    proxy: providers.proxy,
+    proxySaved: providers.proxySaved,
+    proxyWarn: providers.proxyWarn,
+    proxyStatus: providers.proxyStatus,
+    commitProxy: providers.commitProxy,
+    refreshProxyStatus: providers.refreshProxyStatus,
     store: storage.store,
     setStore: storage.setStore,
     storeBusy: storage.storeBusy,
@@ -91,10 +102,16 @@ export function useSettings() {
     openEdit: providers.openEdit,
     switchKind: providers.switchKind,
     save: providers.save,
+    saveVendor: providers.saveVendor,
     test: providers.test,
     remove: providers.remove,
     probeInModal: providers.probeInModal,
     fetchModels: providers.fetchModels,
+    fetchModelsFor: providers.fetchModelsFor,
+    autoFetchAfterKey: providers.autoFetchAfterKey,
+    saveCheckedModels: providers.saveCheckedModels,
+    fetchLogoFor: providers.fetchLogoFor,
+    resetLogoFor: providers.resetLogoFor,
     changeRoot: storage.changeRoot,
     resetRoot: storage.resetRoot,
     openDir: storage.openDir,

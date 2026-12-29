@@ -15,12 +15,20 @@ export interface ProviderConfig extends Row {
   priority: number;
   enabled: number;
   extra?: string;
-  /** 最近一次通道测试的持久化结果（后端 provider_test / provider_probe 写回）。
+  /** 最近一次模型连接的持久化结果（后端 provider_test / provider_probe 写回）。
    *  last_test_ok 是 1 / 0；null / 缺省 = 从未测过。last_test_at 是本机时间串，
    *  可能已经很旧——前端必须按「超过 7 天降级为过期」处理，不能当永久绿灯。 */
   last_test_at?: string;
   last_test_ok?: number;
   last_test_msg?: string;
+  /** 勾选的常用模型 id 数组（JSON 字符串）；为空时下拉回落全列表 */
+  models_json?: string;
+  /** 上次 /models 拉取结果缓存（JSON 字符串，ModelInfo[]） */
+  models_cache_json?: string;
+  /** 上次 /models 拉取时间（本机时间串），用于「上次获取 x 天前」 */
+  models_fetched_at?: string;
+  /** 每厂商代理覆盖：auto（默认）/ direct / proxy */
+  proxy_mode?: "auto" | "direct" | "proxy";
 }
 
 export interface ModelInfo {

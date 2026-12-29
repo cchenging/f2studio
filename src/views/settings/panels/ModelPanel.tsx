@@ -1,119 +1,140 @@
-import { useEffect, useState } from "react";
-import { Activity, Copy, DatabaseBackup, FolderOpen, HardDrive, Loader2, Plus, RotateCcw, Settings2, Trash2 } from "lucide-react";
-import { Badge, Button, Card, EmptyState, Field, Input, Modal, SectionTitle, toastSticky } from "../../../components/ui";
-import { api, isTauri, type BackupResult, type ModelInfo, type ProviderConfig, type ProviderKind, type StorageInfo } from "../../../lib/api";
-import { cn, fmtSize } from "../../../lib/utils";
-import { KINDS, VENDORS, dirOf, healthOf, isLocalUrl, parseTestAt, testWhenText } from "../shared";
-import type { SettingsApi } from "../useSettings";
-import { FoldNote } from "../FoldNote";
+import { useState } from "react";
+import { ChevronDown, ChevronRight, Globe2 } from "lucide-react";
+import { Card } from "../../../components/ui";
+import { cn } from "../../../lib/utils";
+import { KINDS } from "../shared";
 import { SaveState } from "../SaveState";
-import { applyProxyPref, loadProxyPref, saveProxyPref, type ProxyPref } from "../../../lib/netProxy";
+import type { SettingsApi } from "../useSettings";
 import { ProviderSection } from "./ProviderSection";
-import { ProviderModal } from "./ProviderModal";
 
-/** 模型通道组：配置总览 + 网络代理 + 通道区 + 通道弹窗 */
+/** 模型配置：分类 tab + 厂商卡片墙 + 底部「高级设置」折叠（智能直连与域名学习状态） */
 export function ModelPanel({ s }: { s: SettingsApi }) {
-  const {
-  rows,
-  load,
-  } = s;
+  const { kind, setKind, rows, proxy, proxySaved, proxyWarn, commitProxy, proxyStatus } = s;
+  const [advOpen, setAdvOpen] = useState(false);
+  const [urlDraft, setUrlDraft] = useState(proxy.url);
+  const meta = KINDS.find((k) => k.key === kind)!;
 
-  // 网络代理：默认直连，只有显式开启并填地址才走代理（存 localStorage + 推给后端）
-  const [proxy, setProxy] = useState<ProxyPref>(() => loadProxyPref());
-  const [proxySaved, setProxySaved] = useState(false);
-  const [proxyWarn, setProxyWarn] = useState("");
-  useEffect(() => {
-    void applyProxyPref(proxy);
-    // 只在挂载时把已存偏好推一次，避免每次渲染都发命令
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const commitProxy = (next: ProxyPref) => {
-    setProxy(next);
-    const r = saveProxyPref(next);
-    setProxySaved(r.ok);
-    setProxyWarn(r.ok ? "" : r.warn ?? "保存失败");
-    void applyProxyPref(next);
+  const commit = (next: typeof proxy) => {
+    setUrlDraft(next.url);
+    void commitProxy(next);
   };
 
   return (
     <div className="flex flex-col gap-4">
-      {/* ── 配置总览：一眼看清「几类通道各配了几条、哪类还是空的」── */}
-      <Card className="space-y-2 rounded-card p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Settings2 size={14} className="text-ink-400" />
-          <span className="text-body font-semibold text-ink-100">配置总览</span>
-          <span className="text-micro text-ink-500">
-            共 {rows.length} 条通道 · 已启用 {rows.filter((r) => Number(r.enabled)).length} 条
-          </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto h-6 shrink-0 px-2 text-micro"
-            onClick={() => void load()}
-            title="重新读取通道列表"
-          >
-            刷新
-          </Button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {KINDS.map((k) => {
-            const mine = rows.filter((r) => r.kind === k.key);
-            const on = mine.filter((r) => Number(r.enabled)).length;
-            const missing = mine.length === 0;
-            return (
-              <div
-                key={k.key}
-                className={cn(
-                  "rounded-md px-2 py-2",
-                  missing ? "bg-amber-500/10" : "bg-ink-950/40",
-                )}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-micro font-medium text-ink-200">{k.label}</span>
-                  {missing ? <Badge tone="warn">缺</Badge> : <Badge tone="ok">{on}/{mine.length}</Badge>}
-                </div>
-                <div className="mt-0.5 truncate text-micro text-ink-600">
-                  {missing ? "还没配置，相关功能会跑不动" : mine.map((m) => m.model || m.name).join(" · ").slice(0, 40)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-
-      {/* 网络代理：默认直连，开关 + 地址 + 一句说明 */}
-      <Card className="space-y-2 rounded-card p-5">
-        <div className="flex h-10 flex-wrap items-center gap-2">
-          <span className="text-body font-medium text-ink-200">网络代理</span>
-          <button
-            type="button"
-            aria-pressed={proxy.enabled}
-            onClick={() => commitProxy({ ...proxy, enabled: !proxy.enabled })}
-            title={proxy.enabled ? "当前启用：出图 / 生视频请求走下面的代理" : "当前未启用：所有请求直连"}
-            className={
-              "f2-focus flex h-6 items-center rounded-tag px-2 text-micro leading-none transition-colors " +
-              (proxy.enabled ? "bg-ember-500/15 text-ember-300" : "bg-ink-800 text-ink-400 hover:text-ink-200")
-            }
-          >
-            {proxy.enabled ? "已启用" : "未启用"}
-          </button>
-          <input
-            value={proxy.url}
-            onChange={(e) => setProxy({ ...proxy, url: e.target.value })}
-            onBlur={() => commitProxy(proxy)}
-            placeholder="例如 127.0.0.1:7897"
-            title="代理地址：支持 host:port 或 http://host:port"
-            className="h-6 w-[200px] rounded bg-ink-950/60 px-2 font-mono text-micro text-ink-200 outline-none focus:ring-1 focus:ring-ember-500/40"
-          />
-          <span className="ml-auto">
-            <SaveState saved={proxySaved} error={proxyWarn} />
-          </span>
-        </div>
-        <FoldNote text="默认直连：不读系统代理，也不读 HTTPS_PROXY 等环境变量。只有这里开启并填了地址时，出图 / 生视频 / 语音请求才走该代理；地址只存在本机，日志里只写「是否启用」，不写地址。" />
-      </Card>
+      {/* 分类 tab：人话 hint，点一下换一类模型的厂商卡片墙 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {KINDS.map((k) => {
+          const on = k.key === kind;
+          const n = rows.filter((r) => r.kind === k.key && Number(r.enabled) !== 0).length;
+          return (
+            <button
+              key={k.key}
+              type="button"
+              onClick={() => setKind(k.key)}
+              aria-pressed={on}
+              title={k.hint}
+              className={cn(
+                "f2-focus flex items-center gap-1.5 rounded-md px-3 py-2 text-body font-medium transition-colors",
+                on ? "bg-ink-850 text-ink-100 ring-1 ring-ember-500/30" : "text-ink-500 hover:bg-ink-850/60 hover:text-ink-200",
+              )}
+            >
+              {k.label}
+              <span className={cn("rounded px-1 text-micro", n > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-ink-800 text-ink-500")}>
+                {n}
+              </span>
+            </button>
+          );
+        })}
+        <span className="ml-auto text-micro text-ink-500">{meta.hint}</span>
+      </div>
 
       <ProviderSection s={s} />
-      <ProviderModal s={s} />
+
+      {/* 底部「高级设置」：默认收起，网络代理与智能直连都在这里，不占主界面 */}
+      <div className="rounded-md border border-ink-800/70" data-f2-advanced-settings="1">
+        <button
+          type="button"
+          className="f2-focus flex w-full items-center gap-1.5 rounded-md px-3 py-2.5 text-left text-body text-ink-300 hover:bg-ink-850"
+          aria-expanded={advOpen}
+          onClick={() => setAdvOpen((v) => !v)}
+        >
+          {advOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <Globe2 size={14} className="text-ink-400" />
+          <span>高级设置</span>
+          <span className="text-micro text-ink-500">智能直连与网络路线（默认收起）</span>
+        </button>
+        {advOpen ? (
+          <div className="space-y-3 px-3 pb-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-micro font-medium text-ink-300">代理地址</span>
+              <input
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                onBlur={() => {
+                  const url = urlDraft.trim();
+                  commit({ ...proxy, url, enabled: !!url, smart: !!url ? true : proxy.smart });
+                }}
+                placeholder="例如 127.0.0.1:7897"
+                title="代理地址只存在本机，日志里只写是否用了代理"
+                className="h-7 w-[240px] rounded bg-ink-950/60 px-2 font-mono text-micro text-ink-200 outline-none focus:ring-1 focus:ring-ember-500/40"
+              />
+              <label className="flex items-center gap-1.5 text-micro text-ink-300">
+                <input
+                  type="checkbox"
+                  checked={proxy.enabled}
+                  onChange={(e) => commit({ ...proxy, enabled: e.target.checked, smart: e.target.checked ? true : proxy.smart })}
+                  className="accent-ember-500"
+                />
+                启用代理
+              </label>
+              <label className="flex items-center gap-1.5 text-micro text-ink-300" title="首次请求先直连，网络层失败自动用代理重试一次，并按域名记住结果">
+                <input
+                  type="checkbox"
+                  checked={proxy.smart}
+                  onChange={(e) => commit({ ...proxy, smart: e.target.checked })}
+                  className="accent-ember-500"
+                />
+                智能直连：先直连，失败自动转代理
+              </label>
+              <span className="ml-auto">
+                <SaveState saved={proxySaved} error={proxyWarn} />
+              </span>
+            </div>
+
+            <Card className="space-y-2 rounded-md p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-micro font-medium text-ink-300">已学习的域名路线</span>
+                <span className="text-micro text-ink-500">
+                  {proxyStatus?.enabled ? (proxyStatus.smart ? "智能直连已开启" : "固定走代理") : "当前未启用代理"}
+                </span>
+              </div>
+              {proxyStatus?.learned?.length ? (
+                <div className="flex flex-wrap gap-1.5" data-f2-proxy-learned="1">
+                  {proxyStatus.learned.map((x) => (
+                    <span
+                      key={x.domain}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-micro",
+                        x.mode === "代理" ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300",
+                      )}
+                      title={`域名 ${x.domain}：${x.mode}`}
+                    >
+                      {x.domain} · {x.mode}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-micro text-ink-500">
+                  还没有学习记录：开启代理后，首次访问会自动记住每个域名适合直连还是代理（重启保留）。
+                </div>
+              )}
+              <div className="text-micro leading-5 text-ink-500">
+                每个厂商可在卡片详情里单独选「自动 / 强制直连 / 强制代理」。地址只存本机，日志只记是否用了代理，不记地址。
+              </div>
+            </Card>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

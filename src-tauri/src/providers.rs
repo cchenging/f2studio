@@ -3,6 +3,7 @@
 use crate::db::{self, Db};
 use crate::dpapi;
 use serde_json::{json, Map, Value};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tauri::State;
 
@@ -199,22 +200,8 @@ fn model_urls(base: &str) -> Vec<String> {
     out
 }
 
-fn build_client(timeout: Duration, local: bool) -> Result<reqwest::Client, String> {
-    let mut b = reqwest::Client::builder()
-        .timeout(timeout)
-        .user_agent("F2Studio/0.1 (+tauri)");
-    // 本地服务（magpie / Ollama / ComfyUI 等）不走系统代理，避免 127.0.0.1 被代理劫持
-    if local {
-        b = b.no_proxy();
-    } else if std::env::var("F2_NO_PROXY").is_err() {
-        // 远端通道复用出图侧的代理探测：reqwest 默认不读系统代理，直连海外端点会挂到超时
-        if let Some(p) = crate::media::proxy_url() {
-            if let Ok(proxy) = reqwest::Proxy::all(p.as_str()) {
-                b = b.proxy(proxy);
-            }
-        }
-    }
-    b.build().map_err(|e| format!("HTTP 客户端创建失败: {e}"))
+fn build_client(timeout: Duration, _local: bool) -> Result<crate::smart_proxy::SmartClient, String> {
+    crate::smart_proxy::SmartClient::build(timeout)
 }
 
 /// 解析各家 /models 返回：兼容 OpenAI(data[])、Ollama(models[])、扁平数组三种形态。
@@ -265,7 +252,7 @@ async fn fetch_models(base: &str, api_key: &str, timeout: Duration) -> Result<(S
         if !api_key.is_empty() {
             req = req.bearer_auth(api_key);
         }
-        match req.send().await {
+        match client.send(req).await {
             Ok(resp) => {
                 let status = resp.status();
                 let text = resp.text().await.unwrap_or_default();
@@ -353,7 +340,7 @@ async fn chat_probe(
         req = req.header("Authorization", format!("Bearer {}", api_key.trim()));
     }
     let started = Instant::now();
-    match req.send().await {
+    match client.send(req).await {
         Ok(resp) => {
             let code = resp.status().as_u16();
             if resp.status().is_success() {
@@ -636,25 +623,50 @@ pub async fn provider_models(
     api_key: Option<String>,
     timeout_sec: Option<u64>,
 ) -> Result<Value, String> {
+    let id = id.filter(|s| !s.trim().is_empty());
     let (base, key, tmo, _model) =
-        resolve_entry(&state, id, base_url, api_key, timeout_sec, None)?;
+        resolve_entry(&state, id.clone(), base_url, api_key, timeout_sec, None)?;
     let started = Instant::now();
     let base = norm_base(&base);
     if base.is_empty() {
         return Ok(json!({ "ok": false, "message": "先填 Base URL", "models": [], "latency_ms": 0 }));
     }
     if base.starts_with("local://") {
-        return Ok(json!({ "ok": false, "message": "本地进程通道没有模型列表接口", "models": [], "latency_ms": 0 }));
+        return Ok(json!({ "ok": false, "message": "本地服务没有模型列表接口", "models": [], "latency_ms": 0 }));
     }
     let timeout = Duration::from_secs(tmo.clamp(5, 120).min(25));
     match fetch_models(&base, &key, timeout).await {
         Ok((url, models)) => {
             let n = models.len();
+            let at = db::now_iso();
+            // 带时间戳缓存：界面可显示「上次获取 x 天前」，勾选 spared 后无需反复拉全表
+            if let Some(rid) = id.as_deref() {
+                let write = || -> Result<(), String> {
+                    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+                    if db::prepare_provider_row(&conn, rid)?.is_none() {
+                        return Ok(());
+                    }
+                    db::upsert(
+                        &conn,
+                        "provider_config",
+                        &json!({
+                            "id": rid,
+                            "models_cache_json": serde_json::to_string(&models).unwrap_or_default(),
+                            "models_fetched_at": at,
+                        }),
+                    )?;
+                    Ok(())
+                };
+                if let Err(e) = write() {
+                    crate::storage::log_line(&format!("模型列表缓存写回失败（{rid}）：{e}"));
+                }
+            }
             Ok(json!({
                 "ok": true,
                 "message": format!("从 {} 取到 {n} 个模型", crate::redact::redact(&url)),
                 "url": url,
                 "models": models,
+                "fetched_at": at,
                 "latency_ms": started.elapsed().as_millis() as u64
             }))
         }
@@ -665,6 +677,110 @@ pub async fn provider_models(
             "latency_ms": started.elapsed().as_millis() as u64
         })),
     }
+}
+
+/// 厂商 logo 文件目录：<数据根目录>/assets/provider_logos/<key>.<ext>
+fn logo_dir() -> PathBuf {
+    crate::storage::current_root()
+        .join("assets")
+        .join("provider_logos")
+}
+
+fn logo_key(key: &str) -> String {
+    let s: String = key
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    if s.is_empty() { "custom".into() } else { s }
+}
+
+fn origin_of_base(base: &str) -> String {
+    let s = base.trim();
+    let Some(rest) = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")) else {
+        return String::new();
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() { String::new() } else { format!("https://{host}") }
+}
+
+fn sniff_logo(bytes: &[u8]) -> Option<(&'static str, String)> {
+    if bytes.len() < 16 {
+        return None;
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some((".png", "png".into()));
+    }
+    if bytes.starts_with(b"\x00\x00\x01\x00") {
+        return Some((".ico", "ico".into()));
+    }
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]).to_ascii_lowercase();
+    if head.contains("<svg") || head.contains("image/svg+xml") {
+        return Some((".svg", "svg".into()));
+    }
+    if bytes.starts_with(b"\xff\xd8\xff") {
+        return Some((".jpg", "jpg".into()));
+    }
+    None
+}
+
+/// Base URL 配通后静默抓官方 logo：依次试 /favicon.ico → /logo.svg → /logo.png。
+/// 成功存 assets/provider_logos/<key>.<ext> 并返回文件路径；失败静默回落首字块，不弹错不阻塞。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn provider_logo_fetch(key: String, base_url: String) -> Result<Value, String> {
+    let origin = origin_of_base(&base_url);
+    if origin.is_empty() {
+        return Ok(json!({ "ok": false, "path": "" }));
+    }
+    let dir = logo_dir();
+    let safe = logo_key(&key);
+    // 先清掉该厂商旧后缀，避免换地址后残留旧图
+    for ext in [".png", ".ico", ".svg", ".jpg"] {
+        let old = dir.join(format!("{safe}{ext}"));
+        let _ = std::fs::remove_file(old);
+    }
+    let client = build_client(Duration::from_secs(8), false)?;
+    for path in ["/favicon.ico", "/logo.svg", "/logo.png"] {
+        let url = format!("{origin}{path}");
+        if let Ok(resp) = client.send(client.get(&url)).await {
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(bytes) = resp.bytes().await else { continue };
+            if let Some((ext, kind)) = sniff_logo(&bytes) {
+                if std::fs::create_dir_all(&dir).is_err() {
+                    return Ok(json!({ "ok": false, "path": "" }));
+                }
+                let dest = dir.join(format!("{safe}{ext}"));
+                if std::fs::write(&dest, &bytes).is_ok() {
+                    crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
+                    return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
+                }
+            }
+        }
+    }
+    Ok(json!({ "ok": false, "path": "" }))
+}
+
+/// 「重置为首字块」：删掉该厂商已抓取的 logo 文件
+#[tauri::command(rename_all = "snake_case")]
+pub fn provider_logo_reset(key: String) -> Result<bool, String> {
+    let dir = logo_dir();
+    let safe = logo_key(&key);
+    let mut removed = false;
+    for ext in [".png", ".ico", ".svg", ".jpg"] {
+        let p = dir.join(format!("{safe}{ext}"));
+        if p.exists() && std::fs::remove_file(&p).is_ok() {
+            removed = true;
+        }
+    }
+    Ok(removed)
 }
 
 /// 预留：按优先级取启用通道（当前前端自带通道选择逻辑，此函数暂未接线，先保留能力）。

@@ -35,10 +35,31 @@ export const provider = {
    */
   backupProject: () => invoke<BackupResult>("project_backup"),
 
-  /** 显式设置网络代理（默认直连；关掉即直连，下一次请求生效） */
+  /** 显式设置代理（默认直连；关掉即直连，下一次请求生效） */
   netProxySet: (enabled: boolean, url?: string | null) =>
     invoke<{ ok: boolean; enabled: boolean }>("net_proxy_set", {
       enabled,
       url: url ?? null,
     }),
+  /** 智能代理：配置地址 + 开关「智能直连」+ 读取各域名学习状态 */
+  smartProxyStatus: () =>
+    invoke<{
+      ok: boolean;
+      enabled: boolean;
+      smart: boolean;
+      url_configured: boolean;
+      learned: { domain: string; mode: "直连" | "代理" }[];
+    }>("smart_proxy_status"),
+  smartProxySet: (enabled: boolean, url: string | null, smart: boolean) =>
+    invoke<{
+      ok: boolean;
+      enabled: boolean;
+      smart: boolean;
+      url_configured: boolean;
+      learned: { domain: string; mode: "直连" | "代理" }[];
+    }>("smart_proxy_set", { enabled, url, smart }),
+  /** 配通 Base URL 后静默抓官方 logo（失败静默回落首字块） */
+  logoFetch: (key: string, base_url: string) =>
+    invoke<{ ok: boolean; path: string; kind?: string }>("provider_logo_fetch", { key, base_url }),
+  logoReset: (key: string) => invoke<boolean>("provider_logo_reset", { key }),
 };

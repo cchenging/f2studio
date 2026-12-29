@@ -4,11 +4,11 @@
  */
 import type { ProviderConfig, ProviderKind } from "../../lib/api";
 
-export const KINDS: { key: ProviderKind; label: string; hint: string }[] = [
-  { key: "text", label: "文本", hint: "剧本、大纲、提示词润色" },
-  { key: "image", label: "图像", hint: "镜头出图：纯文字出图，不吃参考图" },
-  { key: "video", label: "视频", hint: "图生视频，单段 ≤12 秒" },
-  { key: "tts", label: "语音", hint: "配音合成，需可商用音色" },
+export const KINDS: { key: ProviderKind; label: string; hint: string; badge: string }[] = [
+  { key: "text", label: "文本", hint: "写大纲、剧本、改提示词，就用这一类模型", badge: "文" },
+  { key: "image", label: "图像", hint: "按文字描述画镜头画面，暂时不吃参考图", badge: "图" },
+  { key: "video", label: "视频", hint: "把画面变成动态镜头，单段不超过 12 秒", badge: "视频" },
+  { key: "tts", label: "语音", hint: "给角色配音，请选可商用的音色服务", badge: "语音" },
 ];
 
 /** 常用厂商预设：选中即回填 base_url 与默认模型，只需再补 API Key */
@@ -136,7 +136,7 @@ export function isLocalUrl(base?: string): boolean {
   return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]|host\.docker\.internal)(:\d+)?(\/|$)/.test(u);
 }
 
-/** 取某个通道的绝对目录（用于「打开数据库目录」），Windows 反斜杠 */
+/** 取某个数据目录（用于「打开数据库目录」），Windows 反斜杠 */
 export function dirOf(p?: string): string {
   const s = String(p ?? "");
   const i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
@@ -153,12 +153,12 @@ export interface Health {
 }
 
 /**
- * 通道健康四态。依据三个真实来源，按「证据新鲜度」排序：
+ * 连接状态四态。依据三个真实来源，按「证据新鲜度」排序：
  *   ① ProviderConfig.api_key_masked —— 有没有填 Key（后端 providers.rs 只回显尾号的 mask 串）
  *   ② 本次运行内 testProvider() 的返回值 —— 本次会话刚测出来的结果（最新证据）
  *   ③ provider_config.last_test_at / last_test_ok / last_test_msg —— 后端持久化的上次测试结论
  *
- * ③ 是「旧证据」：测试通过只代表那一刻这条通道是通的，之后可能改了 Key、欠费、服务下线。
+ * ③ 是「旧证据」：测试通过只代表那一刻这个服务是通的，之后可能改了 Key、欠费、服务下线。
  * 所以持久化结果不能变成永久绿灯——超过 STALE_DAYS 天一律降级为「已过期」，
  * 提示用户重测；徽章 title 里永远写明「什么时候测的、当时的原话是什么」。
  *
@@ -194,7 +194,7 @@ export function healthOf(p: ProviderConfig, r?: { ok: boolean; message: string; 
       state: "nokey",
       label: "缺密钥",
       tone: "err",
-      why: `「${p.name}」是按量通道但没有填 API Key，生成时会在鉴权处直接失败；点「编辑」补 Key`,
+      why: `「${p.name}」需要 API Key，还没填；生成时会因鉴权失败，点「配置」补上 Key`,
     };
   }
   // ② 本次会话刚测过：用最新结果
@@ -203,11 +203,11 @@ export function healthOf(p: ProviderConfig, r?: { ok: boolean; message: string; 
       state: "ok",
       label: "可用",
       tone: "ok",
-      why: `本次测试连接通过（${r.latency_ms}ms）${local ? " · 本地通道，不产生按量费用" : ""}`,
+      why: `本次连接通过（${r.latency_ms}ms）${local ? " · 本地服务，不产生按量费用" : ""}`,
     };
   }
   if (r && !r.ok) {
-    return { state: "fail", label: "不通", tone: "err", why: `本次测试连接失败：${r.message}。补好配置后点「测试连接」重测` };
+    return { state: "fail", label: "不通", tone: "err", why: `本次连接失败：${r.message}。补好配置后保存会再测一次` };
   }
 
   // ③ 持久化结果：后端 last_test_* 写回的那次结论（重启后依然在）
@@ -224,10 +224,10 @@ export function healthOf(p: ProviderConfig, r?: { ok: boolean; message: string; 
       label: stale ? `上次可用 · 已过期${ageDays === null ? "" : ` ${ageDays} 天`}` : "上次可用",
       tone: stale ? "warn" : "ok",
       why:
-        `${histMsg || "上次测试连接通过"}${when ? ` · 测试时间 ${when}` : " · 没有记录测试时间"}` +
+        `${histMsg || "上次连接通过"}${when ? ` · 测试时间 ${when}` : " · 没有记录测试时间"}` +
         (stale
-          ? `。超过 ${STALE_DAYS} 天视为过期证据，点「测试连接」重新确认`
-          : `。这是持久化的上次结果，点「测试连接」可刷新`),
+          ? `。超过 ${STALE_DAYS} 天视为过期证据，保存配置时会再测一次`
+          : `。这是上次保存时的连接结果`),
     };
   }
   if (hist === 0) {
@@ -236,16 +236,16 @@ export function healthOf(p: ProviderConfig, r?: { ok: boolean; message: string; 
       label: "不通",
       tone: "err",
       why:
-        `上次测试失败${when ? `（${when}）` : ""}：${histMsg || "原因未记录"}。` +
-        (stale ? "这条失败证据已经过期，补好配置后点「测试连接」重测" : "补好配置后点「测试连接」重测"),
+        `上次连接失败${when ? `（${when}）` : ""}：${histMsg || "原因未记录"}。` +
+        (stale ? "这条失败证据已经过期，补好配置后保存会重测" : "补好配置后保存会重测"),
     };
   }
   // ④ 既没本次结果、也没有持久化结果 = 从未测过
   return {
     state: "untested",
-    label: "未测",
+    label: "待验证",
     tone: "warn",
-    why: "还没有测过这个通道：既没有本次会话的测试结果，库里也没有上次测试的记录——点「测试连接」可确认是否真的能用",
+    why: "还没有测过这个服务：既没有本次会话的结果，库里也没有上次测试记录——首次保存后会自动测一次",
   };
 }
 

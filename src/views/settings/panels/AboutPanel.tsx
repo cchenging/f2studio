@@ -1,7 +1,7 @@
 /**
  * 关于组（设置页 §2/§6）：版本与运行时、数据库路径、打开目录、恢复默认。
  *
- * 「恢复默认」只清前端 f2studio.* 偏好：不动模型通道 Key，也不动项目数据 ——
+ * 「恢复默认」只清前端 f2studio.* 偏好：不动模型配置 Key，也不动项目数据 ——
  * 这句话必须写在确认条上；执行后逐 key 显示结果，部分失败也如实说。
  */
 import { useState } from "react";
@@ -119,10 +119,10 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
 
       <Card className="space-y-2 rounded-card p-5">
         {[
-          { t: "Key 仅尾号显示", d: "通道 API Key 在界面只回显尾号，完整值不出现在任何页面" },
+          { t: "Key 仅尾号显示", d: "模型服务的 API Key 在界面只回显尾号，完整值不出现在任何页面" },
           { t: "路径不显示", d: "库与素材只给「软件目录的 data 文件夹 / 用户数据目录」这类定性描述" },
           { t: "代理地址脱敏", d: "日志只写「代理：未启用 / 已启用」，不写代理地址本身" },
-          { t: "导出不含 Key", d: "可移植工程导出副本已清空所有通道的 API Key" },
+          { t: "导出不含 Key", d: "可移植工程导出副本已清空所有模型服务的 API Key" },
           { t: "日志不含敏感", d: "日志不落 Key、不落带 query 的完整 URL、不落绝对路径" },
         ].map((row) => (
           <div key={row.t} className="flex items-start gap-2">
@@ -145,7 +145,7 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
           <FileArchive size={18} strokeWidth={1.5} className="text-ink-400" />
           <span className="text-body font-medium text-ink-200">诊断包</span>
           <span className="text-micro text-ink-500">
-            日志尾部 2000 行 + 版本与库概况 + 脱敏通道清单 + 最近 20 条失败任务
+            日志尾部 2000 行 + 版本与库概况 + 脱敏模型配置清单 + 最近 20 条失败任务
           </span>
           <span className="ml-auto flex items-center gap-2">
             {diagCopied ? (
@@ -161,7 +161,7 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
         </div>
 
         <p className="text-micro leading-4 text-ink-500">
-          压缩包写到数据目录的 diagnostics 文件夹。不含 API Key 原文：通道配置只留尾号与主机，日志逐行抹掉凭据与 URL 路径参数。生成后自动把路径复制到剪贴板。
+          压缩包写到数据目录的 diagnostics 文件夹。不含 API Key 原文：模型配置只留尾号与主机，日志逐行抹掉凭据与 URL 路径参数。生成后自动把路径复制到剪贴板。
         </p>
 
         {diag ? (
@@ -181,7 +181,7 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-ink-500">
               <span>共 {fmtSize(diag.bytes)}</span>
               <span>日志 {diag.log_lines} 行</span>
-              <span>通道 {diag.providers} 个</span>
+              <span>模型服务 {diag.providers} 个</span>
               <span>失败任务 {diag.failed_jobs} 条</span>
               <span className="text-ink-600">{diag.entries.map((e) => e.name).join(" / ")}</span>
             </div>
@@ -195,7 +195,7 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
         ) : null}
       </Card>
 
-      <SectionTitle extra={<span className="text-micro text-ink-500">只清前端偏好，不动通道与项目数据</span>}>
+      <SectionTitle extra={<span className="text-micro text-ink-500">只清前端偏好，不动模型配置与项目数据</span>}>
         恢复默认
       </SectionTitle>
 

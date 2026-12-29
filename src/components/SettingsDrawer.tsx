@@ -2,7 +2,7 @@
  * 2026-12-29 导航重构：项目工作区右上角「⚙ 设置」右侧抽屉（约 420px）。
  *
  * 只放两件：
- *   1. 模型通道选择（图 / 视频 / 配音 / 合成，即 KINDS 四类）——复用 `SettingsShell` 同一份数据源
+ *   1. 模型配置（图 / 视频 / 配音 / 合成，即 KINDS 四类）——复用 `SettingsShell` 同一份数据源
  *      （`useSettings()`，与 PG-10 完整设置页是同一组后端命令 / 同一份本地存储；本组件不另存偏好，
  *      不新增后端命令，禁止双份状态）；
  *   2. 项目参数：风格（project.config_json.style_key + style_prompt）、视频比例（project.config_json.aspect_ratio）
@@ -152,11 +152,11 @@ export function SettingsDrawer({
 
         {/* 抽屉体 */}
         <div className="f2-thin-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3">
-          {/* 1. 模型通道选择（图 / 视频 / 配音 / 合成）——数据与 PG-10 同一份 */}
+          {/* 1. 模型配置（图 / 视频 / 配音 / 合成）——数据与 PG-10 同一份 */}
           <section>
             <div className="mb-2 flex items-center gap-1.5">
               <SlidersHorizontal size={14} strokeWidth={1.5} className="text-ink-400" />
-              <span className="text-body font-medium text-ink-200">模型通道选择</span>
+              <span className="text-body font-medium text-ink-200">模型配置</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               {KINDS.map((k) => {
@@ -173,7 +173,7 @@ export function SettingsDrawer({
                       }
                       onOpenFull();
                     }}
-                    title={`${k.label}通道：${m.on}/${m.count} 启用${m.bad > 0 ? `，${m.bad} 条有问题` : ""}（点击打开完整设置管理）`}
+                    title={`${k.label}模型：${m.on}/${m.count} 启用${m.bad > 0 ? `，${m.bad} 条有问题` : ""}（点击打开完整设置管理）`}
                     className="f2-focus flex flex-col items-start gap-1 rounded-ctl bg-ink-900 px-2.5 py-2 text-left transition-colors hover:bg-ink-850"
                   >
                     <span className="flex w-full items-center gap-1.5">
@@ -198,7 +198,7 @@ export function SettingsDrawer({
               })}
             </div>
             <p className="mt-2 text-micro text-ink-600">
-              与「设置 → 模型通道」同一份数据；新增 / 改密钥 / 测连接请在完整设置里操作。
+              与「设置 → 模型配置」同一份数据；新增 / 改密钥 / 测连接请在完整设置里操作。
             </p>
           </section>
 

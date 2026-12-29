@@ -83,7 +83,7 @@ export default function App() {
             onClick={openSettingsDrawer}
             aria-haspopup="dialog"
             aria-expanded={settingsDrawerOpen}
-            title="项目设置抽屉：模型通道 / 项目参数（与设置页同一份数据）"
+            title="项目设置抽屉：模型配置 / 项目参数（与设置页同一份数据）"
             className="f2-focus inline-flex h-7 items-center gap-1 rounded-tag border border-[var(--f2-glass-line)] px-2 text-micro text-[var(--f2-t3)] transition-colors hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
           >
             <SettingsIcon size={13} strokeWidth={1.5} />

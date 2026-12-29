@@ -157,7 +157,7 @@ async function buildPreview() {
       source = rows.length > 0 ? "本地规则兜底（提示词较粗，建议改用模型拆镜）" : "";
     }
     if (rows.length === 0) {
-      await notify("模型与本地规则都没拆出镜头，请检查正文格式或模型通道。");
+      await notify("模型与本地规则都没拆出镜头，请检查正文格式或模型配置。");
       return;
     }
     setPreviewSrc(source);
