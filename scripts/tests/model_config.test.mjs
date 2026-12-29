@@ -20,8 +20,9 @@ test("命名与结构：设置页「模型通道」全部改名「模型配置�
   assert.ok(panel.includes("智能直连：先直连，失败自动转代理"), "智能直连开关应存在");
   assert.ok(panel.includes("已学习的域名路线"), "域名路线状态应存在");
   assert.ok(!strip(panel).includes("网络代理"), "主界面不应再放顶部网络代理整块");
-  const drawer = read("src/components/SettingsDrawer.tsx");
-  assert.ok(!drawer.includes("模型通道"), "抽屉也不应残留模型通道");
+  const app = read("src/App.tsx");
+  assert.ok(!app.includes("SettingsDrawer"), "抽屉已撤掉，不应再引用");
+  assert.ok(!fs.existsSync(path.join(root, "src/components/SettingsDrawer.tsx")), "SettingsDrawer.tsx 应已删除");
 });
 
 test("厂商卡片墙：三态状态点、logo 首字块、就地展开、三步配置", () => {
@@ -30,8 +31,42 @@ test("厂商卡片墙：三态状态点、logo 首字块、就地展开、三步
     assert.ok(ps.includes(k), `ProviderSection 缺少 ${k}`);
   }
   assert.ok(!ps.includes("<Modal"), "卡片详情不应弹窗");
-  const pm = read("src/components/SettingsDrawer.tsx");
-  assert.ok(pm.includes("打开完整设置"), "抽屉应保留完整设置入口");
+});
+
+test("补充 A：项目内 ⚙ 设置改为全屏浮层复用 PG-10（6 分组 / Esc / X 关闭）", () => {
+  const app = read("src/App.tsx");
+  assert.ok(app.includes("settingsOverlayOpen ? <SettingsView onClose={closeSettingsOverlay} />"), "应挂载全屏浮层 SettingsView");
+  const shell = read("src/app/useAppShell.ts");
+  assert.ok(shell.includes("openSettingsOverlay") && shell.includes("closeSettingsOverlay"), "应有浮层开合函数");
+  assert.ok(!shell.includes("settingsDrawerOpen") && !shell.includes("openSettingsDrawer"), "不应残留抽屉状态");
+  const sh = read("src/views/settings/SettingsShell.tsx");
+  for (const g of ["模型配置", "岗位技能", "团队角色", "项目词典", "存储与工程", "关于"]) {
+    assert.ok(sh.includes(g), `SettingsShell 缺分组 ${g}`);
+  }
+  assert.ok(sh.includes('e.key === "Escape"') && sh.includes("onClose"), "复用 Esc / X 关闭");
+  assert.ok(sh.includes("fixed inset-0 z-[80]"), "全屏浮层盖住工作区");
+});
+
+test("补充 B：就地表单字段齐备（Key / 高级 Base URL / 勾选模型 / 启用开关 / 保存 / 二次确认删除）", () => {
+  const ps = strip(read("src/views/settings/panels/ProviderSection.tsx"));
+  for (const k of [
+    'type="password"',
+    "required={!activeRow && needKey}",
+    "data-f2-provider-advanced",
+    "data-f2-base-url",
+    'role="switch"',
+    "data-f2-provider-status",
+    "data-f2-key-masked",
+    "data-f2-key-edit",
+    "确认删除",
+    "保存后自动检测一次",
+    "DangerAction",
+  ]) {
+    assert.ok(ps.includes(k), `ProviderSection 缺 ${k}`);
+  }
+  const iDetail = ps.indexOf("data-f2-vendor-detail");
+  const iForm = ps.indexOf("data-f2-provider-status");
+  assert.ok(iDetail > 0 && iForm > iDetail, "表单应就地展开在卡片下方");
 });
 
 test("后端：models_json 走 ensure_columns、logo 抓取、智能代理域名学习与脱敏日志", () => {

@@ -15,7 +15,6 @@ import { FlowBarArea } from "./app/sections/FlowBarArea";
 import { HeaderControls } from "./app/sections/HeaderControls";
 import { WorkspaceMain } from "./app/sections/WorkspaceMain";
 import { SettingsView } from "./views/SettingsView";
-import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ProjectMenu } from "./components/ProjectMenu";
 
 export default function App() {
@@ -53,9 +52,9 @@ export default function App() {
     // 2026-12-29 导航重构
     inProject,
     PROJECT_WORKSPACES,
-    settingsDrawerOpen,
-    openSettingsDrawer,
-    closeSettingsDrawer,
+    settingsOverlayOpen,
+    openSettingsOverlay,
+    closeSettingsOverlay,
     openProjectMenu,
     openProjectAt,
   } = shell;
@@ -77,13 +76,13 @@ export default function App() {
     <div className="flex items-center gap-1.5">
       {inProjectWs ? (
         <>
-          {/* ⚙ 设置：右侧抽屉（约 420px，复用 PG-10 设置组件同一份数据） */}
+          {/* 2026-12-29 补充：⚙ 设置 = 以全屏浮层直接打开 PG-10 设置页（复用 SettingsShell，关闭回原项目原步骤） */}
           <button
             type="button"
-            onClick={openSettingsDrawer}
+            onClick={openSettingsOverlay}
             aria-haspopup="dialog"
-            aria-expanded={settingsDrawerOpen}
-            title="项目设置抽屉：模型配置 / 项目参数（与设置页同一份数据）"
+            aria-expanded={settingsOverlayOpen}
+            title="打开设置页（全屏浮层，关闭后回到当前项目原步骤）"
             className="f2-focus inline-flex h-7 items-center gap-1 rounded-tag border border-[var(--f2-glass-line)] px-2 text-micro text-[var(--f2-t3)] transition-colors hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
           >
             <SettingsIcon size={13} strokeWidth={1.5} />
@@ -222,8 +221,9 @@ export default function App() {
       {/* 设置：覆盖式全屏面板（盖住侧栏与流程条），关闭后回到进入前的页面 */}
       {ws === "settings" ? <SettingsView onClose={closeSettings} /> : null}
 
-      {/* 2026-12-29 导航重构：项目内右上角 ⚙ 设置抽屉（约 420px，复用 PG-10 设置同一份数据） */}
-      {inProjectWs ? <SettingsDrawer open={settingsDrawerOpen} onClose={closeSettingsDrawer} onOpenFull={() => gotoWorkspace("settings")} /> : null}
+      {/* 2026-12-29 补充：项目内右上角 ⚙ 设置 = 全屏浮层直接复用 PG-10 设置页（SettingsShell）；
+          不改 ws、不卸载当前工作区，关闭后回到原项目原步骤，滚动 / 选中镜头 / 草稿不丢 */}
+      {settingsOverlayOpen ? <SettingsView onClose={closeSettingsOverlay} /> : null}
 
       <CommandPalette
         open={paletteOpen}

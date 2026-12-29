@@ -48,16 +48,14 @@ test("进项目全铺开：项目工作区内隐藏全局侧栏 + 左上角 首�
   const app = read("src/App.tsx");
   assert.ok(app.includes("{!inProjectWs ?"), "项目工作区应隐藏 Sidebar");
   assert.ok(app.includes("data-f2-project-bar"), "缺左上角项目条");
-  assert.ok(app.includes("openSettingsDrawer"), "缺 ⚙ 设置抽屉入口");
+  assert.ok(app.includes("openSettingsOverlay"), "缺 ⚙ 设置入口");
   assert.ok(app.includes("<ProjectMenu"), "缺 ⋯ 菜单");
-  assert.ok(app.includes("SettingsDrawer"), "应挂载设置抽屉");
-  const drawer = read("src/components/SettingsDrawer.tsx");
-  assert.ok(drawer.includes("useSettings"), "抽屉应复用 PG-10 设置同一份数据源");
-  assert.ok(drawer.includes("w-[420px]"), "抽屉宽约 420px");
-  assert.ok(drawer.includes("打开完整设置"), "抽屉底部应有打开完整设置入口");
-  assert.ok(drawer.includes("KINDS"), "抽屉应含模型通道四类选择");
-  assert.ok(drawer.includes("ASPECT_RATIOS"), "抽屉应含视频比例");
-  assert.ok(drawer.includes("STYLE_LIBRARY"), "抽屉应含风格");
+  assert.ok(app.includes("settingsOverlayOpen ? <SettingsView"), "⚙ 设置应以全屏浮层复用 PG-10 设置页");
+  assert.ok(!app.includes("SettingsDrawer"), "应已撤掉右侧抽屉");
+  assert.ok(!fs.existsSync(path.join(root, "src/components/SettingsDrawer.tsx")), "SettingsDrawer.tsx 应已删除");
+  const shell = read("src/app/useAppShell.ts");
+  assert.ok(shell.includes("openSettingsOverlay") && shell.includes("inProject.remember"), "打开设置前应记下项目+步骤");
+  assert.ok(shell.includes("closeSettingsOverlay") && shell.includes("inProject.enter"), "关闭设置后应恢复项目+步骤");
 });
 
 test("防丢项目：inProject 记录 + f2-goto 带 projectId + 回到同一项目同一步骤", () => {
@@ -69,7 +67,7 @@ test("防丢项目：inProject 记录 + f2-goto 带 projectId + 回到同一项�
   const shell = read("src/app/useAppShell.ts");
   assert.ok(shell.includes("PROJECT_WORKSPACES"), "应有项目工作区列表");
   assert.ok(shell.includes("openProjectMenu"), "应有 ⋯ 菜单处理");
-  assert.ok(shell.includes("settingsDrawerOpen"), "应有设置抽屉状态");
+  assert.ok(shell.includes("settingsOverlayOpen"), "应有设置浮层状态");
   const menu = read("src/components/ProjectMenu.tsx");
   assert.ok(menu.includes('"jobs"') && menu.includes('"skills"') && menu.includes('"switch"'), "⋯ 菜单应含任务/技能包/切换项目");
   assert.ok(menu.includes("切换项目"), "⋯ 菜单应有切换项目");

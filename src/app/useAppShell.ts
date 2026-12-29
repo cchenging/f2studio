@@ -49,8 +49,13 @@ export function useAppShell() {
    * 关闭设置后回这里 → 防丢项目。
    */
   const [settingsFromProject, setSettingsFromProject] = useState<{ ws: WorkspaceKey; focus: FlowTabKey | null } | null>(null);
-  /** 2026-12-29 导航重构：项目内右上角 ⚙ 设置抽屉开合 */
-  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
+  /**
+   * 2026-12-29 补充（用户拍板）：项目内右上角 ⚙ 设置不再用右侧抽屉，
+   * 改为直接以全屏浮层复用 PG-10 设置页（SettingsView / SettingsShell，6 分组 + Esc/X 关闭）。
+   * 打开浮层不改 ws、不卸载当前工作区；打开前记下「项目 + 步骤」，关闭时按记录恢复，
+   * 工作区的滚动位置 / 选中镜头 / 草稿因此原样保留（复用防丢项目机制）。
+   */
+  const [settingsOverlayOpen, setSettingsOverlayOpen] = useState(false);
   /** 流程标签的二级焦点（同一工作区内的不同阶段：项目配置/剧本创作、音画同步/成品预览） */
   const [focus, setFocus] = useState<FlowTabKey | null>(null);
   const {
@@ -289,6 +294,8 @@ export function useAppShell() {
         setProjectId(pid);
         setSettingsFromProject(null);
       }
+      // 任何程序化跳转发生都先收起项目内设置浮层，避免盖住新页面
+      setSettingsOverlayOpen(false);
       setWs(k);
       setFocus(wanted ?? defaultFocusOf(k));
     };
@@ -405,11 +412,35 @@ export function useAppShell() {
   };
 
   /**
-   * 2026-12-29 导航重构：项目内右上角「⚙ 设置」抽屉。
-   * 与 PG-10 设置页共用同一份 SettingsApi（useSettings → 同一后端口径），改完即一致；不丢工作区状态。
+   * 2026-12-29 补充：项目内右上角「⚙ 设置」→ 全屏浮层直接打开 PG-10 设置页（SettingsShell）。
+   * 不是新页面也不是抽屉：复用 SettingsView（useSettings + SettingsShell），6 分组 / Esc / X 关闭都沿用。
+   * 打开前记下「项目 + 步骤」（inProject.remember + settingsFromProject），关闭后按记录回同一项目同一步骤。
    */
-  const openSettingsDrawer = () => setSettingsDrawerOpen(true);
-  const closeSettingsDrawer = () => setSettingsDrawerOpen(false);
+  const openSettingsOverlay = () => {
+    if (projectId) {
+      inProject.remember(projectId, ws, focus);
+      setSettingsFromProject({ ws, focus });
+    }
+    try {
+      // 项目内打开设置在「模型配置」分组最常用
+      localStorage.setItem("f2studio.settings.tab", "model");
+    } catch {
+      /* 存不住只影响落在哪个分组，不影响设置页功能 */
+    }
+    setSettingsOverlayOpen(true);
+  };
+
+  const closeSettingsOverlay = () => {
+    setSettingsOverlayOpen(false);
+    const rec = settingsFromProject;
+    setSettingsFromProject(null);
+    if (!rec) return;
+    // 复用防丢项目记录：回到打开设置前的同一项目 + 同一步骤（ws 未变时等价于原地关闭，工作区不重挂）
+    if (projectId) inProject.enter(projectId, rec.ws, rec.focus);
+    const dest = isProjectWs(rec.ws) ? rec.ws : ws;
+    setWs(dest);
+    setFocus(rec.focus ?? defaultFocusOf(dest));
+  };
 
   /** 关闭覆盖式设置面板：回到进入前的页面（从项目内打开的开完整设置 → 回原项目同一步骤） */
   const closeSettings = () => {
@@ -464,11 +495,11 @@ export function useAppShell() {
     closeSettings,
     isProjectWs,
     PROJECT_WORKSPACES,
-    // 2026-12-29 导航重构：项目工作区上下文 + ⚙ 抽屉 + ⋯ 菜单
+    // 2026-12-29 导航重构 + 补充：项目工作区上下文 + ⚙ 设置全屏浮层 + ⋯ 菜单
     inProject,
-    settingsDrawerOpen,
-    openSettingsDrawer,
-    closeSettingsDrawer,
+    settingsOverlayOpen,
+    openSettingsOverlay,
+    closeSettingsOverlay,
     openProjectMenu,
     openProjectAt,
     // 数据

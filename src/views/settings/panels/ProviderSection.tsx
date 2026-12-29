@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, RotateCcw, Star, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Loader2, RotateCcw, Star } from "lucide-react";
 import { Badge, Button, Card, EmptyState, Input, SectionTitle, toastSticky } from "../../../components/ui";
-import { api, assetUrl, type ModelInfo, type ProviderConfig, type ProviderKind } from "../../../lib/api";
+import { api, assetUrl, type ModelInfo, type ProviderConfig } from "../../../lib/api";
 import { invalidateChannels } from "../../../lib/channels";
 import {
   cardStateOf,
@@ -14,18 +14,18 @@ import {
   parseModelsJson,
 } from "../../../lib/providerModels";
 import { cn } from "../../../lib/utils";
-import { KINDS, VENDORS, type Vendor } from "../shared";
+import { KINDS, VENDORS, isLocalUrl } from "../shared";
 import { DangerAction } from "../DangerAction";
 import { FoldNote } from "../FoldNote";
 import { SaveState } from "../SaveState";
 import type { SettingsApi } from "../useSettings";
 
-/** 厂商卡片墙：三态状态点 + 就地展开详情 + 三步配置 + 模型勾选/默认 */
+/** 厂商卡片墙：三态状态点 + 就地展开表单（不弹窗、不跳页） + 模型勾选/默认 */
 export function ProviderSection({ s }: { s: SettingsApi }) {
   const {
     kind, rows, loadError, savedTip, setSavedTip, modelFetching, fetchedModels, modelMsg,
-    logos, load, modelChoicesOf, quickSetModel, saveVendor, saveCheckedModels, test, remove,
-    fetchModelsFor, autoFetchAfterKey, fetchLogoFor, resetLogoFor, busy, setBusy, setModelFetching,
+    logos, load, modelChoicesOf, quickSetModel, saveCheckedModels, test, remove,
+    fetchLogoFor, resetLogoFor, busy, setBusy, setModelFetching,
   } = s;
   const kindMeta = KINDS.find((k) => k.key === kind)!;
 
@@ -39,7 +39,12 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   const [proxyMode, setProxyMode] = useState<"auto" | "direct" | "proxy">("auto");
   const [localModels, setLocalModels] = useState<ModelInfo[]>([]);
   const [localMsg, setLocalMsg] = useState("");
-  const [didAutoFetch, setDidAutoFetch] = useState(false);
+  /** 已配置厂商卡：API Key 默认掩码显示，点「修改」才展开输入框 */
+  const [editingKey, setEditingKey] = useState(false);
+  /** 高级折叠（Base URL / 网络路线），默认收起 */
+  const [advOpen, setAdvOpen] = useState(false);
+  /** 粘完 Key 自动拉模型列表：每个厂商本次会话只自动一次 */
+  const autoFetchedRef = useRef<Set<string>>(new Set());
 
   /** 按名称或 base_url 域名把库里的配置归到厂商卡片 */
   const vendorRows = useMemo(() => {
@@ -73,10 +78,11 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     setManualModel("");
     setEnabled(Number(row?.enabled ?? 1) !== 0);
     setProxyMode(row?.proxy_mode ?? "auto");
+    setEditingKey(false);
+    setAdvOpen(false);
     const cached = parseModelsCache(row?.models_cache_json);
     setLocalModels(fetchedModels[row?.id ?? ""] ?? cached);
     setLocalMsg("");
-    setDidAutoFetch(false);
   };
 
   // 切换分类时收起详情，避免把文本的模型勾选带到视频卡上
@@ -92,13 +98,18 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     resetDraft(vkey, row);
   };
 
-  /** 模型候选优先级：本次拉取 > 缓存 > 厂商预设 + 库里已有 */
+  /** 模型候选优先级：本次拉取 > 缓存 > 该厂商预设 + 已勾/默认；都没有时回落库里已有模型 */
   const baseChoices = useMemo(() => {
     const set = new Set<string>();
     for (const m of localModels) set.add(m.id);
     const v = VENDORS.find((x) => x.key === openKey);
     for (const m of v?.models[kind] ?? []) set.add(m);
-    for (const m of modelChoicesOf(kind, activeRow)) set.add(m);
+    if (activeRow) {
+      for (const m of parseModelsJson(activeRow.models_json)) set.add(m);
+      if (String(activeRow.model ?? "").trim()) set.add(String(activeRow.model).trim());
+    }
+    // 自定义/没预设且没拉到列表：回落库里已有模型，保留手填兜底
+    if (set.size === 0) for (const m of modelChoicesOf(kind, activeRow)) set.add(m);
     return [...set];
   }, [localModels, openKey, kind, activeRow, modelChoicesOf]);
 
@@ -151,27 +162,32 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     }
   };
 
-  /** 粘完 Key 自动拉一次（每厂商每会话仅一次） */
+  /** 粘完 Key 自动拉一次（每厂商本次会话仅一次，之后手点刷新） */
   const onKeyPaste = (val: string) => {
     setKeyInput(val);
-    if (didAutoFetch || !val.trim() || !baseInput.trim()) return;
-    setDidAutoFetch(true);
-    if (activeRow) autoFetchAfterKey(activeRow, val);
+    if (!val.trim() || !baseInput.trim()) return;
+    if (autoFetchedRef.current.has(openKey)) return;
+    autoFetchedRef.current.add(openKey);
     void doFetchModels(val);
   };
 
-  /** 显式保存：有配置行走 saveVendor，未配置走新建，然后首次保存自动测一次 + 抓 logo */
+  /** 显式保存：有配置行走 saveVendor，未配置走新建；保存 + 自动测一次 + 抓 logo */
   const onSave = async () => {
     const vkey = openKey;
     const v = VENDORS.find((x) => x.key === vkey);
     if (!vkey || !v) return;
     if (!baseInput.trim()) {
-      toastSticky({ tone: "err", text: "Base URL 必填" });
+      toastSticky({ tone: "err", text: "Base URL 必填（点开「高级」可改）" });
+      return;
+    }
+    const isNew = !activeRow;
+    // 未配置厂商：API Key 必填（本地服务地址除外，如 Ollama）
+    if (isNew && !keyInput.trim() && !isLocalUrl(baseInput)) {
+      toastSticky({ tone: "err", text: "API Key 必填" });
       return;
     }
     const finalChecked = [...checked, ...(manualModel.trim() ? [manualModel.trim()] : [])];
     const finalDefault = defaultModel.trim() || manualModel.trim() || finalChecked[0] || "";
-    const isNew = !activeRow;
     setBusy(true);
     try {
       const payload: Partial<ProviderConfig> = {
@@ -187,12 +203,13 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
       };
       const saved = await api.saveProvider(payload);
       setKeyInput("");
+      setEditingKey(false);
       invalidateChannels();
       await load();
       const name = String(saved?.name ?? v.name);
       toastSticky({ tone: "ok", text: `已保存「${name}」的模型配置` });
       if (saved?.id) {
-        // 首次保存带 Key 后自动测一次，状态点据此转绿/黄
+        // 保存后自动测一次，状态点据此转绿/黄（首次保存与换了 Key 都测）
         if (isNew || keyInput.trim()) await test(saved as ProviderConfig);
         void fetchLogoFor(saved as ProviderConfig, baseInput.trim());
       }
@@ -206,7 +223,6 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   /** 卡片上直接改模型、失焦即存（现有 quickSetModel 快捷路径） */
   const quickSet = (p: ProviderConfig, val: string) => {
     const checkedList = parseModelsJson(p.models_json);
-    const all = modelChoicesOf(kind, p);
     if (checkedList.length > 0 && val && !checkedList.includes(val)) {
       void saveCheckedModels(p, [...checkedList, val], val);
       return;
@@ -255,6 +271,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
             const logo = logos[String(p?.id ?? "")];
             const isOpen = openKey === v.key;
             const choices = p ? modelChoicesOf(kind, p) : [];
+            const needKey = !isLocalUrl(baseInput);
             return (
               <div
                 key={v.key}
@@ -341,7 +358,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                   </div>
                 </Card>
 
-                {/* 卡片下就地展开：不弹窗、不跳页 */}
+                {/* 卡片下就地展开表单：不弹窗、不跳页 */}
                 {isOpen && activeVendor ? (
                   <Card className="mt-2 space-y-3 rounded-card p-3 ring-1 ring-ember-500/30" data-f2-vendor-detail={v.key}>
                     <div className="flex items-center justify-between">
@@ -349,26 +366,103 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       <Badge tone={state === "active" ? "ok" : state === "failed" ? "warn" : "neutral"}>{dotLabel}</Badge>
                     </div>
 
-                    {/* ① 选厂商（已自动带出 Base URL） */}
-                    <label className="block space-y-1">
-                      <span className="text-micro text-ink-400">Base URL</span>
-                      <Input value={baseInput} onChange={(e) => setBaseInput(e.target.value)} placeholder="https://api.example.com/v1" />
-                    </label>
+                    {/* 已配置卡：状态行（当前模型 + 上次测试时间 / 结果） */}
+                    {activeRow ? (
+                      <div
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded bg-ink-950/50 px-2 py-1.5 text-micro text-ink-400"
+                        data-f2-provider-status="1"
+                      >
+                        <span>
+                          当前模型：<span className="font-mono text-ink-200">{activeRow.model || "未指定"}</span>
+                        </span>
+                        <span>
+                          上次测试：
+                          {activeRow.last_test_at
+                            ? `${String(activeRow.last_test_at).replace("T", " ").slice(0, 16)} · ${Number(activeRow.last_test_ok) === 1 ? "通过" : "失败"}`
+                            : "还没测过"}
+                        </span>
+                        {Number(activeRow.last_test_ok) === 0 && activeRow.last_test_msg ? (
+                          <span className="text-amber-300" title={lastFailText(activeRow)}>{activeRow.last_test_msg}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
 
-                    {/* ② 粘 API Key → 自动拉一次模型列表 */}
-                    <label className="block space-y-1">
-                      <span className="text-micro text-ink-400">
-                        API Key{activeRow?.api_key_masked ? `（已存 ${activeRow.api_key_masked}，留空不改）` : ""}
-                      </span>
-                      <Input
-                        type="password"
-                        value={keyInput}
-                        onChange={(e) => onKeyPaste(e.target.value)}
-                        placeholder={activeRow?.api_key_masked ? "输入新 Key 替换，留空保持原 Key" : "粘贴 Key 后自动拉一次模型列表"}
-                      />
-                    </label>
+                    {/* API Key：未配置密码输入必填；已配置默认掩码显示，点「修改」才输入新值 */}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-micro text-ink-400">
+                          API Key{activeRow?.api_key_masked ? "（已保存）" : needKey ? "（必填）" : "（本地服务可不填）"}
+                        </span>
+                        {activeRow?.api_key_masked && !editingKey ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditingKey(true)}
+                            className="f2-focus rounded px-1.5 text-micro text-ember-300 hover:bg-ember-500/10"
+                            data-f2-key-edit="1"
+                          >
+                            修改
+                          </button>
+                        ) : null}
+                      </div>
+                      {activeRow?.api_key_masked && !editingKey ? (
+                        <div className="flex h-9 items-center rounded-md bg-ink-800 px-2 font-mono text-note text-ink-300" data-f2-key-masked="1">
+                          {activeRow.api_key_masked}
+                        </div>
+                      ) : (
+                        <Input
+                          type="password"
+                          value={keyInput}
+                          onChange={(e) => onKeyPaste(e.target.value)}
+                          required={!activeRow && needKey}
+                          placeholder={
+                            activeRow?.api_key_masked
+                              ? "输入新 Key 替换，留空保持原 Key"
+                              : "粘贴 Key 后自动拉一次模型列表"
+                          }
+                        />
+                      )}
+                    </div>
 
-                    {/* ③ 勾选常用模型 + 标默认 */}
+                    {/* 高级折叠：Base URL（厂商自动带出，可改）+ 网络路线 */}
+                    <div className="rounded-md border border-ink-800/70">
+                      <button
+                        type="button"
+                        onClick={() => setAdvOpen((x) => !x)}
+                        aria-expanded={advOpen}
+                        className="f2-focus flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-micro text-ink-400 hover:bg-ink-850/60"
+                        data-f2-provider-advanced="1"
+                      >
+                        {advOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        <span>高级</span>
+                        <span className="truncate text-ink-500">Base URL（厂商已自动带出，可改）· 网络路线</span>
+                      </button>
+                      {advOpen ? (
+                        <div className="space-y-2 px-2 pb-2 pt-0.5">
+                          <label className="block space-y-1" data-f2-base-url="1">
+                            <span className="text-micro text-ink-400">Base URL</span>
+                            <Input
+                              value={baseInput}
+                              onChange={(e) => setBaseInput(e.target.value)}
+                              placeholder="https://api.example.com/v1"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1.5 text-micro text-ink-300">
+                            网络路线
+                            <select
+                              value={proxyMode}
+                              onChange={(e) => setProxyMode(e.target.value as "auto" | "direct" | "proxy")}
+                              className="rounded bg-ink-950/60 px-1 py-0.5 text-micro text-ink-200 outline-none"
+                            >
+                              <option value="auto">自动（智能直连）</option>
+                              <option value="direct">强制直连</option>
+                              <option value="proxy">强制代理</option>
+                            </select>
+                          </label>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* 模型：勾选列表（显示已勾，可增删，默认标记） */}
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-micro font-medium text-ink-300">勾选常用模型</span>
@@ -428,66 +522,50 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       <Input
                         value={manualModel}
                         onChange={(e) => setManualModel(e.target.value)}
-                        placeholder="该厂商没开列表接口？在这里手填模型名"
+                        placeholder="厂商没开模型列表接口？在这里手填模型名"
                       />
                     </div>
 
+                    {/* 启用开关（默认开） */}
                     <div className="flex flex-wrap items-center gap-3">
-                      <label className="flex items-center gap-1.5 text-micro text-ink-300">
-                        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-ember-500" />
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        onClick={() => setEnabled((x) => !x)}
+                        className={cn(
+                          "f2-focus inline-flex items-center gap-1.5 text-micro",
+                          enabled ? "text-ink-200" : "text-ink-500",
+                        )}
+                        data-f2-enable-switch="1"
+                      >
+                        <span className={cn("relative h-4 w-7 rounded-full transition-colors", enabled ? "bg-emerald-500" : "bg-ink-700")}>
+                          <span
+                            className={cn(
+                              "absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-transform",
+                              enabled ? "translate-x-3.5" : "translate-x-0.5",
+                            )}
+                          />
+                        </span>
                         启用
-                      </label>
-                      <label className="flex items-center gap-1.5 text-micro text-ink-300">
-                        网络路线
-                        <select
-                          value={proxyMode}
-                          onChange={(e) => setProxyMode(e.target.value as "auto" | "direct" | "proxy")}
-                          className="rounded bg-ink-950/60 px-1 py-0.5 text-micro text-ink-200 outline-none"
-                        >
-                          <option value="auto">自动（智能直连）</option>
-                          <option value="direct">强制直连</option>
-                          <option value="proxy">强制代理</option>
-                        </select>
-                      </label>
+                      </button>
                     </div>
 
+                    {/* 保存 / 删除（删除需二次确认） */}
                     <div className="flex flex-wrap items-center gap-2 border-t border-ink-800 pt-2">
                       <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void onSave()}>
-                        {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} 保存配置
+                        {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} 保存
                       </Button>
                       {activeRow ? (
                         <DangerAction
-                          label="删除配置"
+                          label="删除"
+                          confirmWord="确认删除"
                           impact={`删除「${activeRow.name}」：会移除它的地址、Key 与模型配置，不可恢复。`}
                           onConfirm={() => void remove(activeRow)}
                         />
                       ) : null}
-                      <span className="ml-auto text-micro text-ink-500">
-                        {activeRow?.last_test_at
-                          ? `上次检测 ${String(activeRow.last_test_at).replace("T", " ").slice(0, 16)} · ${Number(activeRow.last_test_ok) === 1 ? "通过" : "失败"}`
-                          : "保存后自动检测一次"}
-                      </span>
+                      <span className="ml-auto text-micro text-ink-500">保存后自动检测一次</span>
                     </div>
-                    {activeRow && Number(activeRow.last_test_ok) === 0 && activeRow.last_test_msg ? (
-                      <div className="rounded bg-amber-500/10 px-2 py-1 text-micro text-amber-300" title={lastFailText(activeRow)}>
-                        {lastFailText(activeRow)}
-                      </div>
-                    ) : null}
-                    {activeRow ? (
-                      <div className="flex flex-wrap items-center gap-2 text-micro text-ink-500">
-                        <span>默认模型</span>
-                        <input
-                          list={`dm-${v.key}`}
-                          defaultValue={String(activeRow.model ?? "")}
-                          key={`dm-${activeRow.id}-${String(activeRow.model ?? "")}`}
-                          onBlur={(e) => quickSet(activeRow, e.target.value)}
-                          className="w-[180px] rounded bg-ink-950/60 px-1.5 py-0.5 font-mono text-micro text-ink-200 outline-none focus:ring-1 focus:ring-ember-500/40"
-                        />
-                        <datalist id={`dm-${v.key}`}>
-                          {modelChoicesOf(kind, activeRow).map((m) => <option key={m} value={m} />)}
-                        </datalist>
-                      </div>
-                    ) : null}
                   </Card>
                 ) : null}
               </div>
