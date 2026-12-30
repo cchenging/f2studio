@@ -565,6 +565,8 @@ pub fn cost_quote(
     state: State<'_, Db>,
     kind: String,
     provider_id: Option<String>,
+    // 模型粒度覆盖（仅影响回显的 model 名；计价仍按通道行 price_from_row，同通道换模型不单独计价）
+    model_override: Option<String>,
     units: Option<f64>,
     resolution: Option<String>,
     input_tokens: Option<f64>,
@@ -619,7 +621,10 @@ pub fn cost_quote(
         "kind": kind,
         "provider_id": row.get("id").cloned().unwrap_or(Value::Null),
         "provider_name": row.get("name").cloned().unwrap_or(Value::Null),
-        "model": row.get("model").cloned().unwrap_or(Value::Null),
+        "model": match model_override.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(m) => Value::String(m.to_string()),
+            None => row.get("model").cloned().unwrap_or(Value::Null),
+        },
         "units": u,
         "unit_label": unit_label(&kind),
         "unit_price": up,

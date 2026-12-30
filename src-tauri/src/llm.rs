@@ -20,8 +20,26 @@ struct TextCfg {
     timeout_sec: u64,
 }
 
-fn pick_text_cfg(state: &State<'_, Db>, provider_id: Option<&str>) -> Result<TextCfg, String> {
-    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+/// 模型覆盖：非空且非空白才生效；空串/空白一律回落通道行 model（与后端「不校验 models_json」口径一致）
+fn norm_model_override(model_override: Option<&str>) -> Option<&str> {
+    model_override.map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn pick_text_cfg(
+    state: &State<'_, Db>,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<TextCfg, String> {
+    pick_text_cfg_in(state.inner(), provider_id, model_override)
+}
+
+/// pick_text_cfg 的不依赖 tauri State 版本，便于单测在内存库上验证模型覆盖。
+fn pick_text_cfg_in(
+    store: &Db,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<TextCfg, String> {
+    let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
 
     let row = match provider_id {
         Some(id) if !id.trim().is_empty() => {
@@ -62,7 +80,10 @@ fn pick_text_cfg(state: &State<'_, Db>, provider_id: Option<&str>) -> Result<Tex
         name: row.get("name").and_then(|v| v.as_str()).unwrap_or("未命名通道").to_string(),
         base_url: row.get("base_url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
         api_key,
-        model: row.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        model: match norm_model_override(model_override) {
+            Some(m) => m.to_string(),
+            None => row.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        },
         timeout_sec: row
             .get("timeout_sec")
             .and_then(|v| v.as_u64())
@@ -1304,10 +1325,12 @@ pub async fn llm_generate(
     state: State<'_, Db>,
     scene: String,
     provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model 字段（空/空白回落通道默认）
+    model_override: Option<String>,
     inputs: Value,
     on_event: Channel<Value>,
 ) -> Result<Value, String> {
-    let cfg = pick_text_cfg(&state, provider_id.as_deref())?;
+    let cfg = pick_text_cfg(&state, provider_id.as_deref(), model_override.as_deref())?;
     if cfg.base_url.is_empty() {
         return Err("该文本通道没有填 Base URL".into());
     }
@@ -1861,7 +1884,7 @@ async fn generate_core<F: Fn(Value) + Send + Sync>(
 /// 供后续阶段（分镜/出图提示词）复用：拿通道原始配置做轻量校验。
 #[allow(dead_code)]
 pub fn text_ready(state: &State<'_, Db>) -> bool {
-    pick_text_cfg(state, None).is_ok()
+    pick_text_cfg(state, None, None).is_ok()
 }
 
 /// 把一段模型原文落盘到 temp，供解析失败时复盘。
@@ -2440,5 +2463,37 @@ mod tests {
         // 未知 stage 忽略：等于没禁用
         let junk = vec!["no_such_stage".to_string()];
         assert!(scene_system("script", &junk).contains("800-1200"));
+    }
+
+    /// 模型粒度切换（纯内存库，不联网）：override 非空覆盖通道行 model；空/空白回落行 model
+    #[test]
+    fn pick_text_cfg_applies_model_override_and_falls_back_to_row_model() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(db::SCHEMA).unwrap();
+        db::upsert(
+            &conn,
+            "provider_config",
+            &json!({
+                "id": "prov_text_a",
+                "kind": "text",
+                "name": "A通道",
+                "base_url": "https://example.invalid/v1",
+                "model": "A",
+                "models_json": "[\"A\",\"B\"]",
+                "enabled": 1,
+                "priority": 1
+            }),
+        )
+        .unwrap();
+        let store = Db(std::sync::Mutex::new(conn));
+
+        let cfg = pick_text_cfg_in(&store, Some("prov_text_a"), Some("B")).unwrap();
+        assert_eq!(cfg.model, "B", "override 非空应覆盖通道行 model");
+        let cfg = pick_text_cfg_in(&store, Some("prov_text_a"), None).unwrap();
+        assert_eq!(cfg.model, "A", "无 override 应取通道行 model");
+        let cfg = pick_text_cfg_in(&store, Some("prov_text_a"), Some("   ")).unwrap();
+        assert_eq!(cfg.model, "A", "空白 override 应视为未传");
+        let cfg = pick_text_cfg_in(&store, None, Some("B")).unwrap();
+        assert_eq!(cfg.model, "B", "自动选通道时 override 同样生效");
     }
 }

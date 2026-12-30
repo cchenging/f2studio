@@ -1,7 +1,11 @@
 import { invoke } from "../core";
 import type { CostBudget, CostGuard, CostQuote, CostQuoteInput, CostSummary } from "../types";
+import type { ProviderKind } from "../types";
 import type { EpisodeWorkOrder, WorkOrderActual, WorkOrderRecord } from "../../workOrder";
 import { normalizeBudget, normalizeGuard, normalizeQuote, normalizeSummary } from "../../crew/costPure";
+import { resolveForCurrent } from "../../modelSelector";
+
+const PRICE_KINDS: string[] = ["text", "image", "video", "tts"];
 
 /**
  * 费用命令（B2-08）。后端返回值一律 snake_case 原始 JSON，
@@ -10,9 +14,14 @@ import { normalizeBudget, normalizeGuard, normalizeQuote, normalizeSummary } fro
 export const cost = {
   /** 执行前报价：单价 / 计费单位 / 计费数量 → 估算金额（未知则 amount=null，只计次） */
   costQuote: async (input: CostQuoteInput): Promise<CostQuote> => {
+    // 模型粒度：同步带上模型覆盖（后端计价仍按通道行 price_from_row，同通道换模型不单独计价）
+    const sel = PRICE_KINDS.includes(input.kind)
+      ? resolveForCurrent(input.kind as ProviderKind, input.providerId)
+      : { providerId: input.providerId ?? undefined, model: undefined };
     const raw = await invoke<Record<string, unknown>>("cost_quote", {
       kind: input.kind,
-      provider_id: input.providerId ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       units: input.units ?? null,
       resolution: input.resolution ?? null,
       input_tokens: input.inputTokens ?? null,

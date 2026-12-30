@@ -44,18 +44,21 @@ export const media = {
     }>("voice_resolve", { shot_id: shotId }),
 
   /** 音色试听（不写镜头） */
-  voicePreview: (input: { characterId?: string | null; projectId?: string | null; providerId?: string | null; voice?: string | null; text?: string }) =>
-    invoke<{ path?: string; voice_source?: string; voice?: string | null; bytes?: number; audio_duration?: number | null; expression_note?: string }>(
+  voicePreview: (input: { characterId?: string | null; projectId?: string | null; providerId?: string | null; voice?: string | null; text?: string }) => {
+    // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入通道与模型覆盖
+    const sel = resolveForCurrent("tts", input.providerId);
+    return invoke<{ path?: string; voice_source?: string; voice?: string | null; bytes?: number; audio_duration?: number | null; expression_note?: string }>(
       "voice_preview",
       {
         character_id: input.characterId ?? null,
         project_id: input.projectId ?? null,
-        // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入
-        provider_id: resolveForCurrent("tts", input.providerId) ?? null,
+        provider_id: sel.providerId ?? null,
+        model_override: sel.model ?? null,
         voice: input.voice ?? null,
         text: input.text ?? null,
       },
-    ),
+    );
+  },
 
   /** 素材库：导入本地文件（复制进 data/assets/media/<kind>/） */
   mediaImport: (kind: string, sourcePath: string, name?: string) =>
@@ -73,11 +76,13 @@ export const media = {
     invoke<{ path: string; url?: string; max: number; bytes: number }>("image_thumb", { path, max: max ?? null }),
 
   /** 手动探测某图像通道是否支持参考图（edits） */
-  imageRefProbe: (providerId?: string) =>
-    invoke<{ ok: boolean; supports_reference: boolean; unsupported?: boolean; error?: string; provider?: string; bytes?: number }>(
+  imageRefProbe: (providerId?: string) => {
+    const sel = resolveForCurrent("image", providerId);
+    return invoke<{ ok: boolean; supports_reference: boolean; unsupported?: boolean; error?: string; provider?: string; bytes?: number }>(
       "image_ref_probe",
-      { provider_id: resolveForCurrent("image", providerId) ?? null },
-    ),
+      { provider_id: sel.providerId ?? null, model_override: sel.model ?? null },
+    );
+  },
 
   /** 前端错误上报：写进 data/logs/f2studio.log */
   appLogAppend: (level: string, message: string) => invoke<string>("app_log_append", { level, message }),

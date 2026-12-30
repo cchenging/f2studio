@@ -16,15 +16,18 @@ import type { ReviewSheetResult } from "../../reviewSheet";
 
 export const production = {
   /** adopt=true：显式单镜出图/重出 → 覆盖当前画面；不传：批量/流水线 → 仅缺图时自动采用 */
-  imageGenerate: (shotId: ID, providerId?: string, prompt?: string, size?: string, adopt?: boolean) =>
-    invoke<ImageResult>("image_generate", {
+  imageGenerate: (shotId: ID, providerId?: string, prompt?: string, size?: string, adopt?: boolean) => {
+    // 2026-12-30：未显式指定时按「当前项目 + 图像类型」的模型选择器选择注入通道与模型覆盖
+    const sel = resolveForCurrent("image", providerId);
+    return invoke<ImageResult>("image_generate", {
       shot_id: shotId,
-      // 2026-12-30：未显式指定时按「当前项目 + 图像类型」的模型选择器选择注入
-      provider_id: resolveForCurrent("image", providerId) ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       prompt: prompt ?? null,
       size: size ?? null,
       adopt: adopt ?? null,
-    }),
+    });
+  },
 
   /**
    * 这一镜会 / 已经送进模型的参考图清单（与后端 video_generate 取材同源）。
@@ -51,16 +54,19 @@ export const production = {
   shotImageEdit: (
     shotId: ID,
     args: { mode: "inpaint" | "pose"; rect?: ShotEditRect | null; instruction?: string; poseRef?: string | null; providerId?: string; size?: string },
-  ) =>
-    invoke<ShotImageEditResult>("shot_image_edit", {
+  ) => {
+    const sel = resolveForCurrent("image", args.providerId);
+    return invoke<ShotImageEditResult>("shot_image_edit", {
       shot_id: shotId,
       mode: args.mode,
       rect: args.rect ?? null,
       instruction: args.instruction ?? null,
       pose_ref: args.poseRef ?? null,
-      provider_id: resolveForCurrent("image", args.providerId) ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       size: args.size ?? null,
-    }),
+    });
+  },
 
   /**
    * G-18 姿态参考选择器：列某镜头可选的姿态参考图，三组固定顺序：
@@ -81,22 +87,30 @@ export const production = {
   castingImpact: (characterId: string) =>
     invoke<CastingImpact>("casting_impact", { character_id: characterId }),
 
-  assetImageGenerate: (table: string, id: ID, prompt?: string, size?: string) =>
-    invoke<AssetImageResult>("asset_image_generate", {
+  assetImageGenerate: (table: string, id: ID, prompt?: string, size?: string) => {
+    const sel = resolveForCurrent("image");
+    return invoke<AssetImageResult>("asset_image_generate", {
       table,
       id,
       prompt: prompt ?? null,
       size: size ?? null,
-    }),
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
+    });
+  },
 
   /** 资产设定板批量出图：views 不传则用库里的 views_json */
-  assetSheetGenerate: (table: string, id: ID, views?: AssetView[], size?: string) =>
-    invoke<AssetSheetResult>("asset_sheet_generate", {
+  assetSheetGenerate: (table: string, id: ID, views?: AssetView[], size?: string) => {
+    const sel = resolveForCurrent("image");
+    return invoke<AssetSheetResult>("asset_sheet_generate", {
       table,
       id,
       views: views ?? null,
       size: size ?? null,
-    }),
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
+    });
+  },
 
   /**
    * P7-2 提示词组装器（单镜）：按七段结构拼提示词。
@@ -221,6 +235,8 @@ export const production = {
     kind: "image" | "video";
     providerId?: string;
     model?: string;
+    /** 模型粒度覆盖（非空优先于 model） */
+    modelOverride?: string;
     size?: string;
     durationSec?: number;
     prompt: string;
@@ -229,6 +245,7 @@ export const production = {
       kind: args.kind,
       provider_id: args.providerId ?? "",
       model: args.model ?? "",
+      model_override: args.modelOverride ?? null,
       size: args.size ?? "",
       duration_sec: args.durationSec ?? 0,
       prompt: args.prompt,

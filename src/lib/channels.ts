@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { api, type ProviderConfig, type ProviderKind } from "./api";
-import { activeChannelOf, enabledChannels } from "./modelSelector";
+import { activeChannelOf, effectiveModelOf, enabledChannels, setChannelSnapshot } from "./modelSelector";
 
 const TTL_OK = 30_000;
 const TTL_FAIL = 4_000;
@@ -41,6 +41,8 @@ export function fetchChannels(force = false): Promise<ProviderConfig[] | null> {
   return inflight
     .then((rows) => {
       cache = { at: Date.now(), rows: Array.isArray(rows) ? rows : null };
+      // 同步给模型选择器做「模型可用性兜底」校验（已删除/禁用通道、失效模型）
+      setChannelSnapshot(cache.rows);
       return cache.rows;
     })
     .catch(() => {
@@ -75,14 +77,21 @@ export interface ChannelBrief {
   ok: boolean;
 }
 
-function brief(rows: ProviderConfig[] | null, kind: ProviderKind, selectedId = ""): ChannelBrief {
+function brief(
+  rows: ProviderConfig[] | null,
+  kind: ProviderKind,
+  selectedId = "",
+  selectedModel = "",
+): ChannelBrief {
   if (!rows) return { label: "", billing: "", count: 0, ok: false };
   const hit = enabledChannels(rows, kind);
   // 选中的通道（模型选择器记忆）优先，未选/已失效则按优先级第一条（与后端 pick_provider 同口径）
   const first = activeChannelOf(rows, kind, selectedId);
   if (!first) return { label: "", billing: "", count: 0, ok: true };
   const name = String(first.name ?? "").trim();
-  const model = String(first.model ?? "").trim();
+  // 模型粒度：记忆模型仍在该通道可选范围才生效，否则回落通道默认
+  const override = selectedId && first.id === selectedId ? effectiveModelOf(first, selectedModel) : "";
+  const model = override || String(first.model ?? "").trim();
   return {
     label: model ? `${name} · ${model}` : name,
     billing: isLocal(first) ? "本地" : "按量",
@@ -91,8 +100,8 @@ function brief(rows: ProviderConfig[] | null, kind: ProviderKind, selectedId = "
   };
 }
 
-/** 组件里用：按需拉取并返回指定类型的通道摘要（失败不抛错）；selectedId 传当前项目选中的通道 id */
-export function useChannelBrief(kind: ProviderKind, selectedId = ""): ChannelBrief {
+/** 组件里用：按需拉取并返回指定类型的通道摘要（失败不抛错）；selectedId/selectedModel 传当前项目选中的通道与模型 */
+export function useChannelBrief(kind: ProviderKind, selectedId = "", selectedModel = ""): ChannelBrief {
   const [rows, setRows] = useState<ProviderConfig[] | null>(() => cache.rows);
   useEffect(() => {
     let alive = true;
@@ -108,11 +117,14 @@ export function useChannelBrief(kind: ProviderKind, selectedId = ""): ChannelBri
       window.removeEventListener("f2-channels-changed", load);
     };
   }, []);
-  return brief(rows, kind, selectedId);
+  return brief(rows, kind, selectedId, selectedModel);
 }
 
 /** 一次拿四类通道（用于设置页或需要跨类型预告的地方） */
-export function useAllChannels(): { rows: ProviderConfig[] | null; brief: (k: ProviderKind, selectedId?: string) => ChannelBrief } {
+export function useAllChannels(): {
+  rows: ProviderConfig[] | null;
+  brief: (k: ProviderKind, selectedId?: string, selectedModel?: string) => ChannelBrief;
+} {
   const [rows, setRows] = useState<ProviderConfig[] | null>(() => cache.rows);
   useEffect(() => {
     let alive = true;
@@ -123,5 +135,5 @@ export function useAllChannels(): { rows: ProviderConfig[] | null; brief: (k: Pr
       alive = false;
     };
   }, []);
-  return { rows, brief: (k, selectedId = "") => brief(rows, k, selectedId) };
+  return { rows, brief: (k, selectedId = "", selectedModel = "") => brief(rows, k, selectedId, selectedModel) };
 }

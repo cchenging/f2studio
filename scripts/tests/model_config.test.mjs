@@ -241,7 +241,7 @@ test("模型配置页改造 6 项：添加入口 / 排序 / 图标透明底 / �
   assert.ok(app.includes("<ModelSelector projectId={projectId} ws={ws} />"), "流程条右侧应挂模型选择器");
   assert.ok(app.includes("setCurrentProjectId(projectId ?? \"\")"), "应把当前项目同步给模型选择器");
   const ms = read("src/components/ModelSelector.tsx");
-  for (const k of ["data-f2-model-selector", "data-f2-model-panel", "data-f2-model-tab", "data-f2-model-option", "data-f2-model-auto", "pageKindOf", "setSelectedProviderId", "getSelectedProviderId"]) {
+  for (const k of ["data-f2-model-selector", "data-f2-model-panel", "data-f2-model-tab", "data-f2-model-option", "data-f2-model-auto", "data-f2-model-row", "data-f2-model-default-badge", "pageKindOf", "setSelection", "getSelection"]) {
     assert.ok(ms.includes(k), `ModelSelector 缺少 ${k}`);
   }
   const sel = read("src/lib/modelSelector.ts");
@@ -252,7 +252,7 @@ test("模型配置页改造 6 项：添加入口 / 排序 / 图标透明底 / �
     assert.ok(read(f).includes("resolveForCurrent("), `${f} 未接模型选择器注入 provider_id`);
   }
   const sf = read("src/components/SubmitForecast.tsx");
-  assert.ok(sf.includes("useSelectionTick") && sf.includes("getSelectedProviderId(project.id, kind)"), "SubmitForecast 应跟随模型选择器同步变化");
+  assert.ok(sf.includes("useSelectionTick") && sf.includes("getSelection(project.id, kind)"), "SubmitForecast 应跟随模型选择器同步变化");
   const ch = read("src/lib/channels.ts");
   assert.ok(ch.includes("activeChannelOf(rows, kind, selectedId)"), "通道摘要应按选中通道解析");
 
@@ -283,6 +283,140 @@ test("模型配置页改造 6 项：添加入口 / 排序 / 图标透明底 / �
   assert.equal(m.pageKindOf("shoot"), "video");
 });
 
+test("模型粒度切换：providerId::model 存储、默认/非默认模型行、chip 模型名与默认角标、生成请求带 model_override", async () => {
+  // 静态：后端各生成命令都加了 model_override 透传
+  const llm = read("src-tauri/src/llm.rs");
+  assert.ok(
+    llm.includes("model_override: Option<String>") &&
+      llm.includes("pick_text_cfg(&state, provider_id.as_deref(), model_override.as_deref())"),
+    "llm_generate 应透传 model_override",
+  );
+  assert.ok(llm.includes("fn pick_text_cfg_in") && llm.includes("fn norm_model_override"), "llm 应有可单测的 cfg 解析与空串防空");
+  const media = read("src-tauri/src/media.rs");
+  for (const k of ["fn pick_cfg_in(", "fn norm_model_override", "pub model_override: Option<String>"]) {
+    assert.ok(media.includes(k), `media.rs 缺少 ${k}`);
+  }
+  assert.ok(
+    media.includes("pub async fn image_generate(") &&
+      media.includes("pub async fn video_generate(") &&
+      media.includes("pub async fn tts_generate("),
+    "media 生图/生视频/配音命令应存在",
+  );
+  for (const k of ["image_generate_core(", "video_generate_core(", "shot_image_edit_core(", "asset_image_generate(", "asset_sheet_generate("]) {
+    assert.ok(media.includes(k), `media.rs 缺少 ${k}`);
+  }
+  const voice = read("src-tauri/src/voice.rs");
+  assert.ok(voice.includes("model_override: Option<String>") && voice.includes("model_override,"), "voice_preview 应透传 model_override");
+  const cost = read("src-tauri/src/cost.rs");
+  assert.ok(cost.includes("model_override: Option<String>") && cost.includes("price_from_row(&row)"), "cost_quote 应接受 model_override 但计价逻辑不变");
+  const task = read("src-tauri/src/task.rs");
+  assert.ok((task.match(/g\("model_override"\)/g) ?? []).length >= 4, "task replay 应把 model_override 透传给下游");
+  const recipe = read("src-tauri/src/shot_recipe.rs");
+  assert.ok(recipe.includes("model_override: Option<String>") && recipe.includes('text(&req, "model_override")'), "shot_recipe 应接受/抽取 model_override");
+
+  // 静态：前端选择器与 chip
+  const ms = read("src/components/ModelSelector.tsx");
+  for (const k of ["data-f2-model-row", 'data-f2-model-row-default="1"', "默认模型", "data-f2-model-default-badge", "setSelection(projectId, tab, String(p.id), m)", "data-f2-model-override"]) {
+    assert.ok(ms.includes(k), `ModelSelector 缺少 ${k}`);
+  }
+  const selSrc = read("src/lib/modelSelector.ts");
+  for (const k of ['const SEP = "::"', "parseSelectionRaw", "setSelection", "getSelection", "resolveSelection", "modelValidForChannel", "setChannelSnapshot"]) {
+    assert.ok(selSrc.includes(k), `modelSelector 缺少 ${k}`);
+  }
+  for (const f of ["src/lib/api/clients/llm.ts", "src/lib/api/clients/media.ts", "src/lib/api/clients/production.ts", "src/lib/api/clients/render.ts", "src/lib/api/clients/cost.ts"]) {
+    assert.ok(read(f).includes("model_override"), `${f} 应透传 model_override`);
+  }
+
+  // 运行时：存储格式、旧值兼容、兜底规则
+  const out = path.join(root, "temp", "model_selector_model_pure.cjs");
+  const esbuild = createRequire(import.meta.url)(path.join(root, "node_modules/esbuild"));
+  globalThis.localStorage = {
+    store: {},
+    getItem(k) {
+      return Object.prototype.hasOwnProperty.call(this.store, k) ? this.store[k] : null;
+    },
+    setItem(k, v) {
+      this.store[k] = String(v);
+    },
+    removeItem(k) {
+      delete this.store[k];
+    },
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+  await esbuild.build({
+    entryPoints: [path.join(root, "src/lib/modelSelector.ts")],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    outfile: out,
+    external: ["react"],
+  });
+  const m = createRequire(import.meta.url)(out);
+  m.setCurrentProjectId("p1");
+  m.setSelection("p1", "text", "prov_a", "B");
+  assert.equal(localStorage.getItem("f2studio.model.sel.p1.text"), "prov_a::B", "存储格式应为 providerId::model");
+  assert.deepEqual(m.getSelection("p1", "text"), { providerId: "prov_a", model: "B" });
+  localStorage.setItem("f2studio.model.sel.p1.text", "prov_old");
+  assert.deepEqual(m.getSelection("p1", "text"), { providerId: "prov_old", model: "" }, "旧值无 :: 按通道+默认解析");
+  assert.equal(m.resolveForCurrent("text").providerId, "prov_old");
+  assert.equal(m.resolveForCurrent("text").model, undefined, "旧值模型为空 → 不传 override");
+
+  const rows = [{ id: "prov_a", kind: "text", enabled: 1, priority: 1, name: "A", model: "A", models_json: '["A","B"]' }];
+  m.setChannelSnapshot(rows);
+  m.setSelection("p1", "text", "prov_a", "B");
+  assert.deepEqual(m.resolveSelection("p1", "text"), { providerId: "prov_a", model: "B" }, "勾选模型应透传 override");
+  m.setSelection("p1", "text", "prov_a", "Z");
+  assert.deepEqual(m.resolveSelection("p1", "text"), { providerId: "prov_a" }, "模型不在 models_json 且非默认 → 回退通道默认");
+  m.setSelection("p1", "text", "prov_gone", "B");
+  assert.deepEqual(m.resolveSelection("p1", "text"), {}, "记忆通道已删除 → 回退自动优先级");
+  m.setChannelSnapshot([{ ...rows[0], enabled: 0 }]);
+  m.setSelection("p1", "text", "prov_a", "B");
+  assert.deepEqual(m.resolveSelection("p1", "text"), {}, "记忆通道已禁用 → 回退自动优先级");
+  assert.deepEqual(m.activeSelectionOf(rows, "text", { providerId: "prov_a", model: "Z" }), { channel: rows[0], model: "" }, "activeSelectionOf 同样兜底模型");
+
+  // 运行时（mock invoke）：切非默认模型后生成请求带 model_override
+  const out2 = path.join(root, "temp", "model_selector_invoke.cjs");
+  await esbuild.build({
+    stdin: {
+      contents: 'export { llm } from "./src/lib/api/clients/llm.ts"; export * as sel from "./src/lib/modelSelector.ts";',
+      resolveDir: root,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    outfile: out2,
+    external: ["react"],
+    plugins: [
+      {
+        name: "stub-core",
+        setup(b) {
+          b.onResolve({ filter: /^\.\.\/core$/ }, () => ({ path: "stub-core", namespace: "stub" }));
+          b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+            contents:
+              'export const TAURI = false; export const skillOffArg = () => null; export const invoke = async (cmd, args) => { (globalThis.__calls = globalThis.__calls || []).push({ cmd, args }); return {}; };',
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  const bundle = createRequire(import.meta.url)(out2);
+  globalThis.__calls = [];
+  bundle.sel.setCurrentProjectId("p1");
+  bundle.sel.setChannelSnapshot(null);
+  bundle.sel.setSelection("p1", "text", "prov_a", "B");
+  await bundle.llm.generate("topic", {});
+  assert.equal(globalThis.__calls.length, 1);
+  assert.equal(globalThis.__calls[0].cmd, "llm_generate");
+  assert.equal(globalThis.__calls[0].args.provider_id, "prov_a");
+  assert.equal(globalThis.__calls[0].args.model_override, "B", "切非默认模型后生成请求应带 model_override");
+  globalThis.__calls = [];
+  bundle.sel.setSelection("p1", "text", "prov_a", "");
+  await bundle.llm.generate("topic", {});
+  assert.equal(globalThis.__calls[0].args.model_override, null, "选通道默认模型时 model_override 应为 null");
+});
+
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");
@@ -293,5 +427,7 @@ test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () =>
   assert.ok(audit.includes("logo 补抓（2026-12-30）"), "审计 §3.10 缺 logo 补抓注记");
   assert.ok(hand.includes("### 3.48 模型配置页改造 6 项"), "接力文档缺 3.48 节");
   assert.ok(audit.includes("模型配置页改造 6 项（2026-12-30，接力 3.48）"), "审计 §3.10 缺 3.48 注记");
+  assert.ok(hand.includes("### 3.49 模型选择器整改 · 模型粒度切换"), "接力文档缺 3.49 节");
+  assert.ok(audit.includes("模型粒度切换（2026-12-30，接力 3.49）"), "审计 §3.10 缺 3.49 注记");
   assert.equal((audit.match(/^\| ISS-0/gm) ?? []).length, 38, "ISS 编号不许动");
 });

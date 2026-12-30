@@ -288,6 +288,8 @@ pub async fn voice_preview(
     character_id: Option<String>,
     project_id: Option<String>,
     provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
     voice: Option<String>,
     text: Option<String>,
 ) -> Result<Value, String> {
@@ -327,6 +329,7 @@ pub async fn voice_preview(
         &root,
         crate::media::TtsOptions {
             provider_id: pid.clone(),
+            model_override,
             voice: vc.clone(),
             text: Some(sample.clone()),
             rate,

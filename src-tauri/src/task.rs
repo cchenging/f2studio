@@ -919,6 +919,7 @@ async fn replay_job(
                 g("instruction"),
                 g("pose_ref"),
                 g("provider_id"),
+                g("model_override"),
                 g("size"),
             )
             .await
@@ -936,6 +937,8 @@ async fn replay_job(
                         aid,
                         g("prompt"),
                         g("size"),
+                        g("provider_id"),
+                        g("model_override"),
                     )
                     .await
                 }
@@ -945,6 +948,7 @@ async fn replay_job(
                         state,
                         g("shot_id").unwrap_or_default(),
                         g("provider_id"),
+                        g("model_override"),
                         g("prompt"),
                         g("size"),
                         None, // 重试沿用「批量」语义：不强制覆盖
@@ -959,6 +963,7 @@ async fn replay_job(
                 state,
                 g("shot_id").unwrap_or_default(),
                 g("provider_id"),
+                g("model_override"),
                 g("prompt"),
                 req.get("duration_sec").and_then(|v| v.as_f64()),
             )
@@ -971,6 +976,7 @@ async fn replay_job(
                 g("shot_id"),
                 g("text"),
                 g("provider_id"),
+                g("model_override"),
                 g("voice"),
                 g("format"),
                 g("emotion"),

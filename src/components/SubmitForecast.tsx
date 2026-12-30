@@ -14,7 +14,7 @@ import { AlertTriangle, Coins, HardDrive } from "lucide-react";
 import { cn } from "../lib/utils";
 import { type ProviderKind } from "../lib/api";
 import { useChannelBrief } from "../lib/channels";
-import { getSelectedProviderId, useSelectionTick } from "../lib/modelSelector";
+import { getSelection, useSelectionTick } from "../lib/modelSelector";
 import { useApp } from "../store";
 
 export function SubmitForecast({
@@ -35,8 +35,10 @@ export function SubmitForecast({
   // 2026-12-30 模型选择器：预告跟随「项目 + 类型」选中的通道（未选则按优先级自动），选择变化即刷新
   const { project } = useApp();
   useSelectionTick();
-  const selectedId = project?.id ? getSelectedProviderId(project.id, kind) : "";
-  const ch = useChannelBrief(kind, selectedId);
+  const sel = project?.id ? getSelection(project.id, kind) : { providerId: "", model: "" };
+  const selectedId = sel.providerId;
+  // 模型粒度：选中模型一并传给摘要，切模型后预告跟随显示模型名（计价仍按通道级）
+  const ch = useChannelBrief(kind, selectedId, sel.model);
 
   if (!ch.ok) {
     return (

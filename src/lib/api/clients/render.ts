@@ -5,14 +5,17 @@ import type { SubtitleAxisResult, SubtitleCue, SubtitlePreviewResult, SubtitleSr
 import type { ComposeQaReport } from "../../composeQa";
 
 export const render = {
-  videoGenerate: (shotId: ID, providerId?: string, prompt?: string, durationSec?: number) =>
-    invoke<VideoResult>("video_generate", {
+  videoGenerate: (shotId: ID, providerId?: string, prompt?: string, durationSec?: number) => {
+    // 2026-12-30：未显式指定时按「当前项目 + 视频类型」的模型选择器选择注入通道与模型覆盖
+    const sel = resolveForCurrent("video", providerId);
+    return invoke<VideoResult>("video_generate", {
       shot_id: shotId,
-      // 2026-12-30：未显式指定时按「当前项目 + 视频类型」的模型选择器选择注入
-      provider_id: resolveForCurrent("video", providerId) ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       prompt: prompt ?? null,
       duration_sec: durationSec ?? null,
-    }),
+    });
+  },
 
   /** 2026-12-27：把视频丢进独立 WebView 窗口播放（不受预览弹窗尺寸限制） */
   openVideoWindow: (src: string, title?: string) =>
@@ -37,18 +40,21 @@ export const render = {
       /** G-20：false = 强制单段合成，不按对白自动分轨 */
       splitTracks?: boolean;
     },
-  ) =>
-    invoke<TtsResult>("tts_generate", {
+  ) => {
+    // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入通道与模型覆盖
+    const sel = resolveForCurrent("tts", opts?.providerId);
+    return invoke<TtsResult>("tts_generate", {
       shot_id: shotId,
       text: opts?.text ?? null,
-      // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入
-      provider_id: resolveForCurrent("tts", opts?.providerId) ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       voice: opts?.voice ?? null,
       format: opts?.format ?? null,
       emotion: opts?.emotion ?? null,
       pitch: opts?.pitch ?? null,
       split_tracks: opts?.splitTracks ?? null,
-    }),
+    });
+  },
 
   /**
    * 成片合成：按镜头顺序拼画面，并把配音、BGM、字幕一起合成。

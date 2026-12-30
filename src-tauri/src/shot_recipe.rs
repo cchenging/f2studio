@@ -103,11 +103,17 @@ pub fn recipe_of_job(job: &Value) -> Option<Value> {
         }
     };
     let model = {
-        let from_req = text(&req, "model");
-        if from_req.is_empty() {
-            text(job, "model")
+        // 任务快照带模型覆盖时，以实际生效的覆盖模型为准（配方记录真正跑出来的组合）
+        let ov = text(&req, "model_override");
+        if !ov.is_empty() {
+            ov
         } else {
-            from_req
+            let from_req = text(&req, "model");
+            if from_req.is_empty() {
+                text(job, "model")
+            } else {
+                from_req
+            }
         }
     };
     let size = if kind == "image" { text(&req, "size") } else { String::new() };
@@ -273,6 +279,8 @@ pub fn shot_recipe_save(
     kind: String,
     provider_id: Option<String>,
     model: Option<String>,
+    // 模型粒度覆盖：非空时优先于 model（与生成命令同口径）
+    model_override: Option<String>,
     size: Option<String>,
     duration_sec: Option<f64>,
     prompt: Option<String>,
@@ -291,7 +299,12 @@ pub fn shot_recipe_save(
     let draft = json!({
         "kind": k,
         "provider_id": provider_id.unwrap_or_default().trim().to_string(),
-        "model": model.unwrap_or_default().trim().to_string(),
+        "model": model_override
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| model.unwrap_or_default().trim().to_string()),
         "size": size.unwrap_or_default().trim().to_string(),
         "duration_sec": duration_sec.unwrap_or(0.0),
         "prompt": scrub(&p),

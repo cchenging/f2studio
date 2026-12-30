@@ -22,10 +22,12 @@ export const llm = {
     }
     // §5：设置里禁用的阶段通过 skill_off 透传，后端命中就跳过该阶段方法论（00-common 仍在）
     const off = skillOffArg(skillOff);
+    // 2026-12-30：调用方没显式指定时，按「当前项目 + 文本类型」的模型选择器选择注入 provider_id + model_override
+    const sel = resolveForCurrent("text", providerId);
     return invoke<LlmResult>("llm_generate", {
       scene,
-      // 2026-12-30：调用方没显式指定时，按「当前项目 + 文本类型」的模型选择器选择注入 provider_id
-      provider_id: resolveForCurrent("text", providerId) ?? null,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
       inputs: off ? { ...inputs, skill_off: off } : inputs,
       on_event: ch,
     });

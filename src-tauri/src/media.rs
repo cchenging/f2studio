@@ -28,12 +28,27 @@ struct MediaCfg {
     extra: String,
 }
 
-fn pick_cfg(state: &State<'_, Db>, kind: &str, provider_id: Option<&str>) -> Result<MediaCfg, String> {
-    pick_cfg_in(state.inner(), kind, provider_id)
+/// 模型覆盖：非空且非空白才生效；空串/空白一律回落通道行 model（后端不校验 models_json）
+fn norm_model_override(model_override: Option<&str>) -> Option<&str> {
+    model_override.map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn pick_cfg(
+    state: &State<'_, Db>,
+    kind: &str,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<MediaCfg, String> {
+    pick_cfg_in(state.inner(), kind, provider_id, model_override)
 }
 
 /// pick_cfg 的不依赖 tauri State 版本，便于在测试里跑真实通道。
-fn pick_cfg_in(store: &Db, kind: &str, provider_id: Option<&str>) -> Result<MediaCfg, String> {
+fn pick_cfg_in(
+    store: &Db,
+    kind: &str,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<MediaCfg, String> {
     let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
 
     let row: Value = match provider_id {
@@ -80,7 +95,10 @@ fn pick_cfg_in(store: &Db, kind: &str, provider_id: Option<&str>) -> Result<Medi
         name: row.get("name").and_then(|v| v.as_str()).unwrap_or("未命名通道").to_string(),
         base_url: row.get("base_url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
         api_key,
-        model: row.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        model: match norm_model_override(model_override) {
+            Some(m) => m.to_string(),
+            None => row.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        },
         extra: row.get("extra").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         timeout_sec: row
             .get("timeout_sec")
@@ -1448,6 +1466,8 @@ pub async fn image_generate(
     state: State<'_, Db>,
     shot_id: String,
     provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
     prompt: Option<String>,
     size: Option<String>,
     // 显式单镜出图/重出传 true（覆盖当前画面）；批量/流水线不传（仅缺图时自动采用）
@@ -1458,6 +1478,7 @@ pub async fn image_generate(
         "kind": "image",
         "shot_id": shot_id.clone(),
         "provider_id": provider_id.clone(),
+        "model_override": model_override.clone(),
         "prompt": prompt.clone(),
         "size": size.clone(),
     });
@@ -1471,7 +1492,17 @@ pub async fn image_generate(
         }
     };
     // adopt 由前端显式传入：单镜出图/重出 = true，批量 = null
-    let res = image_generate_core(state.inner(), &root, shot_id.trim(), provider_id, prompt, size, adopt).await;
+    let res = image_generate_core(
+        state.inner(),
+        &root,
+        shot_id.trim(),
+        provider_id,
+        prompt,
+        size,
+        adopt,
+        model_override,
+    )
+    .await;
     crate::task::settle(state.inner(), &__task_row, &res);
     res
 }
@@ -1488,6 +1519,8 @@ pub async fn image_generate_core(
     // Some(true)：用户显式单镜重出 → 无条件覆盖 shot.image_path（旧图留在候选中）
     // None：批量/流水线 → 仅当镜头还没有当前产物时才自动采用
     adopt: Option<bool>,
+    // 模型粒度覆盖（空/空白回落通道默认）
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let (prompt_text, style, has_characters, char_pairs) = {
         let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
@@ -1542,7 +1575,7 @@ pub async fn image_generate_core(
         (text, style, has_characters, char_pairs)
     };
 
-    let cfg = pick_cfg_in(store, "image", provider_id.as_deref())?;
+    let cfg = pick_cfg_in(store, "image", provider_id.as_deref(), model_override.as_deref())?;
     let mut final_prompt = if style.is_empty() || prompt_text.contains(&style) {
         prompt_text.clone()
     } else {
@@ -1764,6 +1797,7 @@ pub async fn shot_image_edit(
     instruction: Option<String>,
     pose_ref: Option<String>,
     provider_id: Option<String>,
+    model_override: Option<String>,
     size: Option<String>,
 ) -> Result<Value, String> {
     let mode_raw = mode.unwrap_or_default();
@@ -1775,6 +1809,7 @@ pub async fn shot_image_edit(
         "instruction": instruction.clone(),
         "pose_ref": pose_ref.clone(),
         "provider_id": provider_id.clone(),
+        "model_override": model_override.clone(),
         "size": size.clone(),
     });
     let __task_row = crate::task::begin(state.inner(), "image_edit", None, Some(shot_id.trim()), None, &request)?;
@@ -1796,6 +1831,7 @@ pub async fn shot_image_edit(
         pose_ref.as_deref().unwrap_or(""),
         provider_id,
         size,
+        model_override,
     )
     .await;
     crate::task::settle(state.inner(), &__task_row, &res);
@@ -2117,6 +2153,8 @@ pub async fn shot_image_edit_core(
     pose_ref: &str,
     provider_id: Option<String>,
     size: Option<String>,
+    // 模型粒度覆盖（空/空白回落通道默认）
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let started = std::time::Instant::now();
     let mode = crate::imgedit::norm_mode(mode_raw)?;
@@ -2214,7 +2252,7 @@ pub async fn shot_image_edit_core(
     } else {
         crate::imgedit::pose_prompt(&base_prompt, &ins)
     };
-    let cfg = pick_cfg_in(store, "image", provider_id.as_deref())?;
+    let cfg = pick_cfg_in(store, "image", provider_id.as_deref(), model_override.as_deref())?;
     let size_arg = size.unwrap_or_else(|| crate::imgedit::edit_size_for(w, h).to_string());
 
     // ---- 通道调用 ----
@@ -2374,6 +2412,8 @@ pub async fn tts_generate(
     shot_id: Option<String>,
     text: Option<String>,
     provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
     voice: Option<String>,
     format: Option<String>,
     emotion: Option<String>,
@@ -2385,6 +2425,7 @@ pub async fn tts_generate(
         "shot_id": shot_id.clone(),
         "text": text.clone(),
         "provider_id": provider_id.clone(),
+        "model_override": model_override.clone(),
         "voice": voice.clone(),
         "format": format.clone(),
         "emotion": emotion.clone(),
@@ -2415,6 +2456,7 @@ pub async fn tts_generate(
         TtsOptions {
             text,
             provider_id,
+            model_override,
             voice,
             format,
             emotion,
@@ -2451,6 +2493,8 @@ fn resolve_voice(voice: Option<&str>, model: &str) -> String {
 pub struct TtsOptions {
     pub text: Option<String>,
     pub provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    pub model_override: Option<String>,
     pub voice: Option<String>,
     pub format: Option<String>,
     pub rate: Option<f64>,
@@ -2632,7 +2676,12 @@ pub async fn tts_generate_core_ex(
     };
     // 通道选路口径：显式选中 > 音色配置里的通道 > 默认通道（与 FR-6.11 一致）
     let effective_provider = opts.provider_id.clone().or_else(|| pick.provider_id.clone());
-    let cfg = pick_cfg_in(store, "tts", effective_provider.as_deref())?;
+    let cfg = pick_cfg_in(
+        store,
+        "tts",
+        effective_provider.as_deref(),
+        opts.model_override.as_deref(),
+    )?;
     if !cfg.base_url.to_lowercase().contains("teleai") {
         return Err(format!(
             "语音通道「{}」暂未支持：当前接入的是电信 Xing 实时合成协议",
@@ -4337,6 +4386,9 @@ pub async fn asset_image_generate(
     id: String,
     prompt: Option<String>,
     size: Option<String>,
+    provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let t = table.trim().to_string();
     if !matches!(t.as_str(), "character" | "prop" | "location") {
@@ -4350,6 +4402,8 @@ pub async fn asset_image_generate(
         "asset_type": t.clone(),
         "asset_id": aid.clone(),
         "view": "",
+        "provider_id": provider_id.clone(),
+        "model_override": model_override.clone(),
         "prompt": prompt.clone(),
         "size": size.clone(),
     });
@@ -4420,7 +4474,12 @@ pub async fn asset_image_generate(
     }
     let final_prompt = parts.join("，");
 
-    let cfg = pick_cfg(&state, "image", None)?;
+    let cfg = pick_cfg(
+        &state,
+        "image",
+        provider_id.as_deref(),
+        model_override.as_deref(),
+    )?;
     let size_arg = size.unwrap_or_else(|| "1024x1024".to_string());
 
     // ---- 参考图链路（与镜头出图同一套判定）----
@@ -4561,6 +4620,9 @@ pub async fn asset_sheet_generate(
     id: String,
     views: Option<Value>,
     size: Option<String>,
+    provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let t = table.trim().to_string();
     if !matches!(t.as_str(), "character" | "prop" | "location") {
@@ -4621,7 +4683,12 @@ pub async fn asset_sheet_generate(
         return Err("还没有视角提示词：先生成提示词，或在视角卡片里手动填写后再出图".into());
     }
 
-    let cfg = pick_cfg(&state, "image", None)?;
+    let cfg = pick_cfg(
+        &state,
+        "image",
+        provider_id.as_deref(),
+        model_override.as_deref(),
+    )?;
     let size_arg = size.unwrap_or_else(|| "1024x1536".to_string());
     let dir = data_dir(&app)?.join("assets").join("refs");
     fs::create_dir_all(&dir).map_err(|e| format!("创建参考图目录失败: {e}"))?;
@@ -5133,7 +5200,7 @@ pub async fn shot_video_refs(
         return Err("缺少镜头 id".into());
     }
     // 先选通道（内部自行加锁，不能与下面的取材同时持锁）
-    let cfg = pick_video_cfg_in(state.inner(), None).ok();
+    let cfg = pick_video_cfg_in(state.inner(), None, None).ok();
     let root = data_dir(&app)?;
     let picks = collect_video_refs(state.inner(), &root, &sid);
     let used = picks.iter().filter(|p| p.used).count();
@@ -5276,13 +5343,17 @@ fn image_file_to_base64(path: &str) -> Option<String> {
 ///
 /// 这样用户新增一条 Reference 通道后，只要本镜有可用参考图就自动走一致性链路，
 /// 不需要改旧通道配置；没有参考图时仍回落原来的文生视频通道。
-fn pick_video_cfg_in(store: &Db, provider_id: Option<&str>) -> Result<MediaCfg, String> {
+fn pick_video_cfg_in(
+    store: &Db,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<MediaCfg, String> {
     // 显式选中优先
     if provider_id.map(|s| !s.trim().is_empty()).unwrap_or(false) {
-        return pick_cfg_in(store, "video", provider_id);
+        return pick_cfg_in(store, "video", provider_id, model_override);
     }
     // 其次尊重默认通道：默认通道本身就支持参考图时，不再另找 Reference 通道（避免静默劫持）
-    let def = pick_cfg_in(store, "video", None)?;
+    let def = pick_cfg_in(store, "video", None, model_override)?;
     if is_teleai_video_ref(&def) {
         return Ok(def);
     }
@@ -5308,8 +5379,8 @@ fn pick_video_cfg_in(store: &Db, provider_id: Option<&str>) -> Result<MediaCfg, 
             .and_then(|r| r.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
     };
     match ref_id {
-        Some(id) => pick_cfg_in(store, "video", Some(&id)),
-        None => pick_cfg_in(store, "video", None),
+        Some(id) => pick_cfg_in(store, "video", Some(&id), model_override),
+        None => pick_cfg_in(store, "video", None, model_override),
     }
 }
 
@@ -5496,6 +5567,8 @@ pub async fn video_generate(
     state: State<'_, Db>,
     shot_id: String,
     provider_id: Option<String>,
+    // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
+    model_override: Option<String>,
     prompt: Option<String>,
     duration_sec: Option<f64>,
 ) -> Result<Value, String> {
@@ -5503,6 +5576,7 @@ pub async fn video_generate(
         "kind": "video",
         "shot_id": shot_id.clone(),
         "provider_id": provider_id.clone(),
+        "model_override": model_override.clone(),
         "prompt": prompt.clone(),
         "duration_sec": duration_sec,
     });
@@ -5524,6 +5598,7 @@ pub async fn video_generate(
         prompt,
         duration_sec,
         Some(true),
+        model_override,
     )
     .await;
     crate::task::settle(state.inner(), &__task_row, &res);
@@ -5541,6 +5616,8 @@ pub async fn video_generate_core(
     duration_sec: Option<f64>,
     // Some(true)：用户显式单镜重出 → 无条件覆盖 shot.video_path（旧视频留在候选中）
     adopt: Option<bool>,
+    // 模型粒度覆盖（空/空白回落通道默认）
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let (prompt_text, style, desired_sec) = {
         let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
@@ -5603,9 +5680,9 @@ pub async fn video_generate_core(
     // 有可用参考图/首尾帧时优先挑「带参考能力」的视频通道；都没有就回落普通文生视频
     let has_ref_file = ref_paths.iter().any(|p| Path::new(p.trim()).exists());
     let cfg = if has_ref_file || has_frames {
-        pick_video_cfg_in(store, provider_id.as_deref())?
+        pick_video_cfg_in(store, provider_id.as_deref(), model_override.as_deref())?
     } else {
-        pick_cfg_in(store, "video", provider_id.as_deref())?
+        pick_cfg_in(store, "video", provider_id.as_deref(), model_override.as_deref())?
     };
     let teleai = is_teleai(&cfg.base_url);
     let ref_capable = is_teleai_video_ref(&cfg);
@@ -6853,7 +6930,7 @@ mod live_task {
         eprintln!("[task-live] duplicate submit => {:?}", dup.as_ref().err());
         assert!(dup.is_err(), "同镜头已有未完成任务时应拒绝新提交");
 
-        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None).await;
+        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None, None).await;
         task::settle(&store, &tid, &res);
         let conn = store.0.lock().unwrap();
         let row = db::get_by_id(&conn, "job", &tid).unwrap();
@@ -6915,7 +6992,7 @@ mod live_task {
             "size": Value::Null,
         });
         let tid = task::begin(&store, "image", None, Some(shot_id.trim()), None, &request).unwrap();
-        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None).await;
+        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None, None).await;
         eprintln!("[task-fail] upstream err={:?}", res.as_ref().err());
         assert!(res.is_err(), "改坏模型名后应当失败");
         task::settle(&store, &tid, &res);
@@ -7201,13 +7278,13 @@ mod live_asset {
             db::upsert(&conn, "shot", &json!({ "id": shot_id.trim(), "image_path": Value::Null })).unwrap();
         }
 
-        let r1 = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None)
+        let r1 = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None, None)
             .await
             .expect("第一张生成失败");
         eprintln!("[adopt-live] first: asset_id={} adopted={}", r1["asset_id"], r1["adopted"]);
         assert_eq!(r1["adopted"], json!(true), "没有当前产物时应自动采用第一张");
 
-        let r2 = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None)
+        let r2 = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None, None)
             .await
             .expect("第二张生成失败");
         eprintln!("[adopt-live] second: asset_id={} adopted={}", r2["asset_id"], r2["adopted"]);
@@ -7311,8 +7388,14 @@ pub async fn image_ref_probe(
     app: tauri::AppHandle,
     state: State<'_, Db>,
     provider_id: Option<String>,
+    model_override: Option<String>,
 ) -> Result<Value, String> {
-    let cfg = pick_cfg(&state, "image", provider_id.as_deref())?;
+    let cfg = pick_cfg(
+        &state,
+        "image",
+        provider_id.as_deref(),
+        model_override.as_deref(),
+    )?;
     let root = data_dir(&app)?;
     let dir = root.join("cache").join("probe");
     fs::create_dir_all(&dir).map_err(|e| format!("创建探测目录失败: {e}"))?;
@@ -7461,7 +7544,7 @@ mod live_refpipe {
 
         // 6) 真实出图（打印请求体关键字段，看参考图有没有被带进去）
         std::env::set_var("F2_LOG_REQ", "1");
-        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None).await;
+        let res = image_generate_core(&store, &root, shot_id.trim(), None, None, None, None, None).await;
         match res {
             Ok(v) => eprintln!(
                 "[ref-live] image ok path={} reference_used={} mode={} paths={:?} downgrade={}",
@@ -7874,7 +7957,7 @@ mod live_p5 {
             "duration_sec": 3.0,
         });
         let tid = crate::task::begin(&store, "video", None, Some(shot_id.trim()), None, &request).unwrap();
-        let res = video_generate_core(&store, &root, shot_id.trim(), None, None, Some(3.0), None).await;
+        let res = video_generate_core(&store, &root, shot_id.trim(), None, None, Some(3.0), None, None).await;
         crate::task::settle(&store, &tid, &res);
 
         let conn = store.0.lock().unwrap();
@@ -8924,5 +9007,52 @@ mod video_frame_tests {
         assert!(is_teleai_video_ref(&cfg));
         let plain = MediaCfg { model: "Xing-Video2.1".into(), ..cfg };
         assert!(!is_teleai_video_ref(&plain));
+    }
+}
+
+/// 模型粒度切换（纯内存库，不联网）：media 的 cfg 解析同样认 model_override
+#[cfg(test)]
+mod model_override_tests {
+    use super::*;
+
+    fn store_with_channel(kind: &str) -> Db {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(db::SCHEMA).unwrap();
+        db::upsert(
+            &conn,
+            "provider_config",
+            &json!({
+                "id": "prov_a",
+                "kind": kind,
+                "name": "A通道",
+                "base_url": "https://example.invalid/v1",
+                "model": "A",
+                "models_json": "[\"A\",\"B\"]",
+                "enabled": 1,
+                "priority": 1
+            }),
+        )
+        .unwrap();
+        Db(std::sync::Mutex::new(conn))
+    }
+
+    #[test]
+    fn pick_cfg_applies_model_override_and_falls_back_to_row_model() {
+        let store = store_with_channel("image");
+        let cfg = pick_cfg_in(&store, "image", Some("prov_a"), Some("B")).unwrap();
+        assert_eq!(cfg.model, "B", "override 非空应覆盖通道行 model");
+        let cfg = pick_cfg_in(&store, "image", Some("prov_a"), None).unwrap();
+        assert_eq!(cfg.model, "A", "无 override 应取通道行 model");
+        let cfg = pick_cfg_in(&store, "image", Some("prov_a"), Some("  ")).unwrap();
+        assert_eq!(cfg.model, "A", "空白 override 应视为未传");
+        let cfg = pick_cfg_in(&store, "image", None, Some("B")).unwrap();
+        assert_eq!(cfg.model, "B", "自动选通道时 override 同样生效");
+
+        // 视频通道选择（含 Reference 兜底分支）也要透传 override
+        let vstore = store_with_channel("video");
+        let cfg = pick_video_cfg_in(&vstore, Some("prov_a"), Some("B")).unwrap();
+        assert_eq!(cfg.model, "B");
+        let cfg = pick_video_cfg_in(&vstore, None, Some("B")).unwrap();
+        assert_eq!(cfg.model, "B");
     }
 }
