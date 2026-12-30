@@ -24,8 +24,8 @@ import type { SettingsApi } from "../useSettings";
 export function ProviderSection({ s }: { s: SettingsApi }) {
   const {
     kind, rows, loadError, savedTip, setSavedTip, modelFetching, fetchedModels, modelMsg,
-    logos, load, modelChoicesOf, quickSetModel, saveCheckedModels, test, remove,
-    fetchLogoFor, resetLogoFor, busy, setBusy, setModelFetching,
+    logos, logoBusy, load, modelChoicesOf, quickSetModel, saveCheckedModels, test, remove,
+    fetchLogoFor, fetchLogoForCustom, resetLogoFor, busy, setBusy, setModelFetching,
   } = s;
   const kindMeta = KINDS.find((k) => k.key === kind)!;
 
@@ -176,6 +176,8 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     const vkey = openKey;
     const v = VENDORS.find((x) => x.key === vkey);
     if (!vkey || !v) return;
+    // 自定义/中转：点保存时即使校验未过也先按当前 Base URL 自动抓一次图标（静默，不阻塞保存）
+    if (v.key === "custom" && baseInput.trim()) void fetchLogoForCustom(activeRow, baseInput.trim());
     if (!baseInput.trim()) {
       toastSticky({ tone: "err", text: "Base URL 必填（点开「高级」可改）" });
       return;
@@ -270,6 +272,10 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
             const badges = KINDS.filter((k) => (v.models[k.key] ?? []).length > 0 || (vendorRows.get(v.key) ?? []).some((r) => r.kind === k.key));
             // 已配置厂商按行 id 查；未配置预设按厂商 key 查（打开设置页也会为预设抓一次）
             const logo = logos[String(p?.id ?? "")] || logos[v.key];
+            /** 展开表单里的图标状态位（自定义厂商）：行 id 或自定义 key 均查 */
+            const formLogoKey = String(p?.id || v.key);
+            const formLogo = logos[formLogoKey];
+            const formLogoBusy = !!logoBusy[formLogoKey];
             const isOpen = openKey === v.key;
             const choices = p ? modelChoicesOf(kind, p) : [];
             const needKey = !isLocalUrl(baseInput);
@@ -367,6 +373,42 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       <Badge tone={state === "active" ? "ok" : state === "failed" ? "warn" : "neutral"}>{dotLabel}</Badge>
                     </div>
 
+                    {/* 自定义/中转：图标状态位（自动获取；抓取中转圈 / 已抓到缩略图 / 未抓到首字块+重试） */}
+                    {v.key === "custom" ? (
+                      <div
+                        className="flex items-center gap-2 rounded-md bg-ink-950/40 px-2 py-1.5"
+                        data-f2-logo-state={formLogoBusy ? "loading" : formLogo ? "ok" : "fail"}
+                      >
+                        <div
+                          className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg text-body font-semibold text-white"
+                          style={{ backgroundColor: logoColor("custom") }}
+                          title={formLogo ? "已载入官方图标" : "首字色块"}
+                        >
+                          {formLogoBusy ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : formLogo ? (
+                            <img src={assetUrl(formLogo)} alt="" className="h-full w-full object-contain" />
+                          ) : (
+                            logoInitial(activeRow?.name ?? v.name)
+                          )}
+                        </div>
+                        <span className="min-w-0 flex-1 text-micro text-ink-400">
+                          {formLogoBusy ? "正在获取图标…" : formLogo ? "已获取图标" : "未获取到图标，已回落首字块"}
+                        </span>
+                        {!formLogoBusy && !formLogo ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            data-f2-logo-retry="1"
+                            title="按当前 Base URL 再试一次（手动重试不受会话去重限制）"
+                            onClick={() => void fetchLogoForCustom(activeRow, baseInput.trim(), true)}
+                          >
+                            <RotateCcw size={12} /> 重试
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     {/* 已配置卡：状态行（当前模型 + 上次测试时间 / 结果） */}
                     {activeRow ? (
                       <div
@@ -444,6 +486,10 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                             <Input
                               value={baseInput}
                               onChange={(e) => setBaseInput(e.target.value)}
+                              onBlur={() => {
+                                // 自定义/中转：Base URL 填好失焦即自动抓图标（静默、不弹错、不阻塞）
+                                if (v.key === "custom") void fetchLogoForCustom(activeRow, baseInput.trim());
+                              }}
                               placeholder="https://api.example.com/v1"
                             />
                           </label>

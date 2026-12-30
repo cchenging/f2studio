@@ -34,6 +34,8 @@ export interface SmartProxyStatus {
  * 失败的厂商（如 API 域名不提供 favicon）会被反复联网。模块级 Set 在整次应用运行期间只试一次。
  */
 const logoTried = new Set<string>();
+/** 每个 key 上次尝试抓取时用的 Base URL：自定义厂商改了 Base URL（新目标）时允许再抓一次，同一 Base 失败不反复试 */
+const logoTriedBase = new Map<string, string>();
 /** 本会话已成功抓到的 logo 路径：设置页重挂载时直接回填，不用再问后端（后端也有本地命中秒回兜底） */
 const logoPaths = new Map<string, string>();
 
@@ -58,6 +60,8 @@ export function useSettingsProviders() {
 
   // 厂商卡片墙
   const [logos, setLogos] = useState<Record<string, string>>({});
+  /** 正在抓 logo 的 key（表单状态位显示转圈；抓完无论成败都清掉） */
+  const [logoBusy, setLogoBusy] = useState<Record<string, boolean>>({});
   const [modelFetching, setModelFetching] = useState<string>("");
   const [fetchedModels, setFetchedModels] = useState<Record<string, ModelInfo[]>>({});
   const [modelMsg, setModelMsg] = useState<Record<string, string>>({});
@@ -333,24 +337,47 @@ export function useSettingsProviders() {
     await saveVendor(p, patch);
   }
 
-  /** 静默抓官方 logo 的通用实现；失败不弹错不阻塞。每 key 每会话只试一次（logoTried 防护，失败不反复试） */
-  async function fetchLogo(key: string, baseUrl: string, logoHost?: string) {
-    if (!baseUrl.trim() || !isTauri()) return;
+  /** 静默抓官方 logo 的通用实现；失败不弹错不阻塞。每 key 每会话只试一次（logoTried 防护，失败不反复试）；
+   * force=true 用于表单「重试」按钮：绕过本会话 logoTried 去重再试一次（手动重试不算自动补抓）。 */
+  async function fetchLogo(key: string, baseUrl: string, logoHost?: string, force = false) {
+    const base = baseUrl.trim();
+    if (!base || !isTauri()) return false;
     const known = logoPaths.get(key);
-    if (known) {
+    if (known && !force) {
       setLogos((m) => (m[key] === known ? m : { ...m, [key]: known }));
-      return;
+      return true;
     }
-    if (logoTried.has(key)) return;
+    const triedThisBase = logoTried.has(key) && logoTriedBase.get(key) === base;
+    if (!force && triedThisBase) return false;
     logoTried.add(key);
+    logoTriedBase.set(key, base);
+    setLogoBusy((m) => ({ ...m, [key]: true }));
     try {
-      const r = await api.logoFetch(key, baseUrl, logoHost);
+      const r = await api.logoFetch(key, base, logoHost);
       if (r.ok && r.path) {
         logoPaths.set(key, r.path);
         setLogos((m) => ({ ...m, [key]: r.path }));
+        return true;
       }
+      // 未抓到：清掉该 key 的旧路径记录，表单状态位回落首字块
+      if (force) {
+        logoPaths.delete(key);
+        setLogos((m) => {
+          const next = { ...m };
+          delete next[key];
+          return next;
+        });
+      }
+      return false;
     } catch {
       /* 静默回落首字块 */
+      return false;
+    } finally {
+      setLogoBusy((m) => {
+        const next = { ...m };
+        delete next[key];
+        return next;
+      });
     }
   }
 
@@ -365,6 +392,12 @@ export function useSettingsProviders() {
   /** 未配置的预设厂商：key 用厂商 key（如 openai），用预设 base 与 logo_host 抓取 */
   async function fetchLogoForVendor(v: Vendor) {
     await fetchLogo(v.key, v.base, v.logo_host);
+  }
+
+  /** 自定义/中转厂商：Base URL 填好（失焦/保存/手动重试）时按现有候选链派生抓取；key 用行 id 或 custom */
+  async function fetchLogoForCustom(p: Partial<ProviderConfig> | null, baseUrl: string, force = false) {
+    const key = String(p?.id || "custom");
+    await fetchLogo(key, baseUrl, undefined, force);
   }
 
   async function resetLogoFor(p: ProviderConfig) {
@@ -448,11 +481,11 @@ export function useSettingsProviders() {
     kind, setKind, rows, setRows, loadError, setLoadError, savedTip, setSavedTip,
     editing, setEditing, apiKey, setApiKey, busy, setBusy, testing, setTesting, results, setResults,
     probing, setProbing, probeMsg, setProbeMsg, modelList, setModelList,
-    logos, modelFetching, setModelFetching, fetchedModels, modelMsg,
+    logos, logoBusy, modelFetching, setModelFetching, fetchedModels, modelMsg,
     proxy, proxySaved, proxyWarn, proxyStatus, commitProxy, refreshProxyStatus,
     load, list, kindLabel, editKind, modelChoicesOf, quickSetModel, openEdit, switchKind,
     save, saveVendor, test, remove, fetchModelsFor, autoFetchAfterKey, saveCheckedModels,
-    fetchLogoFor, resetLogoFor, probeInModal, fetchModels,
+    fetchLogoFor, fetchLogoForCustom, resetLogoFor, probeInModal, fetchModels,
   };
 }
 

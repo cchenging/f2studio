@@ -105,7 +105,7 @@ test("补抓机制：老配置打开设置页自动补 logo，已存在则秒回
   const iLoadFn = sp.indexOf("const load = useCallback");
   assert.ok(iLoadFn > 0 && iLoadFor > iLoadFn, "load() 完成后应遍历已配置厂商补抓");
   assert.ok(sp.includes("void fetchLogoFor(p)"), "应 fire-and-forget 调 fetchLogoFor");
-  assert.ok(sp.includes("if (logoTried.has(key)) return;"), "已尝试过的厂商不再重复抓");
+  assert.ok(sp.includes("const triedThisBase = logoTried.has(key) && logoTriedBase.get(key) === base;") && sp.includes("if (!force && triedThisBase) return false;"), "已尝试过的厂商不再重复抓（同一 Base；手动 force 重试或换 Base 除外）");
 });
 
 test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三态、首字色块", async () => {
@@ -157,7 +157,7 @@ test("logo 品牌域名回退：预设 logo_host 优先、本地地址跳过、�
   const sh = read("src/views/settings/shared.ts");
   assert.ok(sh.includes("logo_host?: string") && sh.includes('logo_host: "www.deepseek.com"'), "DeepSeek 预设应带 logo_host");
   const sp = strip(read("src/views/settings/settingsProviders.ts"));
-  assert.ok(sp.includes("matchVendorKey(VENDORS") && sp.includes("api.logoFetch(key, baseUrl, logoHost)"), "前端应解析预设 logo_host 并传给后端");
+  assert.ok(sp.includes("matchVendorKey(VENDORS") && sp.includes("api.logoFetch(key, base, logoHost)"), "前端应解析预设 logo_host 并传给后端");
 });
 
 test("logo 首页 HTML 声明解析：固定路径失败后读前 16KB 解析 link rel=icon 并逐个下载", () => {
@@ -179,7 +179,7 @@ test("预设厂商 logo 补全：全部已知厂商带 logo_host，未配置厂�
     assert.ok(sh.includes(`logo_host: "${h}"`), `shared.ts 缺预设 logo_host ${h}`);
   }
   const sp = strip(read("src/views/settings/settingsProviders.ts"));
-  assert.ok(sp.includes("fetchLogoForVendor") && sp.includes("async function fetchLogo(key: string, baseUrl: string, logoHost?: string)"), "应有通用 fetchLogo 与未配置厂商抓取入口");
+  assert.ok(sp.includes("fetchLogoForVendor") && sp.includes("async function fetchLogo(key: string, baseUrl: string, logoHost?: string, force = false)"), "应有通用 fetchLogo 与未配置厂商抓取入口");
   const iV = sp.indexOf("for (const v of VENDORS)");
   const iLoad = sp.indexOf("const load = useCallback");
   assert.ok(iLoad > 0 && iV > iLoad, "load() 内应遍历预设厂商补抓未配置厂商");
@@ -202,6 +202,23 @@ test("logo 占位图识别：阿里通用占位图按内容指纹拒绝，dashsc
   assert.ok(iGuard > 0 && iPng > iGuard, "sniff_logo 应先拒绝占位图再识别格式");
   const sh = read("src/views/settings/shared.ts");
   assert.ok(sh.includes('logo_host: "qwen.ai"') && !sh.includes("tongyi.aliyun.com") && !sh.includes('logo_host: "tongyi.ai"'), "dashscope 预设应改用 qwen.ai");
+});
+
+test("自定义厂商 logo 自动获取：失焦/保存触发，状态位三态 + 重试绕过会话去重", () => {
+  const sp = strip(read("src/views/settings/settingsProviders.ts"));
+  for (const k of ["async function fetchLogoForCustom", "force = false", "logoBusy", "logoTriedBase", "if (!force && triedThisBase) return false;"]) {
+    assert.ok(sp.includes(k), `settingsProviders.ts 缺少 ${k}`);
+  }
+  assert.ok(sp.includes("setLogoBusy((m) => ({ ...m, [key]: true }))"), "抓取中应设置 busy 状态");
+  const ps = strip(read("src/views/settings/panels/ProviderSection.tsx"));
+  for (const k of ["data-f2-logo-state", "data-f2-logo-retry", "正在获取图标", "已获取图标", "未获取到图标，已回落首字块"]) {
+    assert.ok(ps.includes(k), `ProviderSection.tsx 缺少 ${k}`);
+  }
+  assert.ok(ps.includes('v.key === "custom" && baseInput.trim()'), "点保存时应先静默抓一次");
+  assert.ok(ps.includes("if (v.key === \"custom\") void fetchLogoForCustom(activeRow, baseInput.trim())"), "Base URL 失焦应触发自动抓取");
+  assert.ok(ps.includes("fetchLogoForCustom(activeRow, baseInput.trim(), true)"), "重试按钮应传 force=true 绕过 logoTried");
+  const us = strip(read("src/views/settings/useSettings.ts"));
+  assert.ok(us.includes("fetchLogoForCustom: providers.fetchLogoForCustom") && us.includes("logoBusy: providers.logoBusy"), "useSettings 应透传 logoBusy 与 fetchLogoForCustom");
 });
 
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
