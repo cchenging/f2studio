@@ -63,7 +63,7 @@ export const VENDORS: Vendor[] = [
     key: "dashscope",
     name: "阿里 · 通义千问",
     base: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    logo_host: "tongyi.aliyun.com",
+    logo_host: "qwen.ai",
     models: {
       text: ["qwen-plus", "qwen-max", "qwen-turbo"],
       image: ["wanx2.1-t2i-turbo"],

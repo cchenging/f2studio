@@ -175,7 +175,7 @@ test("logo 首页 HTML 声明解析：固定路径失败后读前 16KB 解析 li
 
 test("预设厂商 logo 补全：全部已知厂商带 logo_host，未配置厂商也按厂商 key 抓一次", () => {
   const sh = read("src/views/settings/shared.ts");
-  for (const h of ["openai.com", "tongyi.aliyun.com", "moonshot.cn", "bigmodel.cn", "siliconflow.cn", "openrouter.ai", "ollama.com", "www.teleai.com.cn", "www.deepseek.com"]) {
+  for (const h of ["openai.com", "qwen.ai", "moonshot.cn", "bigmodel.cn", "siliconflow.cn", "openrouter.ai", "ollama.com", "www.teleai.com.cn", "www.deepseek.com"]) {
     assert.ok(sh.includes(`logo_host: "${h}"`), `shared.ts 缺预设 logo_host ${h}`);
   }
   const sp = strip(read("src/views/settings/settingsProviders.ts"));
@@ -189,6 +189,19 @@ test("预设厂商 logo 补全：全部已知厂商带 logo_host，未配置厂�
   assert.ok(ps.includes('logos[String(p?.id ?? "")] || logos[v.key]'), "卡片 logo 应支持行 id 或厂商 key 两种 key 查询");
   const pv = read("src-tauri/src/providers.rs");
   assert.ok(pv.includes("host_usable") && pv.includes("&& !host_usable"), "本地 base 但显式 logo_host 非本地时仍允许抓取（Ollama → ollama.com）");
+});
+
+test("logo 占位图识别：阿里通用占位图按内容指纹拒绝，dashscope 改用 qwen.ai", () => {
+  const pv = read("src-tauri/src/providers.rs");
+  for (const k of ["PLACEHOLDER_LOGO_FP", "fn fnv1a64", "fn is_placeholder_logo", "占位图已跳过"]) {
+    assert.ok(pv.includes(k), `providers.rs 缺少 ${k}`);
+  }
+  assert.ok(pv.includes("0xbb79_dcdc_82d7_4913"), "应记录阿里占位图指纹");
+  const iGuard = pv.indexOf("if is_placeholder_logo(bytes)");
+  const iPng = pv.indexOf('b"\\x89PNG\\r\\n\\x1a\\n"', iGuard);
+  assert.ok(iGuard > 0 && iPng > iGuard, "sniff_logo 应先拒绝占位图再识别格式");
+  const sh = read("src/views/settings/shared.ts");
+  assert.ok(sh.includes('logo_host: "qwen.ai"') && !sh.includes("tongyi.aliyun.com") && !sh.includes('logo_host: "tongyi.ai"'), "dashscope 预设应改用 qwen.ai");
 });
 
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {

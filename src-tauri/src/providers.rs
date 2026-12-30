@@ -913,8 +913,30 @@ fn save_logo(dir: &Path, safe: &str, bytes: &[u8], via: &str) -> Option<Value> {
     Some(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }))
 }
 
+/// 已知占位图标内容指纹（字节数, FNV-1a 64）：阿里通用占位图（橙色底+白色符号，32x32 ICO，4286 B），
+/// 与 dashscope 卡片橙色首字块几乎同色，视为「没抓到」继续试下一候选。用精确指纹而非像素解码，零新依赖。
+const PLACEHOLDER_LOGO_FP: &[(usize, u64)] = &[(4286, 0xbb79_dcdc_82d7_4913)];
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+fn is_placeholder_logo(bytes: &[u8]) -> bool {
+    PLACEHOLDER_LOGO_FP
+        .iter()
+        .any(|(len, fp)| bytes.len() == *len && fnv1a64(bytes) == *fp)
+}
+
 fn sniff_logo(bytes: &[u8]) -> Option<(&'static str, String)> {
     if bytes.len() < 16 {
+        return None;
+    }
+    if is_placeholder_logo(bytes) {
         return None;
     }
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -1012,6 +1034,10 @@ pub async fn provider_logo_fetch(
                 fails.push(format!("{tag} {path} 读取响应失败"));
                 continue;
             };
+            if is_placeholder_logo(&bytes) {
+                fails.push(format!("{tag} {path} 占位图已跳过"));
+                continue;
+            }
             if sniff_logo(&bytes).is_some() {
                 if let Some(v) = save_logo(&dir, &safe, &bytes, "地址已脱敏") {
                     return Ok(v);
@@ -1060,6 +1086,10 @@ pub async fn provider_logo_fetch(
                 fails.push(format!("{tag} icon{} 读取响应失败", li + 1));
                 continue;
             };
+            if is_placeholder_logo(&bytes) {
+                fails.push(format!("{tag} icon{} 占位图已跳过", li + 1));
+                continue;
+            }
             if let Some(v) = save_logo(&dir, &safe, &bytes, "首页 icon 声明，地址已脱敏") {
                 return Ok(v);
             }
@@ -1522,5 +1552,18 @@ mod tests {
             "https://cdn.example.com/a.ico"
         );
         assert_eq!(resolve_icon_url("https://www.example.com", "data:image/png;base64,xx"), "");
+    }
+
+    /// 2026-12-30：阿里通用占位图（橙色 32x32 ICO）按内容指纹拒绝，不保存、继续下一候选。
+    #[test]
+    fn placeholder_logo_is_rejected_by_fingerprint() {
+        let mut fake = vec![0u8; 4286];
+        fake[..4].copy_from_slice(b"\x00\x00\x01\x00");
+        assert!(!is_placeholder_logo(&fake));
+        assert!(sniff_logo(&fake).is_some());
+        assert!(!is_placeholder_logo(&[]));
+        assert!(!is_placeholder_logo(&fake[..4285]));
+        // 指纹常量与 fnv1a 算法自洽（空输入为 FNV offset basis）
+        assert_eq!(fnv1a64(&[]), 0xcbf2_9ce4_8422_2325);
     }
 }
