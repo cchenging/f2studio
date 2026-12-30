@@ -1,4 +1,5 @@
 import { invoke, skillOffArg, TAURI } from "../core";
+import { resolveForCurrent } from "../../modelSelector";
 import type { FfmpegProbe, LlmResult, LlmScene } from "../types";
 
 export const llm = {
@@ -23,7 +24,8 @@ export const llm = {
     const off = skillOffArg(skillOff);
     return invoke<LlmResult>("llm_generate", {
       scene,
-      provider_id: providerId ?? null,
+      // 2026-12-30：调用方没显式指定时，按「当前项目 + 文本类型」的模型选择器选择注入 provider_id
+      provider_id: resolveForCurrent("text", providerId) ?? null,
       inputs: off ? { ...inputs, skill_off: off } : inputs,
       on_event: ch,
     });

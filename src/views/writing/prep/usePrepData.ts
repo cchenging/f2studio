@@ -12,7 +12,6 @@ import type { PrepState } from "./usePrepState";
 export function usePrepData({ project, state }: { project: Project | null; state: PrepState }) {
   const {
     setProviders,
-    setProviderId,
     setBrief,
     setGenre,
     setPlatform,
@@ -38,7 +37,8 @@ export function usePrepData({ project, state }: { project: Project | null; state
         text.sort((a, b) => Number(a.priority) - Number(b.priority));
         if (!alive) return;
         setProviders(text);
-        setProviderId((cur) => cur || (text[0]?.id ?? ""));
+        // 2026-12-30 模型选择器：不再把第一条通道写死成 providerId（否则会盖过流程条里的选择）；
+        // 留空时 API 层按「项目 + 类型」的模型选择器解析，未选则后端按优先级自动。
       } catch {
         if (alive) setProviders([]);
       }

@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { api, type ProviderConfig, type ProviderKind } from "./api";
+import { activeChannelOf, enabledChannels } from "./modelSelector";
 
 const TTL_OK = 30_000;
 const TTL_FAIL = 4_000;
@@ -54,6 +55,13 @@ export function fetchChannels(force = false): Promise<ProviderConfig[] | null> {
 /** 手动作废缓存：用户在设置页改完通道后回来，能立刻看到新结果 */
 export function invalidateChannels() {
   cache = { at: 0, rows: null };
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent("f2-channels-changed"));
+    } catch {
+      /* 事件不可用忽略 */
+    }
+  }
 }
 
 export interface ChannelBrief {
@@ -67,40 +75,44 @@ export interface ChannelBrief {
   ok: boolean;
 }
 
-function brief(rows: ProviderConfig[] | null, kind: ProviderKind): ChannelBrief {
+function brief(rows: ProviderConfig[] | null, kind: ProviderKind, selectedId = ""): ChannelBrief {
   if (!rows) return { label: "", billing: "", count: 0, ok: false };
-  const hit = rows
-    .filter((p) => p.kind === kind && Number(p.enabled ?? 0) === 1)
-    .sort((a, b) => Number(a.priority ?? 0) - Number(b.priority ?? 0));
-  const first = hit[0];
+  const hit = enabledChannels(rows, kind);
+  // 选中的通道（模型选择器记忆）优先，未选/已失效则按优先级第一条（与后端 pick_provider 同口径）
+  const first = activeChannelOf(rows, kind, selectedId);
   if (!first) return { label: "", billing: "", count: 0, ok: true };
   const name = String(first.name ?? "").trim();
   const model = String(first.model ?? "").trim();
   return {
-    label: name,
+    label: model ? `${name} · ${model}` : name,
     billing: isLocal(first) ? "本地" : "按量",
     count: hit.length,
     ok: true,
   };
 }
 
-/** 组件里用：按需拉取并返回指定类型的通道摘要（失败不抛错） */
-export function useChannelBrief(kind: ProviderKind): ChannelBrief {
+/** 组件里用：按需拉取并返回指定类型的通道摘要（失败不抛错）；selectedId 传当前项目选中的通道 id */
+export function useChannelBrief(kind: ProviderKind, selectedId = ""): ChannelBrief {
   const [rows, setRows] = useState<ProviderConfig[] | null>(() => cache.rows);
   useEffect(() => {
     let alive = true;
-    void fetchChannels().then((r) => {
-      if (alive) setRows(r);
-    });
+    const load = () => {
+      void fetchChannels().then((r) => {
+        if (alive) setRows(r);
+      });
+    };
+    load();
+    window.addEventListener("f2-channels-changed", load);
     return () => {
       alive = false;
+      window.removeEventListener("f2-channels-changed", load);
     };
   }, []);
-  return brief(rows, kind);
+  return brief(rows, kind, selectedId);
 }
 
 /** 一次拿四类通道（用于设置页或需要跨类型预告的地方） */
-export function useAllChannels(): { rows: ProviderConfig[] | null; brief: (k: ProviderKind) => ChannelBrief } {
+export function useAllChannels(): { rows: ProviderConfig[] | null; brief: (k: ProviderKind, selectedId?: string) => ChannelBrief } {
   const [rows, setRows] = useState<ProviderConfig[] | null>(() => cache.rows);
   useEffect(() => {
     let alive = true;
@@ -111,5 +123,5 @@ export function useAllChannels(): { rows: ProviderConfig[] | null; brief: (k: Pr
       alive = false;
     };
   }, []);
-  return { rows, brief: (k) => brief(rows, k) };
+  return { rows, brief: (k, selectedId = "") => brief(rows, k, selectedId) };
 }

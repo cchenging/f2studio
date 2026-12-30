@@ -14,6 +14,8 @@ import { AlertTriangle, Coins, HardDrive } from "lucide-react";
 import { cn } from "../lib/utils";
 import { type ProviderKind } from "../lib/api";
 import { useChannelBrief } from "../lib/channels";
+import { getSelectedProviderId, useSelectionTick } from "../lib/modelSelector";
+import { useApp } from "../store";
 
 export function SubmitForecast({
   kind,
@@ -30,18 +32,22 @@ export function SubmitForecast({
   note?: string;
   className?: string;
 }) {
-  const ch = useChannelBrief(kind);
+  // 2026-12-30 模型选择器：预告跟随「项目 + 类型」选中的通道（未选则按优先级自动），选择变化即刷新
+  const { project } = useApp();
+  useSelectionTick();
+  const selectedId = project?.id ? getSelectedProviderId(project.id, kind) : "";
+  const ch = useChannelBrief(kind, selectedId);
 
   if (!ch.ok) {
     return (
-      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="模型配置读取失败，提交前建议先去「设置」确认">
+      <span data-f2-forecast="1" data-f2-forecast-kind={kind} className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="模型配置读取失败，提交前建议先去「设置」确认">
         <AlertTriangle size={11} className="shrink-0" /> 模型未知
       </span>
     );
   }
   if (ch.count === 0) {
     return (
-      <span className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="这个类型还没有启用的模型，提交会失败">
+      <span data-f2-forecast="1" data-f2-forecast-kind={kind} className={cn("inline-flex items-center gap-1 text-micro text-amber-400/80", className)} title="这个类型还没有启用的模型，提交会失败">
         <AlertTriangle size={11} className="shrink-0" /> 无可用模型
       </span>
     );
@@ -52,11 +58,14 @@ export function SubmitForecast({
 
   return (
     <span
+      data-f2-forecast="1"
+      data-f2-forecast-kind={kind}
+      data-f2-forecast-label={ch.label}
       className={cn("inline-flex min-w-0 items-center gap-1.5 text-micro text-ink-500", className)}
       title={[
         countText ? `本次会提交 ${countText}任务` : "",
         `模型：${ch.label || "—"}`,
-        ch.count > 1 ? `另有 ${ch.count - 1} 条同类型服务未参与（按优先级取第一条）` : "",
+        ch.count > 1 ? `另有 ${ch.count - 1} 条同类型服务未参与（当前生效：${selectedId ? "模型选择器选中的通道" : "按优先级取第一条"}）` : "",
         ch.billing === "本地" ? "计费：本地运行（不产生云端费用）" : "计费：云端（具体费用以服务商账单为准，本工具不估算金额）",
         note ?? "",
       ]

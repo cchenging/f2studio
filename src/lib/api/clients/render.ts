@@ -1,4 +1,5 @@
 import { invoke } from "../core";
+import { resolveForCurrent } from "../../modelSelector";
 import type { ComposeResult, ID, TtsResult, VideoResult } from "../types";
 import type { SubtitleAxisResult, SubtitleCue, SubtitlePreviewResult, SubtitleSrtResult } from "../../subtitleAxis";
 import type { ComposeQaReport } from "../../composeQa";
@@ -7,7 +8,8 @@ export const render = {
   videoGenerate: (shotId: ID, providerId?: string, prompt?: string, durationSec?: number) =>
     invoke<VideoResult>("video_generate", {
       shot_id: shotId,
-      provider_id: providerId ?? null,
+      // 2026-12-30：未显式指定时按「当前项目 + 视频类型」的模型选择器选择注入
+      provider_id: resolveForCurrent("video", providerId) ?? null,
       prompt: prompt ?? null,
       duration_sec: durationSec ?? null,
     }),
@@ -39,7 +41,8 @@ export const render = {
     invoke<TtsResult>("tts_generate", {
       shot_id: shotId,
       text: opts?.text ?? null,
-      provider_id: opts?.providerId ?? null,
+      // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入
+      provider_id: resolveForCurrent("tts", opts?.providerId) ?? null,
       voice: opts?.voice ?? null,
       format: opts?.format ?? null,
       emotion: opts?.emotion ?? null,

@@ -1,5 +1,5 @@
 import { Sidebar } from "./components/Sidebar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
@@ -16,6 +16,8 @@ import { HeaderControls } from "./app/sections/HeaderControls";
 import { WorkspaceMain } from "./app/sections/WorkspaceMain";
 import { SettingsView } from "./views/SettingsView";
 import { ProjectMenu } from "./components/ProjectMenu";
+import { ModelSelector } from "./components/ModelSelector";
+import { setCurrentProjectId } from "./lib/modelSelector";
 
 export default function App() {
   const shell = useAppShell();
@@ -62,6 +64,11 @@ export default function App() {
   /** 内容区右上角控件：随流程条 / 独立细行两种位置复用同一份 */
   const [crewOpen, setCrewOpen] = useState(false);
 
+  /** 2026-12-30 模型选择器：把当前打开的项目同步给 API 层，生成入口未显式传 provider_id 时按项目选择注入 */
+  useEffect(() => {
+    setCurrentProjectId(projectId ?? "");
+  }, [projectId]);
+
   /**
    * 2026-12-29 导航重构：全铺开项目工作区。
    * 进入项目后全局侧栏完全隐藏；工作区左上角一行「 首页 + 项目名」，右上角常驻「⚙ 设置 + ⋯ 菜单」，
@@ -74,6 +81,8 @@ export default function App() {
 
   const headerControls = (
     <div className="flex items-center gap-1.5">
+      {/* 2026-12-30 模型选择器：流程条右侧紧凑显示当前生效 通道·模型，点开按当前页类型切换（按项目+类型记忆） */}
+      {hasFlowBar && projectId ? <ModelSelector projectId={projectId} ws={ws} /> : null}
       {inProjectWs ? (
         <>
           {/* 2026-12-29 补充：⚙ 设置 = 以全屏浮层直接打开 PG-10 设置页（复用 SettingsShell，关闭回原项目原步骤） */}
@@ -173,7 +182,8 @@ export default function App() {
           />
         ) : null}
 
-        <div className="flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2">
+        {/* 2026-12-30 项目内左缝：隐藏全局侧栏后补左 padding（pl-3 与右侧 pr-3 对称），不再贴左边缘 */}
+        <div className={`flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2${inProjectWs ? " pl-3" : ""}`}>
           {projectBar}
           <FlowBarArea
             hasFlowBar={hasFlowBar}

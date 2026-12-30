@@ -1,5 +1,6 @@
 import type { MediaAsset, VoiceProfile } from "../types";
 import { invoke } from "../core";
+import { resolveForCurrent } from "../../modelSelector";
 
 export const media = {
   /** 音色：保存并置 adopted */
@@ -49,7 +50,8 @@ export const media = {
       {
         character_id: input.characterId ?? null,
         project_id: input.projectId ?? null,
-        provider_id: input.providerId ?? null,
+        // 2026-12-30：未显式指定时按「当前项目 + 语音类型」的模型选择器选择注入
+        provider_id: resolveForCurrent("tts", input.providerId) ?? null,
         voice: input.voice ?? null,
         text: input.text ?? null,
       },
@@ -74,7 +76,7 @@ export const media = {
   imageRefProbe: (providerId?: string) =>
     invoke<{ ok: boolean; supports_reference: boolean; unsupported?: boolean; error?: string; provider?: string; bytes?: number }>(
       "image_ref_probe",
-      { provider_id: providerId ?? null },
+      { provider_id: resolveForCurrent("image", providerId) ?? null },
     ),
 
   /** 前端错误上报：写进 data/logs/f2studio.log */

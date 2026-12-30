@@ -1104,6 +1104,17 @@ pub async fn provider_logo_fetch(
     Ok(json!({ "ok": false, "path": "" }))
 }
 
+/// 只读查询本地已缓存的厂商 logo（不联网）：模型选择器等只显示已抓到的图标，不触发补抓。
+#[tauri::command(rename_all = "snake_case")]
+pub fn provider_logo_get(key: String) -> Result<Value, String> {
+    let dir = logo_dir();
+    let safe = logo_key(&key);
+    if let Some((path, kind)) = existing_logo(&dir, &safe) {
+        return Ok(json!({ "ok": true, "path": path.to_string_lossy(), "kind": kind }));
+    }
+    Ok(json!({ "ok": false, "path": "" }))
+}
+
 /// 「重置为首字块」：删掉该厂商已抓取的 logo 文件
 #[tauri::command(rename_all = "snake_case")]
 pub fn provider_logo_reset(key: String) -> Result<bool, String> {

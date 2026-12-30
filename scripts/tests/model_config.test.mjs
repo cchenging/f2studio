@@ -221,6 +221,68 @@ test("自定义厂商 logo 自动获取：失焦/保存触发，状态位三态 
   assert.ok(us.includes("fetchLogoForCustom: providers.fetchLogoForCustom") && us.includes("logoBusy: providers.logoBusy"), "useSettings 应透传 logoBusy 与 fetchLogoForCustom");
 });
 
+test("模型配置页改造 6 项：添加入口 / 排序 / 图标透明底 / 项目内左缝 / 模型选择器接线", async () => {
+  const ps = strip(read("src/views/settings/panels/ProviderSection.tsx"));
+  for (const k of [
+    "data-f2-add-model",
+    "添加模型",
+    "data-f2-provider-name",
+    "function createdMsOf",
+    "createdMsOf(b) - createdMsOf(a)",
+    "[...configured, ...presets]",
+    "if (isAdd) setOpenKey(\"\")",
+    'backgroundColor: logo ? "transparent" : logoColor(v.key)',
+    'backgroundColor: formLogo ? "transparent" : logoColor("custom")',
+  ]) {
+    assert.ok(ps.includes(k), `ProviderSection 缺少 ${k}`);
+  }
+  const app = read("src/App.tsx");
+  assert.ok(app.includes('inProjectWs ? " pl-3" : ""'), "进项目隐藏侧栏后内容区应补左 padding（pl-3 与 pr-3 对称）");
+  assert.ok(app.includes("<ModelSelector projectId={projectId} ws={ws} />"), "流程条右侧应挂模型选择器");
+  assert.ok(app.includes("setCurrentProjectId(projectId ?? \"\")"), "应把当前项目同步给模型选择器");
+  const ms = read("src/components/ModelSelector.tsx");
+  for (const k of ["data-f2-model-selector", "data-f2-model-panel", "data-f2-model-tab", "data-f2-model-option", "data-f2-model-auto", "pageKindOf", "setSelectedProviderId", "getSelectedProviderId"]) {
+    assert.ok(ms.includes(k), `ModelSelector 缺少 ${k}`);
+  }
+  const sel = read("src/lib/modelSelector.ts");
+  for (const k of ["f2studio.model.sel", "export function resolveProviderId", "export function resolveForCurrent", "export function activeChannelOf", "export function pageKindOf"]) {
+    assert.ok(sel.includes(k), `modelSelector 缺少 ${k}`);
+  }
+  for (const f of ["src/lib/api/clients/llm.ts", "src/lib/api/clients/media.ts", "src/lib/api/clients/production.ts", "src/lib/api/clients/render.ts"]) {
+    assert.ok(read(f).includes("resolveForCurrent("), `${f} 未接模型选择器注入 provider_id`);
+  }
+  const sf = read("src/components/SubmitForecast.tsx");
+  assert.ok(sf.includes("useSelectionTick") && sf.includes("getSelectedProviderId(project.id, kind)"), "SubmitForecast 应跟随模型选择器同步变化");
+  const ch = read("src/lib/channels.ts");
+  assert.ok(ch.includes("activeChannelOf(rows, kind, selectedId)"), "通道摘要应按选中通道解析");
+
+  // 纯函数：排序辅助与选择解析
+  const out = path.join(root, "temp", "model_selector_pure.cjs");
+  const esbuild = createRequire(import.meta.url)(path.join(root, "node_modules/esbuild"));
+  await esbuild.build({
+    entryPoints: [path.join(root, "src/lib/modelSelector.ts")],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    outfile: out,
+    external: ["react"],
+  });
+  const m = createRequire(import.meta.url)(out);
+  const rows = [
+    { id: "t1", kind: "text", enabled: 1, priority: 5, name: "A", model: "m1" },
+    { id: "t2", kind: "text", enabled: 1, priority: 1, name: "B", model: "m2" },
+    { id: "i1", kind: "image", enabled: 1, priority: 1, name: "C", model: "img" },
+  ];
+  assert.deepEqual(m.enabledChannels(rows, "text").map((p) => p.id), ["t2", "t1"], "启用通道按优先级升序");
+  assert.equal(m.activeChannelOf(rows, "text", "").id, "t2", "未选按优先级第一条");
+  assert.equal(m.activeChannelOf(rows, "text", "t1").id, "t1", "选中通道优先");
+  assert.equal(m.activeChannelOf(rows, "text", "missing").id, "t2", "选中失效回落优先级");
+  assert.equal(m.resolveProviderId("", "text", "explicit"), "explicit", "显式 provider_id 最优先");
+  assert.equal(m.resolveProviderId("", "text"), undefined, "无项目无显式时返回 undefined（后端自动）");
+  assert.equal(m.pageKindOf("writing"), "text");
+  assert.equal(m.pageKindOf("shoot"), "video");
+});
+
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");
@@ -229,5 +291,7 @@ test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () =>
   const audit = read("docs/F2Studio_功能审计_20261228.md");
   assert.ok(audit.includes("已改名「模型配置」") && audit.includes("现状注记（2026-12-29 模型配置页改造）"), "审计 §3.10 缺现状注记");
   assert.ok(audit.includes("logo 补抓（2026-12-30）"), "审计 §3.10 缺 logo 补抓注记");
+  assert.ok(hand.includes("### 3.48 模型配置页改造 6 项"), "接力文档缺 3.48 节");
+  assert.ok(audit.includes("模型配置页改造 6 项（2026-12-30，接力 3.48）"), "审计 §3.10 缺 3.48 注记");
   assert.equal((audit.match(/^\| ISS-0/gm) ?? []).length, 38, "ISS 编号不许动");
 });

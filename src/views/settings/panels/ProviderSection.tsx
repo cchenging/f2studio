@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, RotateCcw, Star } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Loader2, Plus, RotateCcw, Star } from "lucide-react";
 import { Badge, Button, Card, EmptyState, Input, SectionTitle, toastSticky } from "../../../components/ui";
 import { api, assetUrl, type ModelInfo, type ProviderConfig } from "../../../lib/api";
 import { invalidateChannels } from "../../../lib/channels";
@@ -20,6 +20,22 @@ import { FoldNote } from "../FoldNote";
 import { SaveState } from "../SaveState";
 import type { SettingsApi } from "../useSettings";
 
+/** 创建时间解析：兼容 "2026-12-04 12:58:18" 与 ISO "2026-12-04T09:31:33.752" */
+function createdMsOf(p: ProviderConfig): number {
+  const raw = String(p.created_at ?? "").trim().replace(" ", "T");
+  const t = new Date(raw).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** 卡片墙条目：已配置行（按创建时间倒排在前）或未配置预设（顺序不变在后） */
+type CardEntry = {
+  cardKey: string;
+  vendor: (typeof VENDORS)[number];
+  row: ProviderConfig | null;
+  /** 顶部「+ 添加模型」展开的临时自定义表单 */
+  add?: boolean;
+};
+
 /** 厂商卡片墙：三态状态点 + 就地展开表单（不弹窗、不跳页） + 模型勾选/默认 */
 export function ProviderSection({ s }: { s: SettingsApi }) {
   const {
@@ -28,9 +44,12 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     fetchLogoFor, fetchLogoForCustom, resetLogoFor, busy, setBusy, setModelFetching,
   } = s;
   const kindMeta = KINDS.find((k) => k.key === kind)!;
+  const customVendor = VENDORS.find((v) => v.key === "custom")!;
 
   const [openKey, setOpenKey] = useState("");
   const [keyInput, setKeyInput] = useState("");
+  /** 自定义 / 中转通道名称（新增多个自定义通道时用于区分卡片） */
+  const [nameInput, setNameInput] = useState("");
   const [baseInput, setBaseInput] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
@@ -46,7 +65,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   /** 粘完 Key 自动拉模型列表：每个厂商本次会话只自动一次 */
   const autoFetchedRef = useRef<Set<string>>(new Set());
 
-  /** 按名称或 base_url 域名把库里的配置归到厂商卡片 */
+  /** 按名称或 base_url 域名把库里的配置归到厂商卡片（用于卡片上的能力徽章） */
   const vendorRows = useMemo(() => {
     const map = new Map<string, ProviderConfig[]>();
     for (const p of rows) {
@@ -58,23 +77,49 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     return map;
   }, [rows]);
 
-  /** 当前分类可见的厂商：能力目录里有该能力，或该厂商在本类已有配置 */
-  const visibleVendors = useMemo(
-    () => VENDORS.filter((v) => (v.models[kind] ?? []).length > 0 || (vendorRows.get(v.key) ?? []).some((p) => p.kind === kind)),
-    [kind, vendorRows],
+  /**
+   * 卡片排序（2026-12-30 第 2 项）：
+   * 已配置的（当前类型有配置行）按创建时间倒排，新加在前，以后加多少都不沉底；
+   * 未配置的预设排后面，保持 VENDORS 原顺序。
+   */
+  const cards = useMemo<CardEntry[]>(() => {
+    const kindRows = rows.filter((p) => p.kind === kind);
+    const configuredKeys = new Set<string>();
+    const configured: CardEntry[] = kindRows
+      .slice()
+      .sort((a, b) => createdMsOf(b) - createdMsOf(a))
+      .map((p) => {
+        const vk = matchVendorKey(VENDORS, String(p.name ?? ""), String(p.base_url ?? ""));
+        const vendor = VENDORS.find((v) => v.key === vk) ?? customVendor;
+        configuredKeys.add(vendor.key);
+        return { cardKey: `row:${String(p.id ?? "")}`, vendor, row: p };
+      });
+    const presets: CardEntry[] = VENDORS.filter(
+      (v) =>
+        v.key !== "custom" &&
+        (v.models[kind] ?? []).length > 0 &&
+        !configuredKeys.has(v.key),
+    ).map((v) => ({ cardKey: `vendor:${v.key}`, vendor: v, row: null }));
+    return [...configured, ...presets];
+  }, [rows, kind, customVendor]);
+
+  const isAdd = openKey === "add";
+  const activeEntry = cards.find((c) => c.cardKey === openKey) ?? null;
+  const activeRow = activeEntry?.row ?? null;
+  const activeVendor = isAdd ? customVendor : activeEntry?.vendor ?? null;
+
+  /** 当前展开的卡片（含顶部「+ 添加模型」临时表单） */
+  const shownCards: CardEntry[] = useMemo(
+    () => (isAdd ? [{ cardKey: "add", vendor: customVendor, row: null, add: true }, ...cards] : cards),
+    [isAdd, cards, customVendor],
   );
 
-  /** 当前展开卡对应的配置行（同一厂商同一类可能有多条，取第一条） */
-  const activeRow = (vendorRows.get(openKey) ?? []).find((p) => p.kind === kind) ?? null;
-  const activeVendor = VENDORS.find((v) => v.key === openKey) ?? null;
-
-  const resetDraft = (vkey: string, row: ProviderConfig | null) => {
-    const v = VENDORS.find((x) => x.key === vkey);
-    setOpenKey(vkey);
+  const resetDraft = (vendor: (typeof VENDORS)[number], row: ProviderConfig | null) => {
     setKeyInput("");
-    setBaseInput(String(row?.base_url ?? v?.base ?? ""));
+    setNameInput(row?.name ?? "");
+    setBaseInput(String(row?.base_url ?? vendor.base ?? ""));
     setChecked(parseModelsJson(row?.models_json));
-    setDefaultModel(String(row?.model ?? (v?.models[kind] ?? [])[0] ?? ""));
+    setDefaultModel(String(row?.model ?? (vendor.models[kind] ?? [])[0] ?? ""));
     setManualModel("");
     setEnabled(Number(row?.enabled ?? 1) !== 0);
     setProxyMode(row?.proxy_mode ?? "auto");
@@ -90,19 +135,30 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     setOpenKey("");
   }, [kind]);
 
-  const toggleOpen = (vkey: string, row: ProviderConfig | null) => {
-    if (openKey === vkey) {
+  const toggleOpen = (cardKey: string, vendor: (typeof VENDORS)[number], row: ProviderConfig | null) => {
+    if (openKey === cardKey) {
       setOpenKey("");
       return;
     }
-    resetDraft(vkey, row);
+    resetDraft(vendor, row);
+    setOpenKey(cardKey);
+  };
+
+  /** 卡片墙右上角「+ 添加模型」：就地展开自定义表单（复用现有自定义卡展开表单，不弹窗） */
+  const openAdd = () => {
+    if (openKey === "add") {
+      setOpenKey("");
+      return;
+    }
+    resetDraft(customVendor, null);
+    setOpenKey("add");
   };
 
   /** 模型候选优先级：本次拉取 > 缓存 > 该厂商预设 + 已勾/默认；都没有时回落库里已有模型 */
   const baseChoices = useMemo(() => {
     const set = new Set<string>();
     for (const m of localModels) set.add(m.id);
-    const v = VENDORS.find((x) => x.key === openKey);
+    const v = activeVendor;
     for (const m of v?.models[kind] ?? []) set.add(m);
     if (activeRow) {
       for (const m of parseModelsJson(activeRow.models_json)) set.add(m);
@@ -111,7 +167,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     // 自定义/没预设且没拉到列表：回落库里已有模型，保留手填兜底
     if (set.size === 0) for (const m of modelChoicesOf(kind, activeRow)) set.add(m);
     return [...set];
-  }, [localModels, openKey, kind, activeRow, modelChoicesOf]);
+  }, [localModels, activeVendor, kind, activeRow, modelChoicesOf]);
 
   const shownChoices = useMemo(
     () => [...new Set([...baseChoices, ...checked, ...(manualModel.trim() ? [manualModel.trim()] : [])])],
@@ -129,7 +185,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
 
   /** 拉模型列表（免费 /models 接口，只自动一次；之后手点「刷新模型列表」） */
   const doFetchModels = async (plainKey = "") => {
-    const vkey = openKey;
+    const vkey = activeVendor?.key ?? "";
     if (!vkey) return;
     const base = baseInput.trim();
     if (!base) {
@@ -173,9 +229,9 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
 
   /** 显式保存：有配置行走 saveVendor，未配置走新建；保存 + 自动测一次 + 抓 logo */
   const onSave = async () => {
-    const vkey = openKey;
-    const v = VENDORS.find((x) => x.key === vkey);
-    if (!vkey || !v) return;
+    const v = activeVendor;
+    if (!v) return;
+    const vkey = v.key;
     // 自定义/中转：点保存时即使校验未过也先按当前 Base URL 自动抓一次图标（静默，不阻塞保存）
     if (v.key === "custom" && baseInput.trim()) void fetchLogoForCustom(activeRow, baseInput.trim());
     if (!baseInput.trim()) {
@@ -190,12 +246,16 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     }
     const finalChecked = [...checked, ...(manualModel.trim() ? [manualModel.trim()] : [])];
     const finalDefault = defaultModel.trim() || manualModel.trim() || finalChecked[0] || "";
+    const finalName =
+      v.key === "custom"
+        ? nameInput.trim() || activeRow?.name || v.name
+        : activeRow?.name ?? v.name;
     setBusy(true);
     try {
       const payload: Partial<ProviderConfig> = {
         ...(activeRow ?? {}),
         kind,
-        name: activeRow?.name ?? v.name,
+        name: finalName,
         base_url: baseInput.trim(),
         model: finalDefault,
         enabled: enabled ? 1 : 0,
@@ -208,8 +268,10 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
       setEditingKey(false);
       invalidateChannels();
       await load();
-      const name = String(saved?.name ?? v.name);
+      const name = String(saved?.name ?? finalName);
       toastSticky({ tone: "ok", text: `已保存「${name}」的模型配置` });
+      // 新增：保存后收起表单，新卡按创建时间倒排出现在最前
+      if (isAdd) setOpenKey("");
       if (saved?.id) {
         // 保存后自动测一次，状态点据此转绿/黄（首次保存与换了 Key 都测）
         if (isNew || keyInput.trim()) await test(saved as ProviderConfig);
@@ -235,9 +297,18 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   return (
     <>
       <SectionTitle band extra={
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <span className="text-micro text-ink-500">选厂商 → 填 Key → 勾选常用模型</span>
           <SaveState saved={!!savedTip} error={loadError} />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={openAdd}
+            data-f2-add-model="1"
+            title="添加自定义 / 中转模型（就地展开表单，不弹窗）"
+          >
+            {isAdd ? <ChevronDown size={13} /> : <Plus size={13} />} 添加模型
+          </Button>
         </span>
       }>
         模型配置
@@ -260,12 +331,13 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
         </div>
       ) : null}
 
-      {visibleVendors.length === 0 ? (
-        <EmptyState title={`还没有${kindMeta.label}厂商`} desc="在下方「高级设置」里可调整代理，或切换分类查看其它厂商。" />
+      {shownCards.length === 0 ? (
+        <EmptyState title={`还没有${kindMeta.label}厂商`} desc="点右上角「+ 添加模型」新增自定义通道，或到「高级设置」里调整代理。" />
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {visibleVendors.map((v) => {
-            const p = (vendorRows.get(v.key) ?? []).find((r) => r.kind === kind) ?? null;
+          {shownCards.map((entry) => {
+            const v = entry.vendor;
+            const p = entry.row;
             const state = cardStateOf(p);
             const dot = state === "active" ? "bg-emerald-400" : state === "failed" ? "bg-amber-400" : "bg-ink-600";
             const dotLabel = state === "active" ? "启用中" : state === "failed" ? "连接失败" : "未配置";
@@ -276,100 +348,111 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
             const formLogoKey = String(p?.id || v.key);
             const formLogo = logos[formLogoKey];
             const formLogoBusy = !!logoBusy[formLogoKey];
-            const isOpen = openKey === v.key;
+            const isOpen = openKey === entry.cardKey;
             const choices = p ? modelChoicesOf(kind, p) : [];
             const needKey = !isLocalUrl(baseInput);
+            const cardName = v.key === "custom" ? (String(p?.name ?? "").trim() || v.name) : v.name;
+            const formName = v.key === "custom" ? (String(p?.name ?? "").trim() || v.name) : v.name;
             return (
               <div
-                key={v.key}
-                className={cn("min-w-0", isOpen && "col-span-full")}
+                key={entry.cardKey}
+                className={cn("min-w-0", (isOpen || entry.add) && "col-span-full")}
                 data-f2-vendor={v.key}
                 data-f2-card-state={state}
+                data-f2-card-key={entry.cardKey}
+                data-f2-add-form={entry.add ? "1" : undefined}
               >
-                <Card
-                  className={cn(
-                    "flex flex-col gap-2 p-3 transition-colors",
-                    !isOpen && "h-full",
-                    isOpen && "ring-1 ring-ember-500/40",
-                  )}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div
-                      className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg text-body font-semibold text-white"
-                      style={{ backgroundColor: logoColor(v.key) }}
-                      title={logo ? "已载入官方图标" : "首字色块"}
-                    >
+                {entry.add ? null : (
+                  <Card
+                    className={cn(
+                      "flex flex-col gap-2 p-3 transition-colors",
+                      !isOpen && "h-full",
+                      isOpen && "ring-1 ring-ember-500/40",
+                    )}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg text-body font-semibold text-white"
+                        style={{ backgroundColor: logo ? "transparent" : logoColor(v.key) }}
+                        title={logo ? "已载入官方图标" : "首字色块"}
+                      >
+                        {logo ? (
+                          <img src={assetUrl(logo)} alt="" className="h-full w-full object-contain" />
+                        ) : (
+                          logoInitial(cardName)
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-body font-medium text-ink-100" title={cardName}>{cardName}</span>
+                          <span
+                            className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot)}
+                            title={state === "failed" ? lastFailText(p) : dotLabel}
+                          />
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {badges.map((k) => (
+                            <span key={k.key} className="rounded bg-ink-800 px-1 py-0 text-micro text-ink-400">{k.badge}</span>
+                          ))}
+                        </div>
+                      </div>
                       {logo ? (
-                        <img src={assetUrl(logo)} alt="" className="h-full w-full object-contain" />
+                        <button
+                          type="button"
+                          onClick={() => void resetLogoFor(p ?? ({ id: v.key, name: v.name } as ProviderConfig))}
+                          title="重置为首字块"
+                          className="f2-focus rounded px-1 text-micro text-ink-500 hover:text-ink-200"
+                        >
+                          重置图标
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="text-micro text-ink-400">
+                      {state === "active" ? (
+                        <span className="truncate" title={String(p?.model ?? "")}>当前模型：{p?.model || "未指定"}</span>
+                      ) : state === "failed" ? (
+                        <span className="text-amber-300/90" title={lastFailText(p)}>最近测试失败 · 悬停看原因</span>
                       ) : (
-                        logoInitial(v.name)
+                        <span>还没配置，点「配置」开始</span>
                       )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-body font-medium text-ink-100">{v.name}</span>
-                        <span
-                          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot)}
-                          title={state === "failed" ? lastFailText(p) : dotLabel}
+
+                    <div className="mt-auto flex items-center gap-2">
+                      {p ? (
+                        <input
+                          list={`vm-${entry.cardKey}`}
+                          defaultValue={String(p.model ?? "")}
+                          key={`${p.id}-${String(p.model ?? "")}`}
+                          placeholder="改模型，失焦即存"
+                          title="直接改默认模型，失焦即存；只显示该厂商勾选的模型"
+                          onBlur={(e) => quickSet(p, e.target.value)}
+                          className="h-6 min-w-0 flex-1 rounded bg-ink-950/60 px-1.5 font-mono text-micro text-ink-200 outline-none focus:ring-1 focus:ring-ember-500/40"
                         />
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {badges.map((k) => (
-                          <span key={k.key} className="rounded bg-ink-800 px-1 py-0 text-micro text-ink-400">{k.badge}</span>
-                        ))}
-                      </div>
+                      ) : (
+                        <span className="flex-1" />
+                      )}
+                      <datalist id={`vm-${entry.cardKey}`}>
+                        {choices.map((m) => <option key={m} value={m} />)}
+                      </datalist>
+                      <Button size="sm" variant={state === "unconfigured" ? "primary" : "ghost"} onClick={() => toggleOpen(entry.cardKey, v, p)}>
+                        {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        {state === "unconfigured" ? "配置" : "详情"}
+                      </Button>
                     </div>
-                    {logo ? (
-                      <button
-                        type="button"
-                        onClick={() => void resetLogoFor(p ?? ({ id: v.key, name: v.name } as ProviderConfig))}
-                        title="重置为首字块"
-                        className="f2-focus rounded px-1 text-micro text-ink-500 hover:text-ink-200"
-                      >
-                        重置图标
-                      </button>
-                    ) : null}
-                  </div>
+                  </Card>
+                )}
 
-                  <div className="text-micro text-ink-400">
-                    {state === "active" ? (
-                      <span className="truncate" title={String(p?.model ?? "")}>当前模型：{p?.model || "未指定"}</span>
-                    ) : state === "failed" ? (
-                      <span className="text-amber-300/90" title={lastFailText(p)}>最近测试失败 · 悬停看原因</span>
-                    ) : (
-                      <span>还没配置，点「配置」开始</span>
-                    )}
-                  </div>
-
-                  <div className="mt-auto flex items-center gap-2">
-                    {p ? (
-                      <input
-                        list={`vm-${v.key}`}
-                        defaultValue={String(p.model ?? "")}
-                        key={`${p.id}-${String(p.model ?? "")}`}
-                        placeholder="改模型，失焦即存"
-                        title="直接改默认模型，失焦即存；只显示该厂商勾选的模型"
-                        onBlur={(e) => quickSet(p, e.target.value)}
-                        className="h-6 min-w-0 flex-1 rounded bg-ink-950/60 px-1.5 font-mono text-micro text-ink-200 outline-none focus:ring-1 focus:ring-ember-500/40"
-                      />
-                    ) : (
-                      <span className="flex-1" />
-                    )}
-                    <datalist id={`vm-${v.key}`}>
-                      {choices.map((m) => <option key={m} value={m} />)}
-                    </datalist>
-                    <Button size="sm" variant={state === "unconfigured" ? "primary" : "ghost"} onClick={() => toggleOpen(v.key, p)}>
-                      {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      {state === "unconfigured" ? "配置" : "详情"}
-                    </Button>
-                  </div>
-                </Card>
-
-                {/* 卡片下就地展开表单：不弹窗、不跳页 */}
+                {/* 卡片下就地展开表单：不弹窗、不跳页；顶部「+ 添加模型」复用同一份自定义表单 */}
                 {isOpen && activeVendor ? (
-                  <Card className="mt-2 space-y-3 rounded-card p-3 ring-1 ring-ember-500/30" data-f2-vendor-detail={v.key}>
+                  <Card
+                    className={cn("space-y-3 rounded-card p-3 ring-1 ring-ember-500/30", entry.add ? "" : "mt-2")}
+                    data-f2-vendor-detail={v.key}
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="text-body font-medium text-ink-100">配置「{activeVendor.name}」· {kindMeta.label}</span>
+                      <span className="text-body font-medium text-ink-100">
+                        {entry.add ? `添加模型 · ${v.name}` : `配置「${formName}」`} · {kindMeta.label}
+                      </span>
                       <Badge tone={state === "active" ? "ok" : state === "failed" ? "warn" : "neutral"}>{dotLabel}</Badge>
                     </div>
 
@@ -381,7 +464,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       >
                         <div
                           className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg text-body font-semibold text-white"
-                          style={{ backgroundColor: logoColor("custom") }}
+                          style={{ backgroundColor: formLogo ? "transparent" : logoColor("custom") }}
                           title={formLogo ? "已载入官方图标" : "首字色块"}
                         >
                           {formLogoBusy ? (
@@ -389,7 +472,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                           ) : formLogo ? (
                             <img src={assetUrl(formLogo)} alt="" className="h-full w-full object-contain" />
                           ) : (
-                            logoInitial(activeRow?.name ?? v.name)
+                            logoInitial(activeRow?.name || nameInput.trim() || v.name)
                           )}
                         </div>
                         <span className="min-w-0 flex-1 text-micro text-ink-400">
@@ -407,6 +490,19 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                           </Button>
                         ) : null}
                       </div>
+                    ) : null}
+
+                    {/* 自定义/中转：通道名称（新增多个自定义模型时用于区分卡片） */}
+                    {v.key === "custom" ? (
+                      <label className="block space-y-1">
+                        <span className="text-micro text-ink-400">名称</span>
+                        <Input
+                          value={nameInput}
+                          onChange={(e) => setNameInput(e.target.value)}
+                          placeholder="给这个通道起个名字（如：DeepSeek 中转）"
+                          data-f2-provider-name="1"
+                        />
+                      </label>
                     ) : null}
 
                     {/* 已配置卡：状态行（当前模型 + 上次测试时间 / 结果） */}

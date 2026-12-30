@@ -66,4 +66,6 @@ export const provider = {
       logo_host: logo_host ?? null,
     }),
   logoReset: (key: string) => invoke<boolean>("provider_logo_reset", { key }),
+  /** 只读查询本地已缓存的 logo（不联网；没有就返回 ok:false，不触发抓取） */
+  logoGet: (key: string) => invoke<{ ok: boolean; path: string; kind?: string }>("provider_logo_get", { key }),
 };

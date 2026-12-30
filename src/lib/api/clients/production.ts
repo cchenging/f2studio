@@ -1,4 +1,5 @@
 ﻿import { invoke, skillOffArg } from "../core";
+import { resolveForCurrent } from "../../modelSelector";
 import type { AssetImageResult, AssetSheetResult, AssetView, CastingImpact, EpisodeProductionPlan, EpisodeStalenessReport, ID, ImageResult, PoseRefImportResult, PromptBuildEpisodeResult, PromptBuildResult, ShotCastPanel, ShotEditRect, ShotImageEditResult, ShotPoseRefsResult, ShotRefPreview, ShotVideoFrameOptionsResult, ShotVideoRefsResult, VideoFrameImportResult } from "../types";
 import type { ConsistencyBoard, ConsistencyCharacter } from "../../consistencyBoard";
 import type { ShotTemplateApplyResult, ShotTemplateList } from "../../shotTemplates";
@@ -18,7 +19,8 @@ export const production = {
   imageGenerate: (shotId: ID, providerId?: string, prompt?: string, size?: string, adopt?: boolean) =>
     invoke<ImageResult>("image_generate", {
       shot_id: shotId,
-      provider_id: providerId ?? null,
+      // 2026-12-30：未显式指定时按「当前项目 + 图像类型」的模型选择器选择注入
+      provider_id: resolveForCurrent("image", providerId) ?? null,
       prompt: prompt ?? null,
       size: size ?? null,
       adopt: adopt ?? null,
@@ -56,7 +58,7 @@ export const production = {
       rect: args.rect ?? null,
       instruction: args.instruction ?? null,
       pose_ref: args.poseRef ?? null,
-      provider_id: args.providerId ?? null,
+      provider_id: resolveForCurrent("image", args.providerId) ?? null,
       size: args.size ?? null,
     }),
 

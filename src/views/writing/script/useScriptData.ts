@@ -10,7 +10,6 @@ import type { ScriptState } from "./useScriptState";
 export function useScriptData({ episode, state }: { episode: Episode | null; state: ScriptState }) {
   const {
     setProviders,
-    setProviderId,
     setOutline,
     setScript,
     setDirty,
@@ -36,7 +35,7 @@ export function useScriptData({ episode, state }: { episode: Episode | null; sta
         text.sort((a, b) => Number(a.priority) - Number(b.priority));
         if (!alive) return;
         setProviders(text);
-        setProviderId((cur) => cur || (text[0]?.id ?? ""));
+        // 2026-12-30 模型选择器：不写死第一条通道，留空交给 API 层按「项目 + 文本」选择解析
       } catch {
         if (alive) setProviders([]);
       }

@@ -277,6 +277,7 @@ fn main() {
             providers::provider_models,
             providers::provider_probe,
             providers::provider_logo_fetch,
+            providers::provider_logo_get,
             providers::provider_logo_reset,
             smart_proxy::smart_proxy_status,
             smart_proxy::smart_proxy_set,
