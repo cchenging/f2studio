@@ -33,7 +33,7 @@ export function ProjectsListView({
   };
 
   return (
-    <div className="f2-home-wrap f2-home-hero">
+    <div className="f2-home-wrap">
       {/* 顶部一行：标题 + 计数 + 回收站入口（G-04，常驻在区块头右侧） */}
       <div className="f2-sect-head">
         <h1 className="text-display font-medium tracking-tight text-ink-100">项目</h1>

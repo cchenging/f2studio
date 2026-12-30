@@ -1,4 +1,4 @@
-import { BookOpen, CornerUpLeft, FolderKanban, Image, LibraryBig, Settings, Sparkles, Wand2 } from "lucide-react";
+import { BookOpen, CornerUpLeft, FolderKanban, LibraryBig, ListTodo, PackageOpen, Settings, Wand2 } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { Scope } from "../lib/scope";
 import type { WorkspaceKey } from "../store";
@@ -27,8 +27,8 @@ export const WORKSPACES: {
   { key: "projects", label: "首页", hint: "首页：一句话立项 + 模板 + 案例广场", scope: "global", icon: FolderKanban },
   // 2026-12-29 导航重构：项目独立菜单（项目墙 + 回收站 + 新手样片 + 0 项目空态）
   { key: "projects-list", label: "项目", hint: "项目：项目墙 / 回收站 / 新手样片", scope: "global", icon: LibraryBig },
-  { key: "art", label: "资产库", hint: "资产库：场景与道具参考图", scope: "project", icon: Image },
-  { key: "jobs", label: "任务", hint: "任务：渲染队列 / 台账 / 变更留痕", scope: "episode", icon: Sparkles },
+  { key: "art", label: "资产库", hint: "资产库：场景与道具参考图", scope: "project", icon: PackageOpen },
+  { key: "jobs", label: "任务", hint: "任务：渲染队列 / 台账 / 变更留痕", scope: "episode", icon: ListTodo },
   { key: "skills", label: "技能包", hint: "技能包：可复用的创作能力与团队技能包", scope: "global", icon: Wand2 },
   { key: "settings", label: "设置", hint: "设置：模型配置与密钥", scope: "global", icon: Settings },
 ];
@@ -57,10 +57,6 @@ export function Sidebar({
     // 竖向活动栏：总宽 88（≤96，不挤压内容区）。每项图标在上、文字在下，共用一条竖轴。
     <div className="w-[88px] shrink-0 py-2 pl-1 pr-1">
       <nav className="f2-sidebar-float flex h-full flex-col overflow-hidden rounded-card">
-        {/* 产品名：纯文字，不用图标块也不用渐变 */}
-        <div className="shrink-0 px-2 pb-2 pt-3 text-center text-body font-semibold tracking-tight text-ink-200">
-          F2Studio
-        </div>
         {/* 2026-12-28 用户拍板 B：项目开着时，侧栏顶部多一项「← 项目」直达原工位，
             切去任何菜单（资产库/任务/技能包/首页/设置）都能一键回项目，不用重新点项目卡 */}
         {backToProject ? (

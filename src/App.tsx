@@ -70,9 +70,9 @@ export default function App() {
   }, [projectId]);
 
   /**
-   * 2026-12-29 导航重构：全铺开项目工作区。
-   * 进入项目后全局侧栏完全隐藏；工作区左上角一行「 首页 + 项目名」，右上角常驻「⚙ 设置 + ⋯ 菜单」，
-   * 顶部流程条（FlowTabs）保留。
+   * 2026-12-29 导航重构：项目工作区。
+   * 2026-12-30 用户拍板：进入项目后不再隐藏全局侧栏菜单（侧栏常驻）；
+   * 工作区左上角一行「 首页 + 项目名」，右上角常驻「⚙ 设置 + ⋯ 菜单」，顶部流程条（FlowTabs）保留。
    */
   const inProjectWs = (PROJECT_WORKSPACES as string[]).includes(ws) && Boolean(projectId);
   /** 全铺开工作区左上角：只有工作区上下文（有项目）且不在全局页时才显示 */
@@ -171,19 +171,16 @@ export default function App() {
         }}
       />
       <div className="relative z-10 flex min-h-0 w-full flex-1 overflow-hidden">
-        {/* 2026-12-29 导航重构：任何项目工作区内隐藏全局侧栏（全铺开） */}
-        {!inProjectWs ? (
-          <Sidebar
-            active={ws}
-            onChange={(k) => gotoWorkspace(k)}
-            locks={flow.locks}
-            rolePref={rolePref}
-            backToProject={backToProjectBtn}
-          />
-        ) : null}
+        {/* 2026-12-30 用户拍板：进入项目/资产库/任务等任何页面都不隐藏全局侧栏菜单，侧栏常驻 */}
+        <Sidebar
+          active={ws}
+          onChange={(k) => gotoWorkspace(k)}
+          locks={flow.locks}
+          rolePref={rolePref}
+          backToProject={backToProjectBtn}
+        />
 
-        {/* 2026-12-30 项目内左缝：隐藏全局侧栏后补左 padding（pl-3 与右侧 pr-3 对称），不再贴左边缘 */}
-        <div className={`flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2${inProjectWs ? " pl-3" : ""}`}>
+        <div className="flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2">
           {projectBar}
           <FlowBarArea
             hasFlowBar={hasFlowBar}
