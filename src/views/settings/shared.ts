@@ -16,6 +16,8 @@ export type Vendor = {
   key: string;
   name: string;
   base: string;
+  /** 官方品牌域名（抓 logo 时优先用；可选，未填则后端按 base_url 派生裸域兜底） */
+  logo_host?: string;
   models: Partial<Record<ProviderKind, string[]>>;
 };
 
@@ -52,6 +54,7 @@ export const VENDORS: Vendor[] = [
     key: "deepseek",
     name: "DeepSeek",
     base: "https://api.deepseek.com/v1",
+    logo_host: "www.deepseek.com",
     models: { text: ["deepseek-chat", "deepseek-reasoner"] },
   },
   {

@@ -4,7 +4,7 @@ import { confirmAction, notify, toastSticky } from "../../components/ui";
 import { fmtSize } from "../../lib/utils";
 import { invalidateChannels } from "../../lib/channels";
 import { applyProxyPref, loadProxyPref, saveProxyPref, type ProxyPref } from "../../lib/netProxy";
-import { modelOptionsOf, parseModelsCache } from "../../lib/providerModels";
+import { matchVendorKey, modelOptionsOf, parseModelsCache } from "../../lib/providerModels";
 import {
   KINDS,
   ProbeState,
@@ -335,7 +335,10 @@ export function useSettingsProviders() {
     if (logoTried.has(key)) return;
     logoTried.add(key);
     try {
-      const r = await api.logoFetch(key, baseUrl);
+      // 已知厂商预设里有 logo_host（如 DeepSeek → www.deepseek.com）时优先用；没命中则传空走后端派生兜底
+      const vk = matchVendorKey(VENDORS, String(p.name ?? ""), baseUrl);
+      const logoHost = VENDORS.find((v) => v.key === vk)?.logo_host;
+      const r = await api.logoFetch(key, baseUrl, logoHost);
       if (r.ok && r.path) {
         logoPaths.set(key, r.path);
         setLogos((m) => ({ ...m, [key]: r.path }));

@@ -710,6 +710,60 @@ fn origin_of_base(base: &str) -> String {
     if host.is_empty() { String::new() } else { format!("https://{host}") }
 }
 
+/// 本地回环/通配地址：这类 host 不可能有公开 logo，直接跳过、不构造 https（也不写失败日志）。
+/// 2026-12-30：修掉 origin_of_base 对本地 http 端口强拼 https 造成的 TLS 失败噪声。
+fn is_loopback_host(host: &str) -> bool {
+    matches!(
+        host.trim().to_ascii_lowercase().as_str(),
+        "127.0.0.1" | "localhost" | "0.0.0.0"
+    )
+}
+
+/// 去掉接口子域前缀（api. / apihub. / www.）得到裸品牌域名；识别不到前缀时原样返回。
+fn bare_host(host: &str) -> String {
+    let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    for p in ["api.", "apihub.", "www."] {
+        if let Some(rest) = h.strip_prefix(p) {
+            if !rest.is_empty() && rest.contains('.') {
+                return rest.to_string();
+            }
+        }
+    }
+    h
+}
+
+/// logo 候选 origin 序列（去重保序）：预设 logo_host（前端已知厂商）→ Base URL origin → https://裸域 → https://www.裸域。
+/// 每个候选仍按 /favicon.ico → /logo.svg → /logo.png 依次试，命中即停。
+fn logo_origins(base_url: &str, logo_host: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |o: String| {
+        if !o.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(&o)) {
+            out.push(o);
+        }
+    };
+    if let Some(h) = logo_host {
+        let h = h.trim().trim_end_matches('/').to_ascii_lowercase();
+        if !h.is_empty() && !is_loopback_host(&h) {
+            if h.starts_with("http://") || h.starts_with("https://") {
+                push(h);
+            } else {
+                push(format!("https://{h}"));
+            }
+        }
+    }
+    let base_origin = origin_of_base(base_url);
+    if !base_origin.is_empty() && !is_loopback_host(&host_of(&base_origin)) {
+        push(base_origin);
+    }
+    let host = host_of(base_url).to_ascii_lowercase();
+    if !host.is_empty() && !is_loopback_host(&host) {
+        let bare = bare_host(&host);
+        push(format!("https://{bare}"));
+        push(format!("https://www.{bare}"));
+    }
+    out
+}
+
 fn sniff_logo(bytes: &[u8]) -> Option<(&'static str, String)> {
     if bytes.len() < 16 {
         return None;
@@ -749,18 +803,29 @@ fn existing_logo(dir: &Path, safe: &str) -> Option<(PathBuf, &'static str)> {
     None
 }
 
-/// Base URL 配通后静默抓官方 logo：依次试 /favicon.ico → /logo.svg → /logo.png。
+/// Base URL 配通后静默抓官方 logo。
+/// 候选顺序（去重保序）：前端预设 logo_host → Base URL origin → 裸品牌域 → www.裸品牌域；
+/// 每个候选依次试 /favicon.ico → /logo.svg → /logo.png，命中即停。
+/// 本地地址（127.0.0.1 / localhost / 0.0.0.0）直接返回 ok:false，不构造 https 也不记失败日志。
 /// 成功存 assets/provider_logos/<key>.<ext> 并返回文件路径；失败静默回落首字块，不弹错不阻塞。
 /// 已存在本地文件则直接返回（不联网，秒回），保证设置页每次打开补抓老配置时零网络开销。
 #[tauri::command(rename_all = "snake_case")]
-pub async fn provider_logo_fetch(key: String, base_url: String) -> Result<Value, String> {
+pub async fn provider_logo_fetch(
+    key: String,
+    base_url: String,
+    logo_host: Option<String>,
+) -> Result<Value, String> {
     let dir = logo_dir();
     let safe = logo_key(&key);
     if let Some((path, kind)) = existing_logo(&dir, &safe) {
         return Ok(json!({ "ok": true, "path": path.to_string_lossy(), "kind": kind, "cached": true }));
     }
-    let origin = origin_of_base(&base_url);
-    if origin.is_empty() {
+    // 本地/通配地址：没有公开 logo，直接跳过（不联网、不记日志）
+    if is_loopback_host(&host_of(&base_url)) {
+        return Ok(json!({ "ok": false, "path": "" }));
+    }
+    let candidates = logo_origins(&base_url, logo_host.as_deref());
+    if candidates.is_empty() {
         return Ok(json!({ "ok": false, "path": "" }));
     }
     // 走到这里说明没有可用旧图；清掉空文件/残片，避免换地址后残留
@@ -772,37 +837,40 @@ pub async fn provider_logo_fetch(key: String, base_url: String) -> Result<Value,
     }
     let client = build_client(Duration::from_secs(8), false)?;
     let mut fails: Vec<String> = Vec::new();
-    for path in ["/favicon.ico", "/logo.svg", "/logo.png"] {
-        let url = format!("{origin}{path}");
-        let resp = match client.send(client.get(&url)).await {
-            Ok(r) => r,
-            Err(_) => {
-                fails.push(format!("{path} 请求失败"));
+    for (ci, origin) in candidates.iter().enumerate() {
+        let tag = format!("候选{}", ci + 1);
+        for path in ["/favicon.ico", "/logo.svg", "/logo.png"] {
+            let url = format!("{origin}{path}");
+            let resp = match client.send(client.get(&url)).await {
+                Ok(r) => r,
+                Err(_) => {
+                    fails.push(format!("{tag} {path} 请求失败"));
+                    continue;
+                }
+            };
+            if !resp.status().is_success() {
+                fails.push(format!("{tag} {path} HTTP {}", resp.status().as_u16()));
                 continue;
             }
-        };
-        if !resp.status().is_success() {
-            fails.push(format!("{path} HTTP {}", resp.status().as_u16()));
-            continue;
-        }
-        let Ok(bytes) = resp.bytes().await else {
-            fails.push(format!("{path} 读取响应失败"));
-            continue;
-        };
-        if let Some((ext, kind)) = sniff_logo(&bytes) {
-            if std::fs::create_dir_all(&dir).is_err() {
-                return Ok(json!({ "ok": false, "path": "" }));
+            let Ok(bytes) = resp.bytes().await else {
+                fails.push(format!("{tag} {path} 读取响应失败"));
+                continue;
+            };
+            if let Some((ext, kind)) = sniff_logo(&bytes) {
+                if std::fs::create_dir_all(&dir).is_err() {
+                    return Ok(json!({ "ok": false, "path": "" }));
+                }
+                let dest = dir.join(format!("{safe}{ext}"));
+                if std::fs::write(&dest, &bytes).is_ok() {
+                    crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
+                    return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
+                }
+            } else {
+                fails.push(format!("{tag} {path} 不是图片"));
             }
-            let dest = dir.join(format!("{safe}{ext}"));
-            if std::fs::write(&dest, &bytes).is_ok() {
-                crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
-                return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
-            }
-        } else {
-            fails.push(format!("{path} 不是图片"));
         }
     }
-    // 失败原因落日志（只记固定路径与状态码，不记域名/完整地址）
+    // 失败原因落日志（只记候选序号、固定路径与状态码，不记域名/完整地址）
     crate::storage::log_line(&format!(
         "厂商 logo 未抓到：{safe}（{}）",
         fails.join("；")
@@ -1158,5 +1226,57 @@ mod tests {
         std::fs::write(dir.join("empty.png"), b"").unwrap();
         assert!(existing_logo(&dir, "empty").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 2026-12-30：logo 候选序列——预设 logo_host 优先，其次 Base origin，再裸域 / www 裸域，去重保序。
+    #[test]
+    fn logo_origins_prefers_logo_host_then_brand_fallback() {
+        let got = logo_origins("https://api.deepseek.com/v1", Some("www.deepseek.com"));
+        assert_eq!(
+            got,
+            vec![
+                "https://www.deepseek.com".to_string(),
+                "https://api.deepseek.com".to_string(),
+                "https://deepseek.com".to_string(),
+            ]
+        );
+        // 无预设时：apihub 前缀同样能剥出裸域
+        let got = logo_origins("https://apihub.agnes-ai.com/v1", None);
+        assert_eq!(
+            got,
+            vec![
+                "https://apihub.agnes-ai.com".to_string(),
+                "https://agnes-ai.com".to_string(),
+                "https://www.agnes-ai.com".to_string(),
+            ]
+        );
+        // 无法识别的前缀保持原域，www. 变体仍补上
+        let got = logo_origins("https://api-maas.teleai.com.cn/v1", None);
+        assert_eq!(
+            got,
+            vec![
+                "https://api-maas.teleai.com.cn".to_string(),
+                "https://www.api-maas.teleai.com.cn".to_string(),
+            ]
+        );
+        assert!(logo_origins("", None).is_empty());
+    }
+
+    /// 本地/通配地址不参与抓取：直接跳过，避免对 http 本地端口强拼 https 造成 TLS 失败噪声。
+    #[test]
+    fn loopback_hosts_are_skipped() {
+        for b in [
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:8000/v1",
+            "http://0.0.0.0:3000/v1",
+            "http://LOCALHOST/v1",
+        ] {
+            assert!(is_loopback_host(&host_of(b)), "应判定为本地: {b}");
+        }
+        for b in ["https://api.deepseek.com/v1", "https://example.com"] {
+            assert!(!is_loopback_host(&host_of(b)), "不应判定为本地: {b}");
+        }
+        // 本地 base 即使带 logo_host 也不生成任何候选
+        assert!(logo_origins("http://127.0.0.1:8080/v1", None).iter().all(|o| !o.contains("127.0.0.1")));
     }
 }

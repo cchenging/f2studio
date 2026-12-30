@@ -58,8 +58,12 @@ export const provider = {
       url_configured: boolean;
       learned: { domain: string; mode: "直连" | "代理" }[];
     }>("smart_proxy_set", { enabled, url, smart }),
-  /** 配通 Base URL 后静默抓官方 logo（失败静默回落首字块） */
-  logoFetch: (key: string, base_url: string) =>
-    invoke<{ ok: boolean; path: string; kind?: string }>("provider_logo_fetch", { key, base_url }),
+  /** 配通 Base URL 后静默抓官方 logo（失败静默回落首字块）；logo_host 为已知厂商的官方域名（优先用它） */
+  logoFetch: (key: string, base_url: string, logo_host?: string) =>
+    invoke<{ ok: boolean; path: string; kind?: string; cached?: boolean }>("provider_logo_fetch", {
+      key,
+      base_url,
+      logo_host: logo_host ?? null,
+    }),
   logoReset: (key: string) => invoke<boolean>("provider_logo_reset", { key }),
 };

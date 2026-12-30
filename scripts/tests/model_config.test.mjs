@@ -144,6 +144,22 @@ test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三�
   assert.ok(m.lastFailText({ last_test_ok: 0, last_test_at: "2026-12-29T10:00:00", last_test_msg: "超时" }).includes("超时"));
 });
 
+test("logo 品牌域名回退：预设 logo_host 优先、本地地址跳过、派生裸域/www 兜底", () => {
+  const pv = read("src-tauri/src/providers.rs");
+  for (const k of ["fn bare_host", "fn logo_origins", "fn is_loopback_host", "logo_host: Option<String>"]) {
+    assert.ok(pv.includes(k), `providers.rs 缺少 ${k}`);
+  }
+  assert.ok(pv.includes('for p in ["api.", "apihub.", "www."]'), "派生应剥离 api. / apihub. / www. 前缀");
+  assert.ok(pv.includes('"https://www.{bare}"'), "应补 www.裸域 候选");
+  const fb = pv.indexOf("is_loopback_host(&host_of(&base_url))");
+  const fc = pv.indexOf("let candidates = logo_origins", fb);
+  assert.ok(fb > 0 && fc > fb, "本地地址应在构造候选/联网前直接返回 ok:false");
+  const sh = read("src/views/settings/shared.ts");
+  assert.ok(sh.includes("logo_host?: string") && sh.includes('logo_host: "www.deepseek.com"'), "DeepSeek 预设应带 logo_host");
+  const sp = strip(read("src/views/settings/settingsProviders.ts"));
+  assert.ok(sp.includes("matchVendorKey(VENDORS") && sp.includes("api.logoFetch(key, baseUrl, logoHost)"), "前端应解析预设 logo_host 并传给后端");
+});
+
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");
