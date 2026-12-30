@@ -3,7 +3,7 @@
 use crate::db::{self, Db};
 use crate::dpapi;
 use serde_json::{json, Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::State;
 
@@ -730,41 +730,83 @@ fn sniff_logo(bytes: &[u8]) -> Option<(&'static str, String)> {
     None
 }
 
+/// 该 key 是否已有抓好的 logo 文件（4 种后缀任一，要求非空）。
+/// 2026-12-30 补抓机制：老配置打开设置页会重入 `provider_logo_fetch`，命中这里直接秒回，不联网。
+fn existing_logo(dir: &Path, safe: &str) -> Option<(PathBuf, &'static str)> {
+    for (ext, kind) in [
+        (".png", "png"),
+        (".ico", "ico"),
+        (".svg", "svg"),
+        (".jpg", "jpg"),
+    ] {
+        let p = dir.join(format!("{safe}{ext}"));
+        if let Ok(md) = std::fs::metadata(&p) {
+            if md.is_file() && md.len() > 0 {
+                return Some((p, kind));
+            }
+        }
+    }
+    None
+}
+
 /// Base URL 配通后静默抓官方 logo：依次试 /favicon.ico → /logo.svg → /logo.png。
 /// 成功存 assets/provider_logos/<key>.<ext> 并返回文件路径；失败静默回落首字块，不弹错不阻塞。
+/// 已存在本地文件则直接返回（不联网，秒回），保证设置页每次打开补抓老配置时零网络开销。
 #[tauri::command(rename_all = "snake_case")]
 pub async fn provider_logo_fetch(key: String, base_url: String) -> Result<Value, String> {
+    let dir = logo_dir();
+    let safe = logo_key(&key);
+    if let Some((path, kind)) = existing_logo(&dir, &safe) {
+        return Ok(json!({ "ok": true, "path": path.to_string_lossy(), "kind": kind, "cached": true }));
+    }
     let origin = origin_of_base(&base_url);
     if origin.is_empty() {
         return Ok(json!({ "ok": false, "path": "" }));
     }
-    let dir = logo_dir();
-    let safe = logo_key(&key);
-    // 先清掉该厂商旧后缀，避免换地址后残留旧图
+    // 走到这里说明没有可用旧图；清掉空文件/残片，避免换地址后残留
     for ext in [".png", ".ico", ".svg", ".jpg"] {
         let old = dir.join(format!("{safe}{ext}"));
-        let _ = std::fs::remove_file(old);
-    }
-    let client = build_client(Duration::from_secs(8), false)?;
-    for path in ["/favicon.ico", "/logo.svg", "/logo.png"] {
-        let url = format!("{origin}{path}");
-        if let Ok(resp) = client.send(client.get(&url)).await {
-            if !resp.status().is_success() {
-                continue;
-            }
-            let Ok(bytes) = resp.bytes().await else { continue };
-            if let Some((ext, kind)) = sniff_logo(&bytes) {
-                if std::fs::create_dir_all(&dir).is_err() {
-                    return Ok(json!({ "ok": false, "path": "" }));
-                }
-                let dest = dir.join(format!("{safe}{ext}"));
-                if std::fs::write(&dest, &bytes).is_ok() {
-                    crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
-                    return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
-                }
-            }
+        if old.exists() {
+            let _ = std::fs::remove_file(old);
         }
     }
+    let client = build_client(Duration::from_secs(8), false)?;
+    let mut fails: Vec<String> = Vec::new();
+    for path in ["/favicon.ico", "/logo.svg", "/logo.png"] {
+        let url = format!("{origin}{path}");
+        let resp = match client.send(client.get(&url)).await {
+            Ok(r) => r,
+            Err(_) => {
+                fails.push(format!("{path} 请求失败"));
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            fails.push(format!("{path} HTTP {}", resp.status().as_u16()));
+            continue;
+        }
+        let Ok(bytes) = resp.bytes().await else {
+            fails.push(format!("{path} 读取响应失败"));
+            continue;
+        };
+        if let Some((ext, kind)) = sniff_logo(&bytes) {
+            if std::fs::create_dir_all(&dir).is_err() {
+                return Ok(json!({ "ok": false, "path": "" }));
+            }
+            let dest = dir.join(format!("{safe}{ext}"));
+            if std::fs::write(&dest, &bytes).is_ok() {
+                crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
+                return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
+            }
+        } else {
+            fails.push(format!("{path} 不是图片"));
+        }
+    }
+    // 失败原因落日志（只记固定路径与状态码，不记域名/完整地址）
+    crate::storage::log_line(&format!(
+        "厂商 logo 未抓到：{safe}（{}）",
+        fails.join("；")
+    ));
     Ok(json!({ "ok": false, "path": "" }))
 }
 
@@ -1099,5 +1141,22 @@ mod tests {
             .await
             .unwrap_err();
         assert!(e.contains("未填模型名"), "实际: {e}");
+    }
+
+    /// 2026-12-30 补抓机制：已存 logo 文件必须命中本地缓存（provider_logo_fetch 开头直接返回，不联网）；
+    /// 空文件/残片不算命中，仍走抓取。
+    #[test]
+    fn existing_logo_hits_local_file_and_skips_empty() {
+        let dir = std::env::temp_dir().join(format!("f2_logo_cache_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(existing_logo(&dir, "deepseek").is_none());
+        std::fs::write(dir.join("deepseek.ico"), b"\x00\x00\x01\x00fakeico").unwrap();
+        let (p, kind) = existing_logo(&dir, "deepseek").unwrap();
+        assert_eq!(kind, "ico");
+        assert!(p.ends_with("deepseek.ico"));
+        std::fs::write(dir.join("empty.png"), b"").unwrap();
+        assert!(existing_logo(&dir, "empty").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -90,6 +90,24 @@ test("后端：models_json 走 ensure_columns、logo 抓取、智能代理域名
   }
 });
 
+test("补抓机制：老配置打开设置页自动补 logo，已存在则秒回不联网，失败每会话只试一次", () => {
+  const pv = read("src-tauri/src/providers.rs");
+  assert.ok(pv.includes("fn existing_logo"), "后端应有本地 logo 缓存检查");
+  const iExisting = pv.indexOf("existing_logo(&dir, &safe)");
+  const iClient = pv.indexOf("let client = build_client", iExisting);
+  assert.ok(iExisting > 0 && iClient > iExisting, "provider_logo_fetch 开头应先查已存在文件再建客户端");
+  assert.ok(pv.includes('"cached": true'), "命中本地文件应直接返回 ok+path");
+  assert.ok(pv.includes("厂商 logo 未抓到："), "抓取失败原因应落日志");
+  const sp = strip(read("src/views/settings/settingsProviders.ts"));
+  assert.ok(sp.includes("const logoTried = new Set<string>()"), "前端应有模块级每会话已尝试 Set 防护（重开设置页不重复试）");
+  assert.ok(sp.includes("const logoPaths = new Map<string, string>()"), "已成功抓到的路径应缓存，重开设置页直接回填");
+  const iLoadFor = sp.indexOf("for (const p of list)");
+  const iLoadFn = sp.indexOf("const load = useCallback");
+  assert.ok(iLoadFn > 0 && iLoadFor > iLoadFn, "load() 完成后应遍历已配置厂商补抓");
+  assert.ok(sp.includes("void fetchLogoFor(p)"), "应 fire-and-forget 调 fetchLogoFor");
+  assert.ok(sp.includes("if (logoTried.has(key)) return;"), "已尝试过的厂商不再重复抓");
+});
+
 test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三态、首字色块", async () => {
   const out = path.join(root, "temp", "model_config_pure.cjs");
   const esbuild = createRequire(import.meta.url)(path.join(root, "node_modules/esbuild"));
@@ -126,10 +144,13 @@ test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三�
   assert.ok(m.lastFailText({ last_test_ok: 0, last_test_at: "2026-12-29T10:00:00", last_test_msg: "超时" }).includes("超时"));
 });
 
-test("文档记录：接力 3.40 节 + 审计 §3.10 现状注记", () => {
+test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");
+  assert.ok(hand.includes("### 3.42 模型配置厂商 logo 补抓机制"), "接力文档缺 3.42 节");
+  assert.ok(hand.includes("HTTP 401") && hand.includes("HTTP 404") && hand.includes("HTTP 403"), "接力 3.42 应记录抓取失败原因");
   const audit = read("docs/F2Studio_功能审计_20261228.md");
   assert.ok(audit.includes("已改名「模型配置」") && audit.includes("现状注记（2026-12-29 模型配置页改造）"), "审计 §3.10 缺现状注记");
+  assert.ok(audit.includes("logo 补抓（2026-12-30）"), "审计 §3.10 缺 logo 补抓注记");
   assert.equal((audit.match(/^\| ISS-0/gm) ?? []).length, 38, "ISS 编号不许动");
 });

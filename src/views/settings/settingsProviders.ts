@@ -27,6 +27,15 @@ export interface SmartProxyStatus {
   learned: { domain: string; mode: "直连" | "代理" }[];
 }
 
+/**
+ * 2026-12-30 补抓机制：本次应用会话已尝试抓过 logo 的厂商（成功或失败都记）。
+ * 放在模块级而不是 hook 内：设置页每次打开都会重新挂载 useSettings，放 hook 里会每开一次设置就重试一轮，
+ * 失败的厂商（如 API 域名不提供 favicon）会被反复联网。模块级 Set 在整次应用运行期间只试一次。
+ */
+const logoTried = new Set<string>();
+/** 本会话已成功抓到的 logo 路径：设置页重挂载时直接回填，不用再问后端（后端也有本地命中秒回兜底） */
+const logoPaths = new Map<string, string>();
+
 /** 模型配置：列表加载、增删改、厂商卡片墙勾选、logo 抓取与智能代理 */
 export function useSettingsProviders() {
   const [kind, setKind] = useState<ProviderKind>("text");
@@ -89,6 +98,11 @@ export function useSettingsProviders() {
       const list = await api.providers();
       setRows(list);
       setLoadError("");
+      // 2026-12-30 补抓机制：老配置（功能上线前就配好的厂商）打开设置页不会走保存，这里统一补抓一次。
+      // 后端若已有本地文件会直接秒回（不联网）；本会话已试过的厂商记在 logoTried，失败不反复试。
+      for (const p of list) {
+        if (String(p.base_url ?? "").trim()) void fetchLogoFor(p);
+      }
     } catch (e) {
       setLoadError(String(e));
     }
@@ -309,13 +323,23 @@ export function useSettingsProviders() {
     await saveVendor(p, patch);
   }
 
-  /** 静默抓官方 logo；失败不弹错不阻塞 */
+  /** 静默抓官方 logo；失败不弹错不阻塞。每厂商每会话只试一次（logoTried 防护，失败不反复试） */
   async function fetchLogoFor(p: ProviderConfig, baseUrl = String(p.base_url ?? "")) {
     const key = String(p.id || p.name || "custom");
     if (!baseUrl.trim() || !isTauri()) return;
+    const known = logoPaths.get(key);
+    if (known) {
+      setLogos((m) => (m[key] === known ? m : { ...m, [key]: known }));
+      return;
+    }
+    if (logoTried.has(key)) return;
+    logoTried.add(key);
     try {
       const r = await api.logoFetch(key, baseUrl);
-      if (r.ok && r.path) setLogos((m) => ({ ...m, [key]: r.path }));
+      if (r.ok && r.path) {
+        logoPaths.set(key, r.path);
+        setLogos((m) => ({ ...m, [key]: r.path }));
+      }
     } catch {
       /* 静默回落首字块 */
     }
@@ -323,6 +347,9 @@ export function useSettingsProviders() {
 
   async function resetLogoFor(p: ProviderConfig) {
     const key = String(p.id || p.name || "custom");
+    // 重置后本会话不再自动补抓，否则下次 load() 会把刚重置掉的图标又抓回来
+    logoTried.add(key);
+    logoPaths.delete(key);
     try {
       await api.logoReset(key);
       setLogos((m) => {
