@@ -969,8 +969,15 @@ pub async fn provider_logo_fetch(
     if let Some((path, kind)) = existing_logo(&dir, &safe) {
         return Ok(json!({ "ok": true, "path": path.to_string_lossy(), "kind": kind, "cached": true }));
     }
-    // 本地/通配地址：没有公开 logo，直接跳过（不联网、不记日志）
-    if is_loopback_host(&host_of(&base_url)) {
+    // 本地/通配地址：没有公开 logo，直接跳过（不联网、不记日志）；但预设显式给了非本地 logo_host 时仍可抓（如 Ollama 本地通道 → ollama.com）
+    let host_usable = logo_host
+        .as_deref()
+        .map(|h| {
+            let t = h.trim().trim_end_matches('/').to_ascii_lowercase();
+            !t.is_empty() && !is_loopback_host(&host_of(&t))
+        })
+        .unwrap_or(false);
+    if is_loopback_host(&host_of(&base_url)) && !host_usable {
         return Ok(json!({ "ok": false, "path": "" }));
     }
     let candidates = logo_origins(&base_url, logo_host.as_deref());
@@ -1467,6 +1474,11 @@ mod tests {
         }
         // 本地 base 即使带 logo_host 也不生成任何候选
         assert!(logo_origins("http://127.0.0.1:8080/v1", None).iter().all(|o| !o.contains("127.0.0.1")));
+        // 但显式预设的非本地 logo_host 仍保留（如 Ollama 本地通道 → ollama.com）
+        assert_eq!(
+            logo_origins("http://127.0.0.1:11434/v1", Some("ollama.com")),
+            vec!["https://ollama.com".to_string()]
+        );
     }
 
     /// 2026-12-30：解析首页 HTML 头部声明的 icon（rel 属性顺序/引号/相对路径都要兼容）。

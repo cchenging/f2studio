@@ -268,7 +268,8 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
             const dot = state === "active" ? "bg-emerald-400" : state === "failed" ? "bg-amber-400" : "bg-ink-600";
             const dotLabel = state === "active" ? "启用中" : state === "failed" ? "连接失败" : "未配置";
             const badges = KINDS.filter((k) => (v.models[k.key] ?? []).length > 0 || (vendorRows.get(v.key) ?? []).some((r) => r.kind === k.key));
-            const logo = logos[String(p?.id ?? "")];
+            // 已配置厂商按行 id 查；未配置预设按厂商 key 查（打开设置页也会为预设抓一次）
+            const logo = logos[String(p?.id ?? "")] || logos[v.key];
             const isOpen = openKey === v.key;
             const choices = p ? modelChoicesOf(kind, p) : [];
             const needKey = !isLocalUrl(baseInput);

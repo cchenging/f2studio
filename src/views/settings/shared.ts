@@ -45,6 +45,7 @@ export const VENDORS: Vendor[] = [
     key: "openai",
     name: "OpenAI",
     base: "https://api.openai.com/v1",
+    logo_host: "openai.com",
     models: {
       text: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
       image: ["gpt-image-1"],
@@ -62,6 +63,7 @@ export const VENDORS: Vendor[] = [
     key: "dashscope",
     name: "阿里 · 通义千问",
     base: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    logo_host: "tongyi.aliyun.com",
     models: {
       text: ["qwen-plus", "qwen-max", "qwen-turbo"],
       image: ["wanx2.1-t2i-turbo"],
@@ -72,18 +74,21 @@ export const VENDORS: Vendor[] = [
     key: "moonshot",
     name: "月之暗面 · Kimi",
     base: "https://api.moonshot.cn/v1",
+    logo_host: "moonshot.cn",
     models: { text: ["moonshot-v1-8k", "moonshot-v1-32k"] },
   },
   {
     key: "zhipu",
     name: "智谱 GLM",
     base: "https://open.bigmodel.cn/api/paas/v4",
+    logo_host: "bigmodel.cn",
     models: { text: ["glm-4-flash", "glm-4-plus"], image: ["cogview-3-flash"] },
   },
   {
     key: "siliconflow",
     name: "硅基流动 SiliconFlow",
     base: "https://api.siliconflow.cn/v1",
+    logo_host: "siliconflow.cn",
     models: {
       text: ["Qwen/Qwen2.5-7B-Instruct", "deepseek-ai/DeepSeek-V3"],
       image: ["Kwai-Kolors/Kolors"],
@@ -95,12 +100,14 @@ export const VENDORS: Vendor[] = [
     key: "openrouter",
     name: "OpenRouter",
     base: "https://openrouter.ai/api/v1",
+    logo_host: "openrouter.ai",
     models: { text: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"] },
   },
   {
     key: "ollama",
     name: "Ollama（本地）",
     base: "http://127.0.0.1:11434/v1",
+    logo_host: "ollama.com",
     models: { text: ["qwen2.5:14b", "llama3.1:8b"] },
   },
   {

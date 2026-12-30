@@ -173,6 +173,24 @@ test("logo 首页 HTML 声明解析：固定路径失败后读前 16KB 解析 li
   assert.ok(sh.includes('logo_host: "www.teleai.com.cn"'), "teleai 预设应带品牌域名 www.teleai.com.cn");
 });
 
+test("预设厂商 logo 补全：全部已知厂商带 logo_host，未配置厂商也按厂商 key 抓一次", () => {
+  const sh = read("src/views/settings/shared.ts");
+  for (const h of ["openai.com", "tongyi.aliyun.com", "moonshot.cn", "bigmodel.cn", "siliconflow.cn", "openrouter.ai", "ollama.com", "www.teleai.com.cn", "www.deepseek.com"]) {
+    assert.ok(sh.includes(`logo_host: "${h}"`), `shared.ts 缺预设 logo_host ${h}`);
+  }
+  const sp = strip(read("src/views/settings/settingsProviders.ts"));
+  assert.ok(sp.includes("fetchLogoForVendor") && sp.includes("async function fetchLogo(key: string, baseUrl: string, logoHost?: string)"), "应有通用 fetchLogo 与未配置厂商抓取入口");
+  const iV = sp.indexOf("for (const v of VENDORS)");
+  const iLoad = sp.indexOf("const load = useCallback");
+  assert.ok(iLoad > 0 && iV > iLoad, "load() 内应遍历预设厂商补抓未配置厂商");
+  assert.ok(sp.includes("if (!v.logo_host || !v.base) continue;") && sp.includes("if (!configured) void fetchLogoForVendor(v);"), "只对带 logo_host 且未配置的厂商抓取");
+  assert.ok(sp.includes("await fetchLogo(v.key, v.base, v.logo_host)"), "未配置厂商文件 key 用厂商 key");
+  const ps = strip(read("src/views/settings/panels/ProviderSection.tsx"));
+  assert.ok(ps.includes('logos[String(p?.id ?? "")] || logos[v.key]'), "卡片 logo 应支持行 id 或厂商 key 两种 key 查询");
+  const pv = read("src-tauri/src/providers.rs");
+  assert.ok(pv.includes("host_usable") && pv.includes("&& !host_usable"), "本地 base 但显式 logo_host 非本地时仍允许抓取（Ollama → ollama.com）");
+});
+
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");

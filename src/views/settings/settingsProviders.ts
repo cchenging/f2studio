@@ -10,6 +10,7 @@ import {
   ProbeState,
   blank,
   VENDORS,
+  type Vendor,
   dirOf,
   healthOf,
   isLocalUrl,
@@ -102,6 +103,15 @@ export function useSettingsProviders() {
       // 后端若已有本地文件会直接秒回（不联网）；本会话已试过的厂商记在 logoTried，失败不反复试。
       for (const p of list) {
         if (String(p.base_url ?? "").trim()) void fetchLogoFor(p);
+      }
+      // 2026-12-30：未配置但带 logo_host 预设的厂商也补抓一次（文件 key 用厂商 key，如 openai.ico）；
+      // 已配置的厂商走上面的行 id key，不重复抓厂商 key。
+      for (const v of VENDORS) {
+        if (!v.logo_host || !v.base) continue;
+        const configured = list.some(
+          (p) => matchVendorKey(VENDORS, String(p.name ?? ""), String(p.base_url ?? "")) === v.key,
+        );
+        if (!configured) void fetchLogoForVendor(v);
       }
     } catch (e) {
       setLoadError(String(e));
@@ -323,9 +333,8 @@ export function useSettingsProviders() {
     await saveVendor(p, patch);
   }
 
-  /** 静默抓官方 logo；失败不弹错不阻塞。每厂商每会话只试一次（logoTried 防护，失败不反复试） */
-  async function fetchLogoFor(p: ProviderConfig, baseUrl = String(p.base_url ?? "")) {
-    const key = String(p.id || p.name || "custom");
+  /** 静默抓官方 logo 的通用实现；失败不弹错不阻塞。每 key 每会话只试一次（logoTried 防护，失败不反复试） */
+  async function fetchLogo(key: string, baseUrl: string, logoHost?: string) {
     if (!baseUrl.trim() || !isTauri()) return;
     const known = logoPaths.get(key);
     if (known) {
@@ -335,9 +344,6 @@ export function useSettingsProviders() {
     if (logoTried.has(key)) return;
     logoTried.add(key);
     try {
-      // 已知厂商预设里有 logo_host（如 DeepSeek → www.deepseek.com）时优先用；没命中则传空走后端派生兜底
-      const vk = matchVendorKey(VENDORS, String(p.name ?? ""), baseUrl);
-      const logoHost = VENDORS.find((v) => v.key === vk)?.logo_host;
       const r = await api.logoFetch(key, baseUrl, logoHost);
       if (r.ok && r.path) {
         logoPaths.set(key, r.path);
@@ -346,6 +352,19 @@ export function useSettingsProviders() {
     } catch {
       /* 静默回落首字块 */
     }
+  }
+
+  /** 已配置厂商：key 用 DB 行 id，预设命中时优先传 logo_host，未命中传空走后端派生兜底 */
+  async function fetchLogoFor(p: ProviderConfig, baseUrl = String(p.base_url ?? "")) {
+    const key = String(p.id || p.name || "custom");
+    const vk = matchVendorKey(VENDORS, String(p.name ?? ""), baseUrl);
+    const logoHost = VENDORS.find((v) => v.key === vk)?.logo_host;
+    await fetchLogo(key, baseUrl, logoHost);
+  }
+
+  /** 未配置的预设厂商：key 用厂商 key（如 openai），用预设 base 与 logo_host 抓取 */
+  async function fetchLogoForVendor(v: Vendor) {
+    await fetchLogo(v.key, v.base, v.logo_host);
   }
 
   async function resetLogoFor(p: ProviderConfig) {
