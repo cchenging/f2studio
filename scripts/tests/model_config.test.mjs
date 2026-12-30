@@ -160,6 +160,19 @@ test("logo 品牌域名回退：预设 logo_host 优先、本地地址跳过、�
   assert.ok(sp.includes("matchVendorKey(VENDORS") && sp.includes("api.logoFetch(key, baseUrl, logoHost)"), "前端应解析预设 logo_host 并传给后端");
 });
 
+test("logo 首页 HTML 声明解析：固定路径失败后读前 16KB 解析 link rel=icon 并逐个下载", () => {
+  const pv = read("src-tauri/src/providers.rs");
+  for (const k of ["ICON_HTML_LIMIT: usize = 16 * 1024", "fn read_head_bytes", "fn icon_links_from_html", "fn resolve_icon_url", "fn tag_attrs", "apple-touch-icon", "首页 icon 声明"]) {
+    assert.ok(pv.includes(k), `providers.rs 缺少 ${k}`);
+  }
+  assert.ok(pv.includes("bytes_stream()"), "首页只应流式读前 16KB，不下整页");
+  const iFixed = pv.indexOf('for path in ["/favicon.ico", "/logo.svg", "/logo.png"]');
+  const iHtml = pv.indexOf("let links = icon_links_from_html", iFixed);
+  assert.ok(iFixed > 0 && iHtml > iFixed, "首页 HTML 解析应在固定三路径全失败之后");
+  const sh = read("src/views/settings/shared.ts");
+  assert.ok(sh.includes('logo_host: "www.teleai.com.cn"'), "teleai 预设应带品牌域名 www.teleai.com.cn");
+});
+
 test("文档记录：接力 3.40 / 3.42 节 + 审计 §3.10 现状注记", () => {
   const hand = read("docs/F2Studio_接力_20261210.md");
   assert.ok(hand.includes("### 3.40 模型配置页改造"), "接力文档缺 3.40 节");

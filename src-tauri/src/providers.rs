@@ -764,6 +764,155 @@ fn logo_origins(base_url: &str, logo_host: Option<&str>) -> Vec<String> {
     out
 }
 
+/// 首页 HTML 只读前 16KB：够覆盖 <head> 里的 <link rel="icon"> 声明，又不至于下整页。
+const ICON_HTML_LIMIT: usize = 16 * 1024;
+
+/// 流式读响应体，读够 limit 字节立即停止（丢弃剩余连接），不下载整页。
+async fn read_head_bytes(resp: reqwest::Response, limit: usize) -> Vec<u8> {
+    use futures_util::StreamExt;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else { break };
+        let need = limit.saturating_sub(buf.len());
+        if need == 0 {
+            break;
+        }
+        let take = need.min(chunk.len());
+        buf.extend_from_slice(&chunk[..take]);
+        if buf.len() >= limit {
+            break;
+        }
+    }
+    buf
+}
+
+/// 解析单个 HTML 标签的属性键值（小写键名），支持单/双引号与无引号值。
+fn tag_attrs(tag: &str) -> Vec<(String, String)> {
+    let b = tag.as_bytes();
+    let mut i = 0usize;
+    let mut out: Vec<(String, String)> = Vec::new();
+    while i < b.len() {
+        while i < b.len() && (b[i] as char).is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= b.len() || b[i] == b'/' || b[i] == b'>' {
+            break;
+        }
+        let ks = i;
+        while i < b.len()
+            && !(b[i] as char).is_ascii_whitespace()
+            && b[i] != b'='
+            && b[i] != b'>'
+            && b[i] != b'/'
+        {
+            i += 1;
+        }
+        let key = tag[ks..i].to_ascii_lowercase();
+        while i < b.len() && (b[i] as char).is_ascii_whitespace() {
+            i += 1;
+        }
+        let mut val = String::new();
+        if i < b.len() && b[i] == b'=' {
+            i += 1;
+            while i < b.len() && (b[i] as char).is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < b.len() && (b[i] == b'"' || b[i] == b'\'') {
+                let q = b[i];
+                i += 1;
+                let vs = i;
+                while i < b.len() && b[i] != q {
+                    i += 1;
+                }
+                val = tag[vs..i].to_string();
+                if i < b.len() {
+                    i += 1;
+                }
+            } else {
+                let vs = i;
+                while i < b.len() && !(b[i] as char).is_ascii_whitespace() && b[i] != b'>' {
+                    i += 1;
+                }
+                val = tag[vs..i].to_string();
+            }
+        }
+        if !key.is_empty() {
+            out.push((key, val));
+        }
+    }
+    out
+}
+
+/// 从 HTML 头部提取 <link rel="icon|shortcut icon|apple-touch-icon" href="..."> 的 href（按出现顺序去重）。
+fn icon_links_from_html(html: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let b = lower.as_bytes();
+    let mut out: Vec<String> = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = lower[pos..].find("<link") {
+        let start = pos + rel;
+        let after = start + 5;
+        let next_ok = b
+            .get(after)
+            .map(|c| c.is_ascii_whitespace() || *c == b'>' || *c == b'/')
+            .unwrap_or(false);
+        if !next_ok {
+            pos = after;
+            continue;
+        }
+        let Some(gt) = lower[after..].find('>') else { break };
+        let end = after + gt;
+        let attrs = tag_attrs(&html[start..=end]);
+        let relv = attrs
+            .iter()
+            .find(|(k, _)| k == "rel")
+            .map(|(_, v)| v.to_ascii_lowercase())
+            .unwrap_or_default();
+        let is_icon = relv.split_whitespace().any(|t| {
+            t == "icon" || t == "apple-touch-icon" || t.starts_with("apple-touch-icon-")
+        });
+        if is_icon {
+            if let Some((_, href)) = attrs.iter().find(|(k, _)| k == "href") {
+                let h = href.trim();
+                if !h.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(h)) {
+                    out.push(h.to_string());
+                }
+            }
+        }
+        pos = end + 1;
+    }
+    out
+}
+
+/// 把 icon 声明里的 href 补全成绝对 URL（协议相对 / 根路径 / 相对路径）；data: 等不可抓地址返回空串。
+fn resolve_icon_url(origin: &str, href: &str) -> String {
+    let h = href.trim();
+    if h.is_empty() || h.to_ascii_lowercase().starts_with("data:") {
+        return String::new();
+    }
+    if h.starts_with("http://") || h.starts_with("https://") {
+        return h.to_string();
+    }
+    if let Some(rest) = h.strip_prefix("//") {
+        return format!("https://{rest}");
+    }
+    if h.starts_with('/') {
+        return format!("{origin}{h}");
+    }
+    format!("{origin}/{h}")
+}
+
+/// 校验并保存 logo 文件；成功返回 {ok,path,kind}，格式不符返回 None（由调用方记原因）。
+fn save_logo(dir: &Path, safe: &str, bytes: &[u8], via: &str) -> Option<Value> {
+    let (ext, kind) = sniff_logo(bytes)?;
+    std::fs::create_dir_all(dir).ok()?;
+    let dest = dir.join(format!("{safe}{ext}"));
+    std::fs::write(&dest, bytes).ok()?;
+    crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（{via}）"));
+    Some(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }))
+}
+
 fn sniff_logo(bytes: &[u8]) -> Option<(&'static str, String)> {
     if bytes.len() < 16 {
         return None;
@@ -856,18 +1005,58 @@ pub async fn provider_logo_fetch(
                 fails.push(format!("{tag} {path} 读取响应失败"));
                 continue;
             };
-            if let Some((ext, kind)) = sniff_logo(&bytes) {
-                if std::fs::create_dir_all(&dir).is_err() {
-                    return Ok(json!({ "ok": false, "path": "" }));
-                }
-                let dest = dir.join(format!("{safe}{ext}"));
-                if std::fs::write(&dest, &bytes).is_ok() {
-                    crate::storage::log_line(&format!("厂商 logo 已保存：{safe}.{kind}（地址已脱敏）"));
-                    return Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "kind": kind }));
+            if sniff_logo(&bytes).is_some() {
+                if let Some(v) = save_logo(&dir, &safe, &bytes, "地址已脱敏") {
+                    return Ok(v);
                 }
             } else {
                 fails.push(format!("{tag} {path} 不是图片"));
             }
+        }
+        // 固定路径全失败 → GET 该 origin 首页（只读前 16KB），解析 HTML 头部声明的 icon 逐个试
+        let home = format!("{origin}/");
+        let resp = match client.send(client.get(&home)).await {
+            Ok(r) => r,
+            Err(_) => {
+                fails.push(format!("{tag} / 请求失败"));
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            fails.push(format!("{tag} / HTTP {}", resp.status().as_u16()));
+            continue;
+        }
+        let head = read_head_bytes(resp, ICON_HTML_LIMIT).await;
+        let html = String::from_utf8_lossy(&head);
+        let links = icon_links_from_html(&html);
+        if links.is_empty() {
+            fails.push(format!("{tag} / 未声明 icon"));
+            continue;
+        }
+        for (li, href) in links.iter().enumerate() {
+            let url = resolve_icon_url(origin, href);
+            if url.is_empty() {
+                continue;
+            }
+            let resp = match client.send(client.get(&url)).await {
+                Ok(r) => r,
+                Err(_) => {
+                    fails.push(format!("{tag} icon{} 请求失败", li + 1));
+                    continue;
+                }
+            };
+            if !resp.status().is_success() {
+                fails.push(format!("{tag} icon{} HTTP {}", li + 1, resp.status().as_u16()));
+                continue;
+            }
+            let Ok(bytes) = resp.bytes().await else {
+                fails.push(format!("{tag} icon{} 读取响应失败", li + 1));
+                continue;
+            };
+            if let Some(v) = save_logo(&dir, &safe, &bytes, "首页 icon 声明，地址已脱敏") {
+                return Ok(v);
+            }
+            fails.push(format!("{tag} icon{} 不是图片", li + 1));
         }
     }
     // 失败原因落日志（只记候选序号、固定路径与状态码，不记域名/完整地址）
@@ -1278,5 +1467,48 @@ mod tests {
         }
         // 本地 base 即使带 logo_host 也不生成任何候选
         assert!(logo_origins("http://127.0.0.1:8080/v1", None).iter().all(|o| !o.contains("127.0.0.1")));
+    }
+
+    /// 2026-12-30：解析首页 HTML 头部声明的 icon（rel 属性顺序/引号/相对路径都要兼容）。
+    #[test]
+    fn icon_links_from_html_extracts_icons_in_order() {
+        let html = r#"<!DOCTYPE html><html><head>
+            <meta charset="utf-8">
+            <link rel="icon" type="image/x-icon" href="https://cdn.example.com/a.ico">
+            <link href="/static/b.png" rel="shortcut icon">
+            <link rel="apple-touch-icon" sizes="180x180" href="//img.example.com/c.png">
+            <link rel="mask-icon" href="/mask.svg">
+            <link rel="stylesheet" href="/app.css">
+            <link rel='icon' href='icons/d.ico'>
+            <link rel="icon" href="https://cdn.example.com/a.ico">
+        </head><body></body></html>"#;
+        let got = icon_links_from_html(html);
+        assert_eq!(
+            got,
+            vec![
+                "https://cdn.example.com/a.ico".to_string(),
+                "/static/b.png".to_string(),
+                "//img.example.com/c.png".to_string(),
+                "icons/d.ico".to_string(),
+            ]
+        );
+        assert!(icon_links_from_html("<html><head><title>x</title></head></html>").is_empty());
+        assert_eq!(
+            resolve_icon_url("https://www.example.com", "/static/b.png"),
+            "https://www.example.com/static/b.png"
+        );
+        assert_eq!(
+            resolve_icon_url("https://www.example.com", "//img.example.com/c.png"),
+            "https://img.example.com/c.png"
+        );
+        assert_eq!(
+            resolve_icon_url("https://www.example.com", "icons/d.ico"),
+            "https://www.example.com/icons/d.ico"
+        );
+        assert_eq!(
+            resolve_icon_url("https://www.example.com", "https://cdn.example.com/a.ico"),
+            "https://cdn.example.com/a.ico"
+        );
+        assert_eq!(resolve_icon_url("https://www.example.com", "data:image/png;base64,xx"), "");
     }
 }

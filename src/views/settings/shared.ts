@@ -27,6 +27,7 @@ export const VENDORS: Vendor[] = [
     key: "teleai",
     name: "中国电信 · 星辰",
     base: "https://api-maas.teleai.com.cn/v1",
+    logo_host: "www.teleai.com.cn",
     models: {
       text: ["Xing4.1-Preview"],
       image: ["Xing-Image2.0", "Xing-Image2.0-Subject", "Xing-Image2.0-Inpaint"],
