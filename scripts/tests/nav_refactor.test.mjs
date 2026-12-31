@@ -44,11 +44,11 @@ test("首页瘦身：去掉项目墙/回收站/样片卡，保留 Composer/模�
   assert.ok(home.includes("HomeRail"), "首页应保留热门案例");
 });
 
-test("进项目不隐藏菜单：全局侧栏常驻 + 左上角 首页/项目名 + 右上角 设置/⋯", () => {
+test("进项目不隐藏菜单：全局侧栏常驻 + 无左上角项目条 + 右上角 设置/⋯", () => {
   const app = read("src/App.tsx");
   assert.ok(!app.includes("{!inProjectWs ?"), "项目工作区不应再隐藏 Sidebar（2026-12-30 用户拍板：进入不隐藏菜单）");
   assert.ok(app.includes("<Sidebar"), "全局侧栏应常驻");
-  assert.ok(app.includes("data-f2-project-bar"), "缺左上角项目条");
+  assert.ok(!app.includes("data-f2-project-bar"), "左上角「首页 + 项目名」条应已去掉（2026-12-30 用户拍板 B）");
   assert.ok(app.includes("openSettingsOverlay"), "缺 ⚙ 设置入口");
   assert.ok(app.includes("<ProjectMenu"), "缺 ⋯ 菜单");
   assert.ok(app.includes("settingsOverlayOpen ? <SettingsView"), "⚙ 设置应以全屏浮层复用 PG-10 设置页");

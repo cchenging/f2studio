@@ -4,7 +4,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
 import { CrewPanel } from "./components/CrewPanel";
-import { Home, MoreHorizontal, Settings as SettingsIcon } from "lucide-react";
+import { MoreHorizontal, Settings as SettingsIcon } from "lucide-react";
 
 import { ConfirmHost, ToastHost, ReadOnlyBanner } from "./components/ui";
 import { ReasonLayer } from "./components/health/ReasonLayer";
@@ -72,12 +72,10 @@ export default function App() {
   /**
    * 2026-12-29 导航重构：项目工作区。
    * 2026-12-30 用户拍板：进入项目后不再隐藏全局侧栏菜单（侧栏常驻）；
-   * 工作区左上角一行「 首页 + 项目名」，右上角常驻「⚙ 设置 + ⋯ 菜单」，顶部流程条（FlowTabs）保留。
+   * 2026-12-30 用户拍板：左上角「首页 + 项目名」条也去掉（侧栏常驻后冗余），
+   * 右上角常驻「⚙ 设置 + ⋯ 菜单」，顶部流程条（FlowTabs）保留。
    */
   const inProjectWs = (PROJECT_WORKSPACES as string[]).includes(ws) && Boolean(projectId);
-  /** 全铺开工作区左上角：只有工作区上下文（有项目）且不在全局页时才显示 */
-  const showProjectBar = inProjectWs;
-  const projectName = String(project?.title ?? "未命名项目");
 
   const headerControls = (
     <div className="flex items-center gap-1.5">
@@ -123,36 +121,10 @@ export default function App() {
   );
 
   /**
-   * 2026-12-29 导航重构：项目内左上角一行「 首页（图标）+ 项目名（纯文字，无面包屑）」。
-   * 点回首页 → 去 projects 工作区（项目页 projects-list）；回项目由侧栏「← 项目」/ 项目墙卡片直达。
-   */
-  const projectBar = showProjectBar ? (
-    <div className="flex shrink-0 items-center gap-2 px-1 pb-1" data-f2-project-bar="1">
-      <button
-        type="button"
-        onClick={() => gotoWorkspace("projects")}
-        title="回首页（项目墙 / 回收站 / 样片在「项目」页）"
-        aria-label="回首页"
-        className="f2-focus inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-note text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-100"
-      >
-        <Home size={15} strokeWidth={1.5} />
-        <span className="text-micro">首页</span>
-      </button>
-      <span className="truncate text-body font-medium text-ink-100" title={projectName}>
-        {projectName}
-      </span>
-    </div>
-  ) : null;
-
-  /**
    * 2026-12-29 导航重构（防丢项目）：未铺开时（首页 / 项目 / 技能 / 设置）有 inProject 记录就显示
    * 侧栏顶部「← 项目」直达按钮，回到同一项目同一步骤；首页不再落回「首页」。
    */
-  const backToProjectBtn = showProjectBar
-    ? undefined
-    : inProject.sess
-      ? () => backToProject()
-      : undefined;
+  const backToProjectBtn = inProject.sess ? () => backToProject() : undefined;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
@@ -181,7 +153,6 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2">
-          {projectBar}
           <FlowBarArea
             hasFlowBar={hasFlowBar}
             episodeScoped={episodeScoped}
