@@ -1,5 +1,5 @@
 /** 零散提示：未绑定角色、脚本过期、孤儿镜头、图片错误、配音提示。 */
-import { Loader2, UserPlus, Wand2 } from "lucide-react";
+import { Loader2, Wand2 } from "lucide-react";
 import { Button } from "../../ui";
 
 export function NoticeStrip({
@@ -31,23 +31,7 @@ export function NoticeStrip({
 }) {
   return (
     <>
-  {unboundCount > 0 ? (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-ink-700 bg-ink-900/60 px-3 py-2 text-note leading-5 text-ink-300">
-      <span className="min-w-0 flex-1">
-        本集有 {unboundCount}/{shots.length} 个镜头没有角色关联，门禁对它们无从判定。
-        可以按「镜头描述 + 台词」里的角色名把这些关联补回来：默认只补空绑定（已有的一律不动），先给清单、你确认后才写库。
-      </span>
-      <Button
-        size="sm"
-        className="shrink-0"
-        onClick={openRebind}
-        title="按镜头描述/台词中的角色名匹配，回填 shot.character_ids"
-      >
-        <UserPlus size={12} /> 按角色名回填关联
-      </Button>
-    </div>
-  ) : null}
-
+  {/* 2026-12-28 用户拍板：未绑定角色提示压缩成工具栏小徽章（SbToolbar.unboundCount），整段文字通知删除 */}
   {stale ? (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-900/70 bg-amber-950/30 px-3 py-2 text-note leading-5 text-amber-300">
       <span className="min-w-0 flex-1">

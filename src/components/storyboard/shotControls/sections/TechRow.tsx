@@ -46,18 +46,17 @@ function Picker({
     <div ref={boxRef} className="relative min-w-0">
       <button
         type="button"
-        className="f2-focus flex w-full items-center gap-1.5 rounded-md border border-ink-800 bg-ink-950/60 px-1.5 py-1 text-left hover:border-ink-600"
+        className="f2-focus flex w-full items-center gap-1 rounded-md border border-ink-800 bg-ink-950/60 px-1 py-1 text-left hover:border-ink-600"
         onClick={() => setOpen((o) => !o)}
         title={label}
       >
-        <span className="h-7 w-7 shrink-0 rounded bg-ink-900 p-0.5">
+        <span className="h-6 w-6 shrink-0 rounded bg-ink-900 p-0.5">
           {kind === "time" ? <span className="flex h-full w-full items-center justify-center text-micro text-ink-300">{value}s</span> : glyphOf(kind, preview)}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-micro text-ink-500">{label}</span>
           <span className="block truncate text-note text-ink-100">{value || "—"}</span>
         </span>
-        <span className="shrink-0 text-micro text-ink-600">▾</span>
       </button>
       {open ? (
         <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-ink-700 bg-ink-900 p-1.5 shadow-xl">

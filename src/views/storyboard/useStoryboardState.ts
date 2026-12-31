@@ -34,7 +34,8 @@ export function useStoryboardState() {
   const [ttsBusy, setTtsBusy] = useState<Record<string, boolean>>({});
   const [ttsNote, setTtsNote] = useState("");
   const [ttsBatch, setTtsBatch] = useState<{ done: number; total: number } | null>(null);
-  const [view, setView] = useState<"table" | "grid">("table");
+  // 2026-12-28 第八轮：新增「工作台」视图（一镜一屏 + 左胶片导航 + 右侧信息分区）
+  const [view, setView] = useState<"workbench" | "table" | "grid">("workbench");
   const [selId, setSelId] = useState<string>("");
   const [zoom, setZoom] = useState<{ items: { src: string; caption?: string }[]; index: number } | null>(null);
   /** Task 11 批量生视频：串行队列，只处理「有图无视频」的镜 */

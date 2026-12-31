@@ -1,12 +1,12 @@
 /** SbToolbar：分镜制作页顶部工具栏 —— 集数徽章 + 镜头统计 + 视图切换（导演拍摄表 / 故事板网格）+ 四主操作（AI 自动分镜 / + 加镜 / 批量生视频 / 去合成）+ 更多工具下拉。纯展示 + 回调，不直接调 api.* */
-import { ChevronDown, Clapperboard, LayoutGrid, Loader2, Plus, Square, Table2, Wand2 } from "lucide-react";
+import { ChevronDown, Clapperboard, LayoutGrid, Loader2, MonitorPlay, Plus, Square, Table2, UserPlus, Wand2 } from "lucide-react";
 import type { Episode, Shot } from "../../lib/api";
 import { Badge, Button, SectionTitle } from "../ui";
 import { cn, fmtDuration } from "../../lib/utils";
 import { parseCharacterIds } from "../../lib/characterBinding";
 import { ACTIONS, actionLabel } from "../../lib/actions";
 
-export type SbView = "table" | "grid";
+export type SbView = "workbench" | "table" | "grid";
 
 export function SbToolbar({
   episode,
@@ -22,6 +22,8 @@ export function SbToolbar({
   batchBusy = false,
   batchNote = "",
   videoPending = 0,
+  unboundCount,
+  onOpenRebind,
   moreActions,
 }: {
   episode: Episode | null;
@@ -40,6 +42,9 @@ export function SbToolbar({
   batchNote?: string;
   /** 有图无视频的镜数：0 时批量生视频置灰 */
   videoPending?: number;
+  /** 未绑定角色的镜头数 > 0 时显示「N 镜未关联」小徽章（点击触发回填弹窗） */
+  unboundCount?: number;
+  onOpenRebind?: () => void;
   /** 更多工具面板内容：现有入口原样搬入，点击逻辑仍由 StoryboardView 承担 */
   moreActions?: React.ReactNode;
 }) {
@@ -57,6 +62,16 @@ export function SbToolbar({
       active ? "bg-ink-800 text-ink-100" : "text-ink-500 hover:text-ink-200",
     );
 
+  const switchView = (v: SbView) => {
+    onView(v);
+    // 2026-12-28 用户拍板：工作台锁定一屏——通知 WorkspaceMain 关闭整页滚动（其余视图恢复）
+    try {
+      window.dispatchEvent(new CustomEvent("f2-sb-view", { detail: v }));
+    } catch {
+      /* 老 WebView 无 CustomEvent 也不影响功能 */
+    }
+  };
+
   return (
     <SectionTitle
       band
@@ -71,21 +86,38 @@ export function SbToolbar({
           >
             {count} 镜 · {fmtDuration(totalSec)} · 已出图 {withImg}/{count} · 已配音 {voiced}/{count}
           </span>
+          {unboundCount && unboundCount > 0 ? (
+            <button
+              type="button"
+              onClick={onOpenRebind}
+              title="有镜头未绑定角色：点击按角色名回填关联"
+              className="flex items-center gap-1 rounded-md border border-amber-800/60 bg-amber-950/40 px-2 py-1 text-micro leading-4 text-amber-300 transition-colors hover:border-amber-700 hover:bg-amber-950/70"
+            >
+              <UserPlus size={12} /> {unboundCount} 镜未关联
+            </button>
+          ) : null}
 
           <div className="flex items-center overflow-hidden rounded-md bg-ink-850">
             <button
+              className={segBtn(view === "workbench")}
+              onClick={() => switchView("workbench")}
+              title="工作台：一镜一屏，左胶片导航 + 中预览操作 + 右信息分区（默认）"
+            >
+              <MonitorPlay size={13} /> <span className="whitespace-nowrap">工作台</span>
+            </button>
+            <button
               className={segBtn(view === "table")}
-              onClick={() => onView("table")}
+              onClick={() => switchView("table")}
               title="导演拍摄表：竖向卡片流，左视觉区 + 右导演控制区"
             >
-              <Table2 size={13} /> <span className="whitespace-nowrap">导演拍摄表</span>
+              <Table2 size={13} /> <span className="whitespace-nowrap">拍摄表</span>
             </button>
             <button
               className={segBtn(view === "grid")}
-              onClick={() => onView("grid")}
+              onClick={() => switchView("grid")}
               title="故事板网格：9:16 缩略图墙，看整集节奏与景别重复，点一格开抽屉"
             >
-              <LayoutGrid size={13} /> <span className="whitespace-nowrap">故事板网格</span>
+              <LayoutGrid size={13} /> <span className="whitespace-nowrap">网格</span>
             </button>
           </div>
 

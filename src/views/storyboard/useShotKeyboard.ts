@@ -222,6 +222,8 @@ export function useShotKeyboard(inputs: ShotKeyboardInputs) {
       const el = e.target as HTMLElement | null;
       if (!el?.closest?.("#ws-scroll")) return;
       if (!document.querySelector("[data-sb-card]")) return; // 只有分镜页才响应
+      // 工作台视图：滚轮不弹视频窗（切镜走胶片条/J/K，右侧面板自己滚）
+      if (document.querySelector("[data-sb-workbench]")) return;
       const t = el.closest("input,textarea,select,[contenteditable]");
       if (t) return;
       if (e.deltaY <= 12) return; // 只认向下的滚动

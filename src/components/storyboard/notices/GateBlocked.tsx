@@ -150,10 +150,6 @@ export function GateBlocked({
         </div>
       ) : null}
     </div>
-  ) : gate && gate.characters.length === 0 ? (
-    <div className="rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2 text-note leading-5 text-ink-400">
-      本集 {unboundCount}/{shots.length} 个镜头还没选角色。展开清单可按角色名一键补上。
-    </div>
   ) : null}
     </>
   );

@@ -50,6 +50,8 @@ export function SbTopArea(props: ShellProps) {
         batchBusy={batchVideoBusy}
         batchNote={batchVideoNote}
         videoPending={videoPending}
+        unboundCount={unboundCount}
+        onOpenRebind={openRebind}
 moreActions={
           <SbMoreActions
             shots={shots}

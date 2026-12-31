@@ -1,6 +1,7 @@
 import { Film, Plus, Wand2 } from "lucide-react";
 import { assetUrl } from "../../lib/api";
 import { Button } from "../ui";
+import { ShotWorkbench } from "./ShotWorkbench";
 import { ShotCard } from "./ShotCard";
 import { ShotControls } from "./ShotControls";
 import { ShotDrawer } from "./ShotDrawer";
@@ -22,6 +23,8 @@ export interface ShotListAreaProps {
   submitImageTask: any;
   setEditing: any;
   submitVideoTask: any;
+  /** 2026-12-28 用户拍板：工作台生视频免确认直提（后台写回提示词），不经预览弹窗 */
+  onGenVideo?: (s: any) => void;
   /** 已有视频的镜头 → 打开视频预览弹窗 */
   setVideoOpen?: (v: { src: string; title: string; shotId?: string; indexNo?: number } | null) => void;
   move: any;
@@ -52,6 +55,7 @@ export function ShotListArea(props: ShotListAreaProps) {
     submitImageTask,
     setEditing,
     submitVideoTask,
+    onGenVideo,
   setVideoOpen,
     move,
     removeShot,
@@ -69,6 +73,26 @@ export function ShotListArea(props: ShotListAreaProps) {
 
   return (
     <>
+      {view === "workbench" && shots.length > 0 ? (
+        <ShotWorkbench
+          shots={shots}
+          selId={selId}
+          setSelId={setSelId}
+          episode={episode}
+          chars={chars}
+          propsList={propsList}
+          imgBusy={imgBusy}
+          submitImageTask={submitImageTask}
+          submitVideoTask={submitVideoTask}
+          onGenVideo={onGenVideo}
+          setVideoOpen={setVideoOpen}
+          setEditing={setEditing}
+          patchShot={patchShot}
+          openCast={openCast}
+          move={move}
+          removeShot={removeShot}
+        />
+      ) : null}
   {shots.length === 0 ? (
     <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-ink-700 bg-ink-950/20 px-6 py-12">
       {/* 虚线 9:16 剪影 */}

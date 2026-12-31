@@ -33,21 +33,43 @@ function fmt(sec: number): string {
 
 export function VideoPlayer({
   src,
+  /** 氛围背景图（工作台传入本镜静帧）：画面两侧留白由它模糊铺满，抖音/YouTube 式 */
+  ambSrc,
   className,
   onError,
   /** 独立窗口用：视频高度撑满容器，而不是按弹窗 92vh 计算 */
   fullHeight = false,
   /** 2026-12-28：打开即自动播放（滚轮切镜预览用；静音起步避免吵） */
   autoPlay = false,
+  /** 2026-12-28 第八轮：16:9 预览口比例切换（工作台视图用；默认锁 16:9） */
+  ratio = "16/9",
 }: {
   src: string;
+  ambSrc?: string;
   className?: string;
   onError?: () => void;
   fullHeight?: boolean;
   autoPlay?: boolean;
+  ratio?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  /** 2026-12-28 视觉重做：按舞台实测高度反推播放器宽度，16:9 画面在舞台里精确居中 */
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageH, setStageH] = useState(0);
+  /** 视频自然宽高比（元数据到达后写入；ratio="auto" 原始比例时使用） */
+  const [natRatio, setNatRatio] = useState("16/9");
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setStageH(el.clientHeight));
+    ro.observe(el);
+    setStageH(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+  const effRatio = ratio === "auto" ? natRatio : ratio;
+  const ratioNum = Number(effRatio.split("/")[0]);
+  const ratioDen = Number(effRatio.split("/")[1]) || 1;
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
@@ -169,10 +191,56 @@ export function VideoPlayer({
   const pct = dur > 0 ? (cur / dur) * 100 : 0;
 
   return (
-    <div ref={boxRef} className={cn("group relative mx-auto w-full overflow-hidden rounded border border-ink-800 bg-black", className)}>
-      {/* 16:9 预览口（2026-12-28 用户拍板）：宽度自适应、比例锁死 16:9；
+    <div
+      ref={stageRef}
+      className={cn("relative flex items-center justify-center", className ?? "h-full w-full")}
+      style={{ maxHeight: "100%", minHeight: 0 }}
+    >
+      {/* 氛围模糊层：本镜静帧放大铺满 + 高斯模糊 + 提饱和，垫在画面卡片下面。 */}
+      {ambSrc ? (
+        <>
+          <img
+            src={ambSrc}
+            alt=""
+            aria-hidden
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: "scale(1.25)",
+              filter: "blur(48px) saturate(1.5)",
+              opacity: 0.55,
+              pointerEvents: "none",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: "rgba(0,0,0,0.35)",
+              pointerEvents: "none",
+            }}
+          />
+        </>
+      ) : null}
+      <div
+        ref={boxRef}
+        className="group relative overflow-hidden rounded border border-ink-800 bg-black"
+        style={{
+          maxWidth: "100%",
+          maxHeight: "100%",
+          aspectRatio: effRatio,
+          width: stageH > 0 ? `min(100%, ${stageH * ratioNum / ratioDen}px)` : "100%",
+        }}
+      >
+      {/* 16:9 预览口（2026-12-28 用户拍板）：宽度自适应、比例默认锁 16:9；
           视频 object-contain 不拉伸，竖片左右留黑边，控制条永远贴在画面底边可见。 */}
-      <div className="relative aspect-video w-full bg-black">
+      <div
+        className="relative mx-auto w-full bg-black"
+        style={{ aspectRatio: effRatio, maxHeight: "100%" }}
+      >
         <video
           ref={videoRef}
           key={src}
@@ -184,8 +252,12 @@ export function VideoPlayer({
           onDoubleClick={onDoubleClick}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            setDur(v.duration || 0);
+            if (v.videoWidth > 0 && v.videoHeight > 0) setNatRatio(`${v.videoWidth}/${v.videoHeight}`);
+          }}
           onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
           onEnded={() => setPlaying(false)}
           onError={() => onError?.()}
         />
@@ -320,6 +392,7 @@ export function VideoPlayer({
         >
           <Maximize2 size={13} />
         </button>
+      </div>
       </div>
       </div>
     </div>

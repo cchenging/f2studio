@@ -29,6 +29,7 @@ export function SbShotArea(props: ShellProps) {
       submitImageTask={submitImageTask}
       setEditing={setEditing}
       submitVideoTask={genVideoWithPrompt ?? submitVideoTask}
+      onGenVideo={genVideoWithPrompt ?? submitVideoTask}
       setVideoOpen={setVideoOpen}
       move={move}
       removeShot={removeShot}

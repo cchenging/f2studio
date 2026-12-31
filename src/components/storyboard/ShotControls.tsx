@@ -56,14 +56,14 @@ export function ShotControls({
   return (
     <div className="flex flex-col gap-3">
       {/* ① 镜头：景别 / 机位 / 运镜 / 时长 + 连戏 */}
-      <section className="space-y-2">
+      <section className="space-y-2" id="wb-sec-tech">
         <SectionLabel>镜头（景别 / 机位 / 运镜 / 时长）</SectionLabel>
         <TechRow shot={shot} onPatch={onPatch} />
         <ChainRow shot={shot} index={index} shots={shots} onPatch={onPatch} />
       </section>
 
       {/* ② 画面：描述 + 动作 / 情绪 / 光位 / 出场角色 / 道具 */}
-      <section className="space-y-2">
+      <section className="space-y-2" id="wb-sec-desc">
         <SectionLabel>画面（描述 / 动作 / 情绪 / 光位 / 出场角色 / 道具）</SectionLabel>
         <DescBlock
           shot={shot}
@@ -76,13 +76,13 @@ export function ShotControls({
       </section>
 
       {/* ③ 已配参考：可增删改，全部来自角色/场景/道具的资产参考图 */}
-      <section className="space-y-2">
+      <section className="space-y-2" id="wb-sec-refs">
         <SectionLabel>已配参考（角色 / 场景 / 道具）</SectionLabel>
         <ShotRefs shot={shot} onPatch={onPatch} />
       </section>
 
       {/* ④ 台词与声音 */}
-      <section className="space-y-2">
+      <section className="space-y-2" id="wb-sec-voice">
         <SectionLabel>台词与声音</SectionLabel>
         <DialogueBlock shot={shot} onPatch={onPatch} />
         <AudioRow shot={shot} onPatch={onPatch} />
@@ -90,14 +90,16 @@ export function ShotControls({
       </section>
 
       {/* ⑤ 视频驱动方式（默认按资产参考；首/尾帧在⑥连戏区） */}
-      <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
+      <div id="wb-sec-adv" className="scroll-mt-2 space-y-3">
+        <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
 
-      {/* ⑥ 站位轴线与连戏帧（平铺，不折叠；连戏帧来自上一镜成片，没有就空着） */}
-      <section className="space-y-2">
-        <SectionLabel>站位与轴线 · 连戏帧（连戏帧来自上一镜成片）</SectionLabel>
-        <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
-        <VideoFramesRow shot={shot} onPatch={onPatch} />
-      </section>
+        {/* ⑥ 站位轴线与连戏帧（平铺，不折叠；连戏帧来自上一镜成片，没有就空着） */}
+        <section className="space-y-2">
+          <SectionLabel>站位与轴线 · 连戏帧（连戏帧来自上一镜成片）</SectionLabel>
+          <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />
+          <VideoFramesRow shot={shot} onPatch={onPatch} />
+        </section>
+      </div>
     </div>
   );
 }
