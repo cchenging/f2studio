@@ -4,7 +4,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
 import { CrewPanel } from "./components/CrewPanel";
-import { MoreHorizontal, Settings as SettingsIcon } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 
 import { ConfirmHost, ToastHost, ReadOnlyBanner } from "./components/ui";
 import { ReasonLayer } from "./components/health/ReasonLayer";
@@ -82,22 +82,8 @@ export default function App() {
       {/* 2026-12-30 模型选择器：流程条右侧紧凑显示当前生效 通道·模型，点开按当前页类型切换（按项目+类型记忆） */}
       {hasFlowBar && projectId ? <ModelSelector projectId={projectId} ws={ws} /> : null}
       {inProjectWs ? (
-        <>
-          {/* 2026-12-29 补充：⚙ 设置 = 以全屏浮层直接打开 PG-10 设置页（复用 SettingsShell，关闭回原项目原步骤） */}
-          <button
-            type="button"
-            onClick={openSettingsOverlay}
-            aria-haspopup="dialog"
-            aria-expanded={settingsOverlayOpen}
-            title="打开设置页（全屏浮层，关闭后回到当前项目原步骤）"
-            className="f2-focus inline-flex h-7 items-center gap-1 rounded-tag border border-[var(--f2-glass-line)] px-2 text-micro text-[var(--f2-t3)] transition-colors hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
-          >
-            <SettingsIcon size={13} strokeWidth={1.5} />
-            设置
-          </button>
-          {/* ⋯ 菜单：任务 / 技能包 / 切换项目（回项目列表） */}
-          <ProjectMenu onPick={(what) => openProjectMenu(what)} />
-        </>
+        /* ⋯ 菜单：任务 / 技能包 / 切换项目（回项目列表）；⚙ 设置已挪到右上角窗口栏（只留图标） */
+        <ProjectMenu onPick={(what) => openProjectMenu(what)} />
       ) : null}
       {hasFlowBar && projectId ? (
         <button
@@ -129,7 +115,11 @@ export default function App() {
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       {/* 顶部自定义窗口栏（PRD §2.1-1）：应用标识 / 任务胶囊 / 窗口控制 */}
-      <TitleBar onGotoJobs={() => gotoWorkspace("jobs")} onGotoReview={() => gotoWorkspace("compose")} />
+      <TitleBar
+        onGotoJobs={() => gotoWorkspace("jobs")}
+        onGotoReview={() => gotoWorkspace("compose")}
+        onOpenSettings={() => (inProjectWs ? openSettingsOverlay() : gotoWorkspace("settings"))}
+      />
       {roHint ? <ReadOnlyBanner hint={roHint} /> : null}
       {/* G-15 环境提醒：失败/告警/待确认时显示，点击直达「设置 → 关于」的体检卡 */}
       <EnvCheckBanner

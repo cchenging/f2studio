@@ -237,7 +237,7 @@ test("模型配置页改造 6 项：添加入口 / 排序 / 图标透明底 / �
     assert.ok(ps.includes(k), `ProviderSection 缺少 ${k}`);
   }
   const app = read("src/App.tsx");
-  assert.ok(app.includes('inProjectWs ? " pl-3" : ""'), "进项目隐藏侧栏后内容区应补左 padding（pl-3 与 pr-3 对称）");
+  assert.ok(!app.includes('inProjectWs ? " pl-3" : ""'), "侧栏常驻后不应再补隐藏侧栏的 pl-3 左缝（2026-12-30）");
   assert.ok(app.includes("<ModelSelector projectId={projectId} ws={ws} />"), "流程条右侧应挂模型选择器");
   assert.ok(app.includes("setCurrentProjectId(projectId ?? \"\")"), "应把当前项目同步给模型选择器");
   const ms = read("src/components/ModelSelector.tsx");
@@ -316,7 +316,7 @@ test("模型粒度切换：providerId::model 存储、默认/非默认模型行�
 
   // 静态：前端选择器与 chip
   const ms = read("src/components/ModelSelector.tsx");
-  for (const k of ["data-f2-model-row", 'data-f2-model-row-default="1"', "默认模型", "data-f2-model-default-badge", "setSelection(projectId, tab, String(p.id), m)", "data-f2-model-override"]) {
+  for (const k of ["data-f2-model-row", "data-f2-model-row-default=", "data-f2-model-default-badge", "setSelection(projectId, tab, String(p.id)", "data-f2-model-override"]) {
     assert.ok(ms.includes(k), `ModelSelector 缺少 ${k}`);
   }
   const selSrc = read("src/lib/modelSelector.ts");

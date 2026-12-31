@@ -9,7 +9,7 @@
  * - 生成入口经 API 客户端统一注入 provider_id + model_override，SubmitForecast 预告读同一份选择，切换后同步变化。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { api, assetUrl, type ProviderConfig, type ProviderKind } from "../lib/api";
 import { fetchChannels } from "../lib/channels";
 import {
@@ -212,6 +212,7 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={`当前生效模型：${label}${isDefaultModel ? "（通道默认）" : ""}`}
         title={`当前生效模型：${label}${isDefaultModel ? "（通道默认）" : ""}（点击切换，按项目与类型记忆）`}
         data-f2-model-selector="1"
         data-f2-model-kind={pageKind}
@@ -221,29 +222,18 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
         data-f2-model-default={isDefaultModel ? "1" : "0"}
         data-f2-model-label={label}
         className={cn(
-          "f2-focus inline-flex h-7 max-w-[340px] items-center gap-1.5 rounded-tag border px-1.5 text-micro transition-colors",
+          "f2-focus inline-flex h-7 w-7 items-center justify-center rounded-tag border transition-colors",
           open
             ? "border-ember-500/50 bg-ink-900 text-ink-100"
-            : "border-[var(--f2-glass-line)] text-[var(--f2-t3)] hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]",
+            : "border-[var(--f2-glass-line)] hover:border-[var(--f2-t3)]",
         )}
       >
         <ChannelIcon provider={channel} size={18} />
-        <span className="min-w-0 truncate" data-f2-model-label-text="1">{label}</span>
-        {isDefaultModel && shownModel ? (
-          <span
-            className="shrink-0 rounded bg-ink-800 px-1 py-px text-[10px] leading-none text-ink-400"
-            data-f2-model-default-badge="1"
-            title="使用该通道的默认模型"
-          >
-            默认
-          </span>
-        ) : null}
-        <ChevronDown size={12} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
       </button>
 
       {open ? (
         <div
-          className="absolute right-0 top-[calc(100%+6px)] z-[70] w-[340px] overflow-hidden rounded-card border border-ink-700 bg-ink-850 shadow-xl"
+          className="absolute right-0 top-[calc(100%+6px)] z-[70] w-[280px] overflow-hidden rounded-card border border-ink-700 bg-ink-850 shadow-xl"
           data-f2-model-panel="1"
         >
           <div className="flex items-center gap-1 border-b border-ink-800 px-2 py-1.5">
@@ -265,38 +255,35 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
             {loading ? <Loader2 size={12} className="ml-auto animate-spin text-ink-500" /> : null}
           </div>
 
-          <div className="f2-thin-scroll max-h-[340px] overflow-y-auto p-1.5">
+          <div className="f2-thin-scroll max-h-[320px] overflow-y-auto p-1">
             <button
               type="button"
               data-f2-model-auto="1"
               aria-pressed={isAuto}
+              title={tabList.length > 0 ? `当前会选：${tabList[0].name}${tabList[0].model ? ` · ${tabList[0].model}` : ""}` : "没有启用通道"}
               onClick={() => {
                 setSelection(projectId, tab, "", "");
                 setOpen(false);
               }}
               className={cn(
-                "f2-focus flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-micro transition-colors",
+                "f2-focus flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-micro transition-colors",
                 isAuto ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60",
               )}
             >
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">自动（按优先级）</span>
-                <span className="block truncate text-[11px] text-ink-500">
-                  {tabList.length > 0 ? `当前会选：${tabList[0].name}${tabList[0].model ? ` · ${tabList[0].model}` : ""}` : "没有启用通道"}
-                </span>
-              </span>
-              {isAuto ? <Check size={13} className="shrink-0 text-emerald-400" /> : null}
+              <span className="min-w-0 flex-1 font-medium">自动</span>
+              {isAuto ? <Check size={12} className="shrink-0 text-emerald-400" /> : null}
             </button>
 
             {tabList.length === 0 ? (
-              <div className="px-2 py-3 text-micro text-ink-500">
-                这一类还没有启用通道，去「设置 → 模型配置」添加。
-              </div>
+              <div className="px-2 py-2 text-micro text-ink-500">这一类还没有启用通道</div>
             ) : (
               tabList.map((p) => {
                 const { def, others } = modelsOf(p);
                 const channelSelected = tabChannelId === p.id;
-                const defaultSelected = channelSelected && !tabModel;
+                const modelRows: { model: string; isDefault: boolean }[] = [
+                  ...(def ? [{ model: def, isDefault: true }] : []),
+                  ...others.map((m) => ({ model: m, isDefault: false })),
+                ];
                 return (
                   <div
                     key={p.id}
@@ -305,78 +292,54 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
                     data-f2-model-option-name={String(p.name ?? "")}
                     data-f2-model-option-model={String(p.model ?? "")}
                     data-f2-model-option-selected={channelSelected ? "1" : "0"}
-                    className={cn(
-                      "mt-1.5 rounded-md border p-1.5 transition-colors",
-                      channelSelected ? "border-ember-500/40 bg-ember-500/[0.07]" : "border-ink-800 bg-ink-900/40",
-                    )}
+                    className="mt-1 border-t border-ink-800/70 pt-1"
                   >
-                    <div className="flex items-center gap-2 px-1 pb-1.5">
-                      <ChannelIcon provider={p} size={24} />
-                      <span className="min-w-0 flex-1 truncate text-note text-ink-100">{p.name || "未命名通道"}</span>
-                      {channelSelected ? <Check size={12} className="shrink-0 text-ember-300" /> : null}
+                    <div className="flex items-center gap-1.5 px-1.5 py-1">
+                      <ChannelIcon provider={p} size={16} />
+                      <span className="min-w-0 flex-1 truncate text-[11px] text-ink-400">{p.name || "未命名通道"}</span>
+                      {channelSelected ? <Check size={11} className="shrink-0 text-ember-300" /> : null}
                     </div>
 
                     <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        data-f2-model-row={p.id}
-                        data-f2-model-row-channel={p.id}
-                        data-f2-model-row-model=""
-                        data-f2-model-row-default="1"
-                        data-f2-model-row-selected={defaultSelected ? "1" : "0"}
-                        aria-pressed={defaultSelected}
-                        onClick={() => {
-                          setSelection(projectId, tab, String(p.id), "");
-                          setOpen(false);
-                        }}
-                        className={cn(
-                          "f2-focus flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-micro transition-colors",
-                          defaultSelected
-                            ? "bg-ember-500/15 text-ink-100 ring-1 ring-ember-500/40"
-                            : "text-ink-300 hover:bg-ink-800/70",
-                        )}
-                      >
-                        <span className="min-w-0 flex-1 truncate">默认模型</span>
-                        <span
-                          className="max-w-[160px] truncate rounded bg-ink-800 px-1 py-px font-mono text-[10px] text-ink-300"
-                          title={def || "该通道还没填默认模型"}
-                        >
-                          {def || "未填"}
-                        </span>
-                        {defaultSelected ? <Check size={12} className="shrink-0 text-ember-300" /> : null}
-                      </button>
-
-                      {others.map((m) => {
-                        const rowSelected = channelSelected && tabModel === m;
+                      {modelRows.map(({ model, isDefault }) => {
+                        const rowSelected = channelSelected && (isDefault ? !tabModel : tabModel === model);
                         return (
                           <button
-                            key={m}
+                            key={isDefault ? "__default__" : model}
                             type="button"
                             data-f2-model-row={p.id}
                             data-f2-model-row-channel={p.id}
-                            data-f2-model-row-model={m}
-                            data-f2-model-row-default="0"
+                            data-f2-model-row-model={isDefault ? "" : model}
+                            data-f2-model-row-default={isDefault ? "1" : "0"}
                             data-f2-model-row-selected={rowSelected ? "1" : "0"}
                             aria-pressed={rowSelected}
                             onClick={() => {
-                              setSelection(projectId, tab, String(p.id), m);
+                              setSelection(projectId, tab, String(p.id), isDefault ? "" : model);
                               setOpen(false);
                             }}
                             className={cn(
-                              "f2-focus flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-micro transition-colors",
+                              "f2-focus flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-micro transition-colors",
                               rowSelected
                                 ? "bg-ember-500/15 text-ink-100 ring-1 ring-ember-500/40"
                                 : "text-ink-300 hover:bg-ink-800/70",
                             )}
-                            title={m}
+                            title={model}
                           >
-                            <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{m}</span>
+                            <span className="min-w-0 flex-1 truncate">{model}</span>
+                            {isDefault ? (
+                              <span
+                                data-f2-model-default-badge="1"
+                                className="shrink-0 rounded bg-ink-800 px-1 py-px text-[10px] leading-none text-ink-500"
+                              >
+                                默认
+                              </span>
+                            ) : null}
                             {rowSelected ? <Check size={12} className="shrink-0 text-ember-300" /> : null}
                           </button>
                         );
                       })}
-                      {!def && others.length === 0 ? (
-                        <div className="px-1.5 py-1 text-[10px] text-ink-600">该通道还没填模型，先到设置页配置</div>
+                      {modelRows.length === 0 ? (
+                        <div className="px-1.5 py-1 text-[10px] text-ink-600">还没填模型</div>
                       ) : null}
                     </div>
                   </div>

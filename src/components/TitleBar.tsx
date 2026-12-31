@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Minus, Square, X } from "lucide-react";
+import { Minus, Settings as SettingsIcon, Square, X } from "lucide-react";
 import { TaskPill } from "./TaskPill";
 
 /**
@@ -26,7 +26,15 @@ function callWindow(action: "minimize" | "toggleMaximize" | "close") {
   })();
 }
 
-export function TitleBar({ onGotoJobs, onGotoReview }: { onGotoJobs: () => void; onGotoReview: () => void }) {
+export function TitleBar({
+  onGotoJobs,
+  onGotoReview,
+  onOpenSettings,
+}: {
+  onGotoJobs: () => void;
+  onGotoReview: () => void;
+  onOpenSettings?: () => void;
+}) {
   const [isTauri, setIsTauri] = useState(false);
 
   useEffect(() => {
@@ -48,6 +56,20 @@ export function TitleBar({ onGotoJobs, onGotoReview }: { onGotoJobs: () => void;
 
       {/* 任务胶囊：全局在跑什么，一眼看到，点一下进任务中心 */}
       <TaskPill onGoto={onGotoJobs} onGotoReview={onGotoReview} />
+
+      {/* 2026-12-30 用户拍板：设置只留齿轮图标，挪到右上角（窗口控制左侧） */}
+      {onOpenSettings ? (
+        <button
+          type="button"
+          title="设置"
+          aria-label="设置"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={onOpenSettings}
+          className="f2-focus flex h-9 w-9 items-center justify-center text-ink-400 hover:bg-white/10 hover:text-ink-100"
+        >
+          <SettingsIcon size={14} strokeWidth={1.5} />
+        </button>
+      ) : null}
 
       <div className="ml-1 flex items-center">
         <button
