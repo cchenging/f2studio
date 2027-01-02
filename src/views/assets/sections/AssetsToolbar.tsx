@@ -1,6 +1,6 @@
 /** 美术组页头 + 工具条：标题、分类 chips、批量补齐提示词、搜索框（从 AssetsView 抽出，逻辑零改动）。 */
 import { Search } from "lucide-react";
-import { Button, Input } from "../../../components/ui";
+import { Button, Input, PageHead } from "../../../components/ui";
 import type { CatKey } from "../shared";
 
 export function AssetsToolbar({
@@ -26,13 +26,11 @@ export function AssetsToolbar({
 }) {
   return (
     <>
-      {/* 页头：aid works-lib-header（margin 8 0 18，标题 22px / 600 / letter-spacing .02em） */}
-      <header className="mt-2 mb-[18px] shrink-0">
-        <h1 className="text-display font-semibold tracking-[0.02em] text-ink-100">资产库</h1>
-      </header>
+      {/* 页头：2027-01-01 与项目页统一 PageHead（20/600 tracking-tight + 14px 下间距，无 band） */}
+      <PageHead title="资产库" />
 
-      {/* 工具条（aid works-lib-toolbar：gap 16，左 tabs，右搜索 260×36） */}
-      <div className="mb-[18px] flex shrink-0 flex-wrap items-center gap-4">
+      {/* 工具条（gap 16，左 tabs，右搜索 260×36） */}
+      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {catChips.map((c) => {
             const active = cat === c.key;

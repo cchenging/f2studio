@@ -3,7 +3,7 @@
  */
 import { ChevronDown } from "lucide-react";
 import { cn } from "../../../../../lib/utils";
-import { Badge, Card, Textarea } from "../../../../../components/ui";
+import { Card, Textarea } from "../../../../../components/ui";
 import type { ScriptEditorProps } from "./types";
 
 export function OutlineCard({
@@ -27,7 +27,6 @@ export function OutlineCard({
         <span className="text-micro text-ink-500">
           {outline.replace(/\s/g, "").length} 字 · {outline.split("\n").filter((l) => l.trim()).length} 个节拍
         </span>
-        {locked ? <Badge tone="ok">已定稿</Badge> : null}
         <span className="ml-auto shrink-0 text-micro text-ink-500">{outlineOpen ? "收起" : "展开编辑"}</span>
       </button>
       {outlineOpen ? (

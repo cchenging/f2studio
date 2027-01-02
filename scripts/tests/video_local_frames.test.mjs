@@ -165,17 +165,18 @@ test("前端契约：客户端/类型/首尾帧行与选择器接入", () => {
   const base = read("src/lib/api/model/base.ts");
   assert.ok(base.includes("video_first_frame") && base.includes("video_last_frame"), "Shot 类型缺首/尾帧字段");
   // 2026-12-28 口径（用户拍板）：生视频默认按资产参考，不送帧；首/尾帧只是连戏手段，
-  // 挪进「高级分镜信息」（ShotControls），RefVideoRow 只留驱动方式，不再默认展示首/尾帧。
-  const row = read("src/components/storyboard/shotControls/sections/RefVideoRow.tsx");
-  assert.ok(!row.includes("VideoFramesRow"), "RefVideoRow 不应再默认接入首尾帧行（连戏用，已挪进高级信息）");
-  assert.ok(row.includes("驱动方式") && row.includes("资产参考"), "RefVideoRow 缺驱动方式与资产参考口径");
+  // 挪进「高级分镜信息」（ShotControls）。2027-01-01 B6：参考视频驱动与跟随强度 UI 已移除，旧字段兼容保留。
+  assert.ok(!fs.existsSync(path.join(root, "src/components/storyboard/shotControls/sections/RefVideoRow.tsx")), "参考视频驱动行应删除");
   const controls = read("src/components/storyboard/ShotControls.tsx");
+  assert.ok(!controls.includes("RefVideoRow") && !controls.includes("onPickReference"), "ShotControls 不应再挂参考视频驱动行");
   assert.ok(
     controls.includes("VideoFramesRow") && controls.includes("连戏帧来自上一镜成片"),
     "ShotControls 未接入连戏首/尾帧行（2026-12-28 平铺重排：连戏帧区块必须平铺且注明帧来自上一镜成片）",
   );
   const shotView = read("src/components/storyboard/shotView.ts");
-  assert.ok(shotView.includes("asset_ref") && shotView.includes('"asset_ref"'), "shotView 缺 asset_ref 默认驱动");
+  assert.ok(!shotView.includes("driveOf") && !shotView.includes("DRIVE_LABEL"), "shotView 的参考视频驱动推导应删除");
+  const frameLabels = read("src/lib/videoFrames.ts");
+  assert.ok(frameLabels.includes('ref_video: "按资产参考"'), "旧 ref_video 值兼容标签应归到按资产参考且不暴露参考视频驱动");
   // 2026-12-28 用户拍板：总览职责归「故事板网格」视图，工具栏不得再加重复的「镜头总览」弹窗
   const toolbar = read("src/components/storyboard/SbToolbar.tsx");
   assert.ok(!toolbar.includes("镜头总览") && !toolbar.includes("onOverview"), "工具栏不得再加「镜头总览」（与故事板网格重复）");

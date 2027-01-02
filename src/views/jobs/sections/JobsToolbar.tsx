@@ -5,7 +5,7 @@
  */
 import { RefreshCw } from "lucide-react";
 import type { Episode } from "../../../lib/api";
-import { Button, SectionTitle } from "../../../components/ui";
+import { Button, PageHead } from "../../../components/ui";
 import { cn } from "../../../lib/utils";
 import { SCOPE_HINT, SCOPE_LABEL, fmtSecs, segClass, tabClass, type JobsMetrics, type LedgerTab, type ScopeKey } from "../shared";
 
@@ -23,16 +23,14 @@ export function JobsToolbar(p: {
 
   return (
     <>
-      <SectionTitle
-          band
-        extra={
+      <PageHead
+        title="任务"
+        tools={
           <span className="text-micro text-ink-500">
             {episode ? `第${Number(episode.index_no)}集 · ${String(episode.title ?? "")}` : "未选剧集"}
           </span>
         }
-      >
-        任务
-      </SectionTitle>
+      />
 
       {/* 顶部指标：真实可算的四项；算不出来的显示「—」并说明原因，不用假数填充 */}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -67,7 +65,7 @@ export function JobsToolbar(p: {
       </div>
 
       {/* 双 tab：任务台账 / 待确认变更（徽标数常驻在 tab 上） */}
-      <div className="flex flex-wrap items-center gap-2 pb-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2 pb-2">
         <div className="flex items-center gap-1">
           <button type="button" className={tabClass(tab === "tasks")} onClick={() => onTab("tasks")} title="机器跑了什么：每次出图 / 视频 / 配音 / 合成的任务流水">
             任务台账

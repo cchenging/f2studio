@@ -1,6 +1,6 @@
 ﻿import { invoke, skillOffArg } from "../core";
 import { resolveForCurrent } from "../../modelSelector";
-import type { AssetImageResult, AssetSheetResult, AssetView, CastingImpact, EpisodeProductionPlan, EpisodeStalenessReport, ID, ImageResult, PoseRefImportResult, PromptBuildEpisodeResult, PromptBuildResult, ShotCastPanel, ShotEditRect, ShotImageEditResult, ShotPoseRefsResult, ShotRefPreview, ShotVideoFrameOptionsResult, ShotVideoRefsResult, VideoFrameImportResult } from "../types";
+import type { AssetGenOpts, AssetImageResult, AssetSheetResult, AssetView, CastingImpact, EpisodeProductionPlan, EpisodeStalenessReport, ID, ImageResult, PoseRefImportResult, PromptBuildEpisodeResult, PromptBuildResult, ShotCastPanel, ShotEditRect, ShotImageEditResult, ShotPoseRefsResult, ShotRefPreview, ShotVideoFrameOptionsResult, ShotVideoRefsResult, VideoFrameImportResult } from "../types";
 import type { ConsistencyBoard, ConsistencyCharacter } from "../../consistencyBoard";
 import type { ShotTemplateApplyResult, ShotTemplateList } from "../../shotTemplates";
 import type {
@@ -30,10 +30,18 @@ export const production = {
   },
 
   /**
-   * 这一镜会 / 已经送进模型的参考图清单（与后端 video_generate 取材同源）。
-   * 界面参考条、溯源面板与视频预览右侧栏都读它，保证「看到的就是真正送进去的」。
+   * 这一镜会 / 已经送进模型的参考图清单（与后端 video_generate 取材与选路同源）。
+   * 2027-01-01：按当前「项目 + 视频类型」模型选择注入 provider_id / model_override，
+   * 保证界面参考条、溯源面板与视频预览事实栏和真实请求用同一通道、同一能力判定。
    */
-  shotVideoRefs: (shotId: ID) => invoke<ShotVideoRefsResult>("shot_video_refs", { shot_id: shotId }),
+  shotVideoRefs: (shotId: ID, providerId?: string) => {
+    const sel = resolveForCurrent("video", providerId);
+    return invoke<ShotVideoRefsResult>("shot_video_refs", {
+      shot_id: shotId,
+      provider_id: sel.providerId ?? null,
+      model_override: sel.model ?? null,
+    });
+  },
 
   /**
    * G-19 本地首/尾帧候选清单：本镜当前画面 → 下一镜画面 → 本镜候选图 → 资产参考图 → 已指定帧 → 已导入的本地帧。
@@ -87,28 +95,36 @@ export const production = {
   castingImpact: (characterId: string) =>
     invoke<CastingImpact>("casting_impact", { character_id: characterId }),
 
-  assetImageGenerate: (table: string, id: ID, prompt?: string, size?: string) => {
-    const sel = resolveForCurrent("image");
+  assetImageGenerate: (table: string, id: ID, prompt?: string, size?: string, opts?: AssetGenOpts) => {
+    const sel = resolveForCurrent("image", opts?.providerId);
     return invoke<AssetImageResult>("asset_image_generate", {
       table,
       id,
       prompt: prompt ?? null,
-      size: size ?? null,
+      size: opts?.size ?? size ?? null,
       provider_id: sel.providerId ?? null,
-      model_override: sel.model ?? null,
+      model_override: opts?.model ?? sel.model ?? null,
+      negative_prompt: opts?.negativePrompt ?? null,
+      quality: opts?.quality ?? null,
+      ratio: opts?.ratio ?? null,
+      ref_paths: opts?.refPaths ?? null,
     });
   },
 
-  /** 资产设定板批量出图：views 不传则用库里的 views_json */
-  assetSheetGenerate: (table: string, id: ID, views?: AssetView[], size?: string) => {
-    const sel = resolveForCurrent("image");
+  /** 资产设定板批量出图：views 不传则用库里的 views_json；opts 携带真实模型/参考图/比例/质量/负向 */
+  assetSheetGenerate: (table: string, id: ID, views?: AssetView[], size?: string, opts?: AssetGenOpts) => {
+    const sel = resolveForCurrent("image", opts?.providerId);
     return invoke<AssetSheetResult>("asset_sheet_generate", {
       table,
       id,
       views: views ?? null,
-      size: size ?? null,
+      size: opts?.size ?? size ?? null,
       provider_id: sel.providerId ?? null,
-      model_override: sel.model ?? null,
+      model_override: opts?.model ?? sel.model ?? null,
+      negative_prompt: opts?.negativePrompt ?? null,
+      quality: opts?.quality ?? null,
+      ratio: opts?.ratio ?? null,
+      ref_paths: opts?.refPaths ?? null,
     });
   },
 

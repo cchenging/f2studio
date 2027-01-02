@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
+static USER_DIR: OnceLock<PathBuf> = OnceLock::new();
 static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
 /// 阶段名与资源文件名的一一对应。
@@ -74,6 +75,24 @@ pub fn dir() -> Option<PathBuf> {
         Some(d)
     } else {
         None
+    }
+}
+
+/// 用户安装技能目录（<app_data_dir>/skills），绝不写只读内置资源目录。
+pub fn init_user(dir: Option<PathBuf>) {
+    if let Some(p) = dir {
+        let _ = USER_DIR.set(p);
+    }
+}
+
+fn user_dir() -> Option<PathBuf> {
+    USER_DIR.get().cloned()
+}
+
+/// 安装/卸载/启禁后立即清缓存，下一次请求即时生效，无需重启。
+pub fn clear_cache() {
+    if let Ok(mut g) = cache().lock() {
+        g.clear();
     }
 }
 
@@ -167,13 +186,22 @@ pub fn stage_text_with(stage: &str, off: &[String]) -> String {
     if key.is_empty() || !STAGES.iter().any(|(s, _)| *s == key) {
         return String::new();
     }
-    if is_off(&key, off) {
-        return match dir() {
+    let mut text = if is_off(&key, off) {
+        match dir() {
             Some(d) => read_text(&d.join("00-common.md")).unwrap_or_default(),
             None => String::new(),
-        };
+        }
+    } else {
+        stage_text(&key)
+    };
+    // 用户安装技能按提示词分类追加到对应阶段，下一次请求即生效（不写内置只读资源）
+    for extra in user_skill_extras(&key) {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&extra);
     }
-    stage_text(&key)
+    text
 }
 
 /// 技能清单，供前端/设置页展示当前生效的技能包。
@@ -219,12 +247,370 @@ pub fn skill_list() -> serde_json::Value {
 /// 前端可见：预览某阶段实际注入的提示词全文（排障用）。
 #[tauri::command(rename_all = "snake_case")]
 pub fn skill_preview(stage: String) -> serde_json::Value {
-    let text = stage_text(&stage);
+    let text = stage_text_with(&stage, &[]);
     serde_json::json!({
         "stage": stage,
         "chars": text.chars().count(),
         "text": text,
     })
+}
+
+/* ------------------------------------------------------------------ 用户安装技能 */
+
+const USER_CATEGORIES: &[&str] = &["general", "text", "storyboard", "image", "video", "audio", "edit"];
+
+fn safe_id(raw: &str) -> String {
+    let s: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let s = if s.starts_with("user-") { s } else { format!("user-{s}") };
+    if s.len() <= 5 {
+        format!(
+            "user-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+        )
+    } else {
+        s
+    }
+}
+
+fn clean_line(s: &str) -> String {
+    s.replace(['\r', '\n'], " ").trim().to_string()
+}
+
+fn parse_user_skill(id: &str, raw: &str) -> Option<serde_json::Value> {
+    let normalized = raw.replace("\r\n", "\n");
+    let (front, body) = if let Some(rest) = normalized.strip_prefix("---\n") {
+        match rest.find("\n---") {
+            Some(pos) => (&rest[..pos], rest[pos + 4..].trim()),
+            None => ("", normalized.as_str()),
+        }
+    } else {
+        ("", normalized.as_str())
+    };
+    let mut fields: HashMap<String, String> = HashMap::new();
+    for line in front.lines() {
+        if let Some((k, v)) = line.split_once(':') {
+            fields.insert(
+                k.trim().to_ascii_lowercase(),
+                v.trim().trim_matches('"').trim_matches('\'').to_string(),
+            );
+        }
+    }
+    if fields.get("id").map(|s| s.as_str()) != Some(id) {
+        return None;
+    }
+    let heading = body
+        .lines()
+        .find(|l| l.trim_start().starts_with('#'))
+        .map(|l| l.trim_start_matches('#').trim().to_string());
+    let name = fields
+        .get("name")
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .or(heading)
+        .unwrap_or_else(|| id.to_string());
+    let intro = fields
+        .get("intro")
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "用户安装技能（未填写介绍）".to_string());
+    let roles: Vec<String> = fields
+        .get("roles")
+        .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_else(|| vec!["all".to_string()]);
+    let cat = fields.get("prompt_category").map(|s| s.as_str()).unwrap_or("general");
+    let prompt_category = if USER_CATEGORIES.contains(&cat) { cat } else { "general" };
+    let enabled = fields.get("enabled").map(|s| s == "true").unwrap_or(true);
+    let created_at = fields.get("created_at").cloned().unwrap_or_default();
+    let file = fields.get("file").cloned().unwrap_or_else(|| format!("{id}.md"));
+    let author = fields.get("author").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| "本机用户".to_string());
+    let origin = fields.get("origin").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| "用户安装".to_string());
+    let icon = fields.get("icon").filter(|s| !s.is_empty()).cloned().unwrap_or_default();
+    Some(serde_json::json!({
+        "id": id,
+        "name": name,
+        "intro": intro,
+        "roles": roles,
+        "prompt_category": prompt_category,
+        "author": author,
+        "origin": origin,
+        "icon": icon,
+        "enabled": enabled,
+        "source": "user",
+        "file": file,
+        "created_at": created_at,
+        "content": body,
+        "chars": body.chars().count(),
+    }))
+}
+
+fn serialize_user_skill(v: &serde_json::Value) -> String {
+    let roles = v["roles"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(","))
+        .unwrap_or_else(|| "all".to_string());
+    format!(
+        "---\nid: {}\nname: {}\nintro: {}\nroles: {}\nprompt_category: {}\nauthor: {}\norigin: {}\nicon: {}\nenabled: {}\nsource: user\ncreated_at: {}\nfile: {}\n---\n\n{}\n",
+        clean_line(v["id"].as_str().unwrap_or("")),
+        clean_line(v["name"].as_str().unwrap_or("")),
+        clean_line(v["intro"].as_str().unwrap_or("")),
+        clean_line(&roles),
+        clean_line(v["prompt_category"].as_str().unwrap_or("general")),
+        clean_line(v["author"].as_str().unwrap_or("本机用户")),
+        clean_line(v["origin"].as_str().unwrap_or("用户安装")),
+        clean_line(v["icon"].as_str().unwrap_or("")),
+        v["enabled"].as_bool().unwrap_or(true),
+        clean_line(v["created_at"].as_str().unwrap_or("")),
+        clean_line(v["file"].as_str().unwrap_or("")),
+        v["content"].as_str().unwrap_or("").trim(),
+    )
+}
+
+fn user_skill_path(id: &str) -> Option<PathBuf> {
+    user_dir().map(|d| d.join(format!("{}.md", safe_id(id))))
+}
+
+fn load_user_skills() -> Vec<serde_json::Value> {
+    let Some(dir) = user_dir() else { return Vec::new(); };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new(); };
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else { continue; };
+        let Ok(raw) = std::fs::read_to_string(&path) else { continue; };
+        if let Some(v) = parse_user_skill(id, &raw) {
+            out.push(v);
+        }
+    }
+    out.sort_by(|a, b| b["created_at"].as_str().cmp(&a["created_at"].as_str()));
+    out
+}
+
+fn category_hits(cat: &str, stage: &str) -> bool {
+    match cat {
+        "video" => matches!(stage, "video" | "shot"),
+        "image" => matches!(stage, "image" | "costume" | "asset"),
+        "storyboard" => matches!(stage, "shot" | "review"),
+        "text" => matches!(stage, "topic" | "setting" | "plan" | "outline" | "script" | "review" | "crew_intent"),
+        // general / audio / edit：兜底所有阶段，保证安装后真的生效，不会装了却永不注入
+        _ => true,
+    }
+}
+
+fn user_skill_extras(stage: &str) -> Vec<String> {
+    load_user_skills()
+        .into_iter()
+        .filter(|v| {
+            v["enabled"].as_bool().unwrap_or(true)
+                && category_hits(v["prompt_category"].as_str().unwrap_or("general"), stage)
+        })
+        .filter_map(|v| {
+            let content = v["content"].as_str().unwrap_or("").trim();
+            if content.is_empty() {
+                return None;
+            }
+            let name = v["name"].as_str().unwrap_or("用户技能");
+            Some(format!("## 用户安装技能：{name}\n{content}"))
+        })
+        .collect()
+}
+
+fn write_user_skill(v: &serde_json::Value) -> Result<(), String> {
+    let path = user_skill_path(v["id"].as_str().unwrap_or("")).ok_or_else(|| "用户技能目录未初始化".to_string())?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建用户技能目录失败: {e}"))?;
+    }
+    std::fs::write(&path, serialize_user_skill(v)).map_err(|e| format!("写入用户技能失败: {e}"))?;
+    clear_cache();
+    Ok(())
+}
+
+/// 前端可见：用户安装技能清单（含全文，供详情只读查看）。
+#[tauri::command]
+pub fn skill_user_list() -> serde_json::Value {
+    serde_json::json!({
+        "dir": user_dir().map(|d| d.to_string_lossy().to_string()).unwrap_or_default(),
+        "items": load_user_skills(),
+    })
+}
+
+/// 安装本地 .md 技能（写用户数据目录，绝不改内置只读资源）；同名按已有 id 更新。
+#[tauri::command(rename_all = "snake_case")]
+pub fn skill_user_install(
+    name: String,
+    intro: Option<String>,
+    roles: Option<Vec<String>>,
+    prompt_category: Option<String>,
+    author: Option<String>,
+    origin: Option<String>,
+    icon: Option<String>,
+    content: String,
+    file: Option<String>,
+) -> serde_json::Value {
+    let name = clean_line(&name);
+    let content = content.trim().to_string();
+    if name.is_empty() {
+        return serde_json::json!({ "ok": false, "error": "请填写技能名称" });
+    }
+    if content.is_empty() {
+        return serde_json::json!({ "ok": false, "error": "请选择 .md 文件或粘贴技能内容" });
+    }
+    let Some(_) = user_dir() else {
+        return serde_json::json!({ "ok": false, "error": "用户技能目录未初始化" });
+    };
+    let mut items = load_user_skills();
+    let existed = items.iter().find(|v| v["name"].as_str().unwrap_or("").eq_ignore_ascii_case(&name)).cloned();
+    let (id, created_at, enabled, updated) = match &existed {
+        Some(v) => (
+            v["id"].as_str().unwrap_or("").to_string(),
+            v["created_at"].as_str().unwrap_or("").to_string(),
+            v["enabled"].as_bool().unwrap_or(true),
+            true,
+        ),
+        None => (
+            safe_id(&format!("user-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis())),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis().to_string(),
+            true,
+            false,
+        ),
+    };
+    let roles: Vec<String> = roles
+        .unwrap_or_else(|| vec!["all".to_string()])
+        .into_iter()
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+        .collect();
+    let roles = if roles.is_empty() { vec!["all".to_string()] } else { roles };
+    let cat = prompt_category.unwrap_or_else(|| "general".to_string());
+    let prompt_category = if USER_CATEGORIES.contains(&cat.as_str()) { cat } else { "general".to_string() };
+    let intro = clean_line(intro.as_deref().unwrap_or(""));
+    let intro = if intro.is_empty() { "用户安装技能（未填写介绍）".to_string() } else { intro };
+    let author = clean_line(author.as_deref().unwrap_or(""));
+    let author = if author.is_empty() { "本机用户".to_string() } else { author };
+    let origin = clean_line(origin.as_deref().unwrap_or(""));
+    let origin = if origin.is_empty() { "用户安装".to_string() } else { origin };
+    let icon = clean_line(icon.as_deref().unwrap_or(""));
+    let skill = serde_json::json!({
+        "id": id,
+        "name": name,
+        "intro": intro,
+        "roles": roles,
+        "prompt_category": prompt_category,
+        "author": author,
+        "origin": origin,
+        "icon": icon,
+        "enabled": enabled,
+        "source": "user",
+        "file": clean_line(file.as_deref().unwrap_or("")),
+        "created_at": created_at,
+        "content": content,
+        "chars": content.chars().count(),
+    });
+    if let Err(e) = write_user_skill(&skill) {
+        return serde_json::json!({ "ok": false, "error": e });
+    }
+    if updated {
+        items = items.into_iter().map(|v| if v["id"] == skill["id"] { skill.clone() } else { v }).collect();
+    } else {
+        items.insert(0, skill.clone());
+    }
+    serde_json::json!({ "ok": true, "updated": updated, "skill": skill, "items": items })
+}
+
+/// 修改用户技能的元数据或启禁状态；改动立即清缓存，下一次请求生效。
+#[tauri::command(rename_all = "snake_case")]
+pub fn skill_user_update(
+    id: String,
+    name: Option<String>,
+    intro: Option<String>,
+    roles: Option<Vec<String>>,
+    prompt_category: Option<String>,
+    author: Option<String>,
+    origin: Option<String>,
+    icon: Option<String>,
+    enabled: Option<bool>,
+    content: Option<String>,
+) -> serde_json::Value {
+    let mut items = load_user_skills();
+    let Some(mut skill) = items.iter().find(|v| v["id"].as_str() == Some(id.as_str())).cloned() else {
+        return serde_json::json!({ "ok": false, "error": "未找到该用户技能" });
+    };
+    if let Some(v) = name {
+        let v = clean_line(&v);
+        if v.is_empty() {
+            return serde_json::json!({ "ok": false, "error": "技能名称不能为空" });
+        }
+        skill["name"] = serde_json::json!(v);
+    }
+    if let Some(v) = intro {
+        skill["intro"] = serde_json::json!(clean_line(&v));
+    }
+    if let Some(v) = roles {
+        let roles: Vec<String> = v.into_iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+        if !roles.is_empty() {
+            skill["roles"] = serde_json::json!(roles);
+        }
+    }
+    if let Some(v) = prompt_category {
+        if USER_CATEGORIES.contains(&v.as_str()) {
+            skill["prompt_category"] = serde_json::json!(v);
+        }
+    }
+    if let Some(v) = author {
+        let v = clean_line(&v);
+        if !v.is_empty() {
+            skill["author"] = serde_json::json!(v);
+        }
+    }
+    if let Some(v) = origin {
+        let v = clean_line(&v);
+        if !v.is_empty() {
+            skill["origin"] = serde_json::json!(v);
+        }
+    }
+    if let Some(v) = icon {
+        skill["icon"] = serde_json::json!(clean_line(&v));
+    }
+    if let Some(v) = enabled {
+        skill["enabled"] = serde_json::json!(v);
+    }
+    if let Some(v) = content {
+        let v = v.trim().to_string();
+        if v.is_empty() {
+            return serde_json::json!({ "ok": false, "error": "技能内容不能为空" });
+        }
+        skill["chars"] = serde_json::json!(v.chars().count());
+        skill["content"] = serde_json::json!(v);
+    }
+    if let Err(e) = write_user_skill(&skill) {
+        return serde_json::json!({ "ok": false, "error": e });
+    }
+    items = items.into_iter().map(|v| if v["id"] == skill["id"] { skill.clone() } else { v }).collect();
+    serde_json::json!({ "ok": true, "skill": skill, "items": items })
+}
+
+/// 卸载用户技能：只删用户数据目录下的文件，立即清缓存。
+#[tauri::command(rename_all = "snake_case")]
+pub fn skill_user_uninstall(id: String) -> serde_json::Value {
+    let Some(path) = user_skill_path(&id) else {
+        return serde_json::json!({ "ok": false, "error": "用户技能目录未初始化" });
+    };
+    if !path.exists() {
+        return serde_json::json!({ "ok": false, "error": "未找到该用户技能" });
+    }
+    if let Err(e) = std::fs::remove_file(&path) {
+        return serde_json::json!({ "ok": false, "error": format!("卸载失败: {e}") });
+    }
+    clear_cache();
+    serde_json::json!({ "ok": true, "items": load_user_skills() })
 }
 
 #[cfg(test)]
@@ -342,5 +728,79 @@ mod tests {
             t.contains("40-70 字"),
             "costume 未拼上 02b-costume 的「40-70 字」要求"
         );
+    }
+
+    /// 用户安装技能：安装即出现、启禁/同名更新/卸载下一次请求即时生效，非法包中文报错
+    #[test]
+    fn user_skill_install_toggle_inject_and_uninstall() {
+        let dir = std::env::temp_dir().join(format!("f2studio_user_skills_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        init_user(Some(dir.clone()));
+        clear_cache();
+
+        let r = skill_user_install(
+            "测试用户技能".into(),
+            Some("测试介绍".into()),
+            Some(vec!["av".into()]),
+            Some("video".into()),
+            Some("测试作者".into()),
+            Some("测试出处".into()),
+            Some("emoji:🎬".into()),
+            "# 用户技能\n\n必须写三镜头".into(),
+            Some("test.md".into()),
+        );
+        assert_eq!(r["ok"], true, "安装应成功: {r}");
+        let id = r["skill"]["id"].as_str().unwrap().to_string();
+        assert_eq!(r["skill"]["source"], "user");
+        assert_eq!(r["skill"]["author"], "测试作者");
+        assert_eq!(r["skill"]["origin"], "测试出处");
+        assert_eq!(r["skill"]["icon"], "emoji:🎬");
+        assert_eq!(skill_user_list()["items"].as_array().unwrap().len(), 1);
+        let listed = &skill_user_list()["items"][0];
+        assert_eq!(listed["author"], "测试作者", "作者应持久化到 frontmatter");
+        assert_eq!(listed["origin"], "测试出处", "出处应持久化到 frontmatter");
+        assert_eq!(listed["icon"], "emoji:🎬", "图标应持久化到 frontmatter");
+        assert!(stage_text_with("video", &[]).contains("必须写三镜头"), "安装后下一次请求应即时生效");
+
+        assert_eq!(
+            skill_user_update(id.clone(), None, None, None, None, None, None, None, Some(false), None)["ok"],
+            true
+        );
+        assert!(!stage_text_with("video", &[]).contains("必须写三镜头"), "禁用后应即时消失");
+        assert_eq!(
+            skill_user_update(id.clone(), None, None, None, None, None, None, None, Some(true), None)["ok"],
+            true
+        );
+        assert!(stage_text_with("video", &[]).contains("必须写三镜头"), "重新启用应即时恢复");
+
+        let bad = skill_user_install("".into(), None, None, None, None, None, None, "x".into(), None);
+        assert_eq!(bad["ok"], false);
+        assert!(bad["error"].as_str().unwrap().contains("名称"));
+        let bad2 = skill_user_install("空内容".into(), None, None, None, None, None, None, "  ".into(), None);
+        assert_eq!(bad2["ok"], false);
+        assert!(bad2["error"].as_str().unwrap().contains("内容"));
+
+        let up = skill_user_install(
+            "测试用户技能".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            "# 新版内容".into(),
+            None,
+        );
+        assert_eq!(up["updated"], true, "同名应更新而非重复安装");
+        assert_eq!(up["skill"]["id"], id);
+        assert_eq!(skill_user_list()["items"].as_array().unwrap().len(), 1);
+        assert!(stage_text_with("video", &[]).contains("# 新版内容"));
+
+        assert_eq!(skill_user_uninstall(id)["ok"], true);
+        assert_eq!(skill_user_list()["items"].as_array().unwrap().len(), 0);
+        assert!(!stage_text_with("video", &[]).contains("# 新版内容"));
+        let _ = std::fs::remove_dir_all(&dir);
+        clear_cache();
     }
 }

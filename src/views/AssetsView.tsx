@@ -21,7 +21,6 @@ import { AssetsGrid } from "./assets/sections/AssetsGrid";
 import { AssetsLightbox } from "./assets/sections/AssetsLightbox";
 import { AssetCreateModal } from "./assets/sections/AssetCreateModal";
 import { AssetDetailModal } from "./assets/sections/AssetDetailModal";
-import { AssetUsageCard } from "./assets/sections/AssetUsageCard";
 import { useAssetsPage } from "./assets/useAssetsPage";
 import { buildAssetHealthItems } from "../lib/health/report";
 
@@ -56,7 +55,7 @@ export function AssetsView() {
 
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col">
       <AssetsToolbar
         cat={cat}
         setCat={setCat}
@@ -81,12 +80,7 @@ export function AssetsView() {
       />
 
       {/* 主区：产物网格（aid works-lib-grid：minmax 280 起、gap 12、行高随内容撑开） */}
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
-        {/* NF-05：角色 / 道具引用台账（已用 / 未用 · 集数 · 镜数） */}
-        <div className="mb-3">
-          <AssetUsageCard projectId={projectId} />
-        </div>
-
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
         {loading && !allCards.length && !charRows.length ? (
           <p className="py-10 text-center text-body text-ink-500">加载中…</p>
         ) : null}

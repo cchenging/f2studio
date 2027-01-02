@@ -20,12 +20,14 @@ import {
   MonitorPlay,
   SlidersHorizontal,
   Video,
+  VideoOff,
 } from "lucide-react";
 import { assetUrl, type Shot } from "../../lib/api";
 import { Badge, Button } from "../ui";
 import { cn } from "../../lib/utils";
 import { badgesOf, type Badge as ShotBadge } from "./shotView";
 import { VideoPlayer } from "./VideoPlayer";
+import { VideoCover } from "./VideoCover";
 import { ShotControls } from "./ShotControls";
 
 const RATIOS: { key: string; label: string }[] = [
@@ -261,13 +263,8 @@ export function ShotWorkbench(props: ShotWorkbenchProps) {
               {on ? (
                 <span className="absolute left-0 top-0 z-10 h-full w-[3px] rounded-r bg-ink-100" />
               ) : null}
-              {img ? (
-                <img src={assetUrl(s.image_path)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center bg-ink-850 font-mono text-micro text-ink-600">
-                  {String(s.index_no).padStart(2, "0")}
-                </span>
-              )}
+              {/* 胶片条就是视频封面槽：无视频统一「未生成视频」，不放分镜静帧 */}
+              <VideoCover videoPath={s.video_path} compact />
               <span
                 className={cn(
                   "absolute left-1 top-1 rounded px-1 font-mono text-[10px] leading-4 tabular-nums",
@@ -283,7 +280,7 @@ export function ShotWorkbench(props: ShotWorkbenchProps) {
                   </svg>
                 </span>
               ) : null}
-              {!img ? (
+              {!img && !vid ? (
                 <span className="absolute bottom-1 right-1 flex items-center rounded bg-ink-950/75 p-0.5 text-ink-500" title="缺图">
                   <ImageIcon size={9} />
                 </span>
@@ -326,7 +323,7 @@ export function ShotWorkbench(props: ShotWorkbenchProps) {
           </div>
         </div>
 
-        {/* 预览舞台：画面卡片居中悬浮，竖片两侧留白由 VideoPlayer 的氛围模糊层铺满 */}
+        {/* 预览舞台：画面卡片居中悬浮，不垫静帧模糊层（避免静帧与视频不一致） */}
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-ink-800/60 bg-[#0a0a0a]">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_45%,rgba(255,255,255,0.035),transparent_70%)]" />
           {/* 顶部细条：比例分段贴舞台卡右上角对齐 */}
@@ -360,24 +357,38 @@ export function ShotWorkbench(props: ShotWorkbenchProps) {
                 <VideoPlayer
                   key={String(shot.id)}
                   src={assetUrl(shot.video_path)}
-                  ambSrc={hasImage ? assetUrl(shot.image_path) : undefined}
                   ratio={ratio}
                   className="h-full w-full [&>div.group]:rounded-lg [&>div.group]:border-ink-700/70 [&>div.group]:shadow-[0_8px_40px_rgba(0,0,0,0.55)]"
                 />
-              ) : hasImage ? (
-                <ImageStage key={String(shot.id)} src={assetUrl(shot.image_path)} ratio={ratio} />
               ) : (
-                <div className="flex h-full w-full items-center justify-center">
+                /* 主舞台是视频预览槽：没视频就明确「未生成视频」，不拿分镜静帧顶替 */
+                <div className="flex h-full w-full items-center justify-center" data-sb-video-empty="1">
                   <div className="flex aspect-video w-1/2 max-w-[340px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-ink-700 bg-ink-900/30 text-ink-500">
-                    <ImageIcon size={20} className="text-ink-600" />
-                    <span className="text-note">还没有画面</span>
-                    <span className="text-micro text-ink-600">点下方「出图」生成</span>
+                    <VideoOff size={20} className="text-ink-600" />
+                    <span className="text-note">未生成视频</span>
+                    <span className="text-micro text-ink-600">点下方「生视频」按资产参考生成</span>
                   </div>
                 </div>
               )}
             </div>
           </div>
         </div>
+
+        {/* 分镜静帧独立展示区：与视频封面严格分开，标明来源与状态 */}
+        {hasImage && !hasVideo ? (
+          <div className="flex shrink-0 items-center gap-3 rounded-lg border border-ink-800 bg-ink-900/50 px-2.5 py-2" data-sb-static-frame="1">
+            <div className="h-16 w-28 shrink-0 overflow-hidden rounded border border-ink-800 bg-black">
+              <ImageStage src={assetUrl(shot.image_path)} ratio="16/9" />
+            </div>
+            <div className="min-w-0 flex-1 text-micro leading-5">
+              <div className="font-medium text-ink-200">分镜静帧（非视频封面）</div>
+              <div className="truncate text-ink-500">来源：出图任务 / 候选采用（shot.image_path，非视频产物）</div>
+              <div className="text-ink-400">
+                状态：{Number(shot.image_draft ?? 0) === 1 ? "草案（没取到参考图，不进合成）" : "已采用"} · 合成时无视频才用它按时长补画面
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {/* 动作条 */}
         <div className="flex shrink-0 items-center justify-center gap-2">

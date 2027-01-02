@@ -21,6 +21,54 @@ use std::sync::{Mutex, OnceLock};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+/// 项目配置的视频画面比例白名单（与前端 ASPECT_RATIOS 同口径；不改视频模型能力声明）
+pub const ASPECT_RATIOS: [&str; 6] = ["9:16", "16:9", "1:1", "4:3", "3:4", "21:9"];
+pub const DEFAULT_ASPECT_RATIO: &str = "9:16";
+
+/// 只接受白名单里的比例；缺失/非法一律回落 9:16。
+pub fn sanitize_ratio(raw: &str) -> &'static str {
+    let picked = raw.trim();
+    ASPECT_RATIOS
+        .iter()
+        .copied()
+        .find(|&r| r == picked)
+        .unwrap_or(DEFAULT_ASPECT_RATIO)
+}
+
+/// 从 project.config_json.aspect_ratio 读项目所选画面比例；缺失/非法一律回落 9:16。
+pub fn project_ratio_of(project: &Value) -> &'static str {
+    let raw = project
+        .get("config_json")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let picked = serde_json::from_str::<Value>(raw)
+        .ok()
+        .and_then(|cfg| {
+            cfg.get("aspect_ratio")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    sanitize_ratio(&picked)
+}
+
+/// 从 shot → episode → project.config_json 取该镜实际使用的画面比例。
+pub fn shot_ratio(store: &Db, shot_id: &str) -> Result<&'static str, String> {
+    let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+    let shot = db::get_by_id(&conn, "shot", shot_id)?;
+    let ep_id = shot
+        .get("episode_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let ep = db::get_by_id(&conn, "episode", ep_id)?;
+    let proj_id = ep
+        .get("project_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let proj = db::get_by_id(&conn, "project", proj_id)?;
+    Ok(project_ratio_of(&proj))
+}
+
 /// 导入的本地帧入库目录 `<root>/assets/frames`
 pub const FRAME_DIR: &str = "frames";
 /// 本地帧导入上限（字节）
@@ -1182,5 +1230,42 @@ mod tests {
         .unwrap();
         assert_eq!(mode2, "local_proxy_public");
         assert!(pub_url.starts_with("https://relay.example.com/assets/f/"), "{pub_url}");
+    }
+
+    #[test]
+    fn project_ratio_reads_config_json_and_falls_back_to_916() {
+        let cfg = |ratio: &str| json!({ "config_json": json!({ "aspect_ratio": ratio }).to_string() });
+        assert_eq!(project_ratio_of(&cfg("9:16")), "9:16");
+        assert_eq!(project_ratio_of(&cfg("16:9")), "16:9");
+        assert_eq!(project_ratio_of(&cfg("1:1")), "1:1");
+        assert_eq!(project_ratio_of(&cfg("4:3")), "4:3");
+        assert_eq!(project_ratio_of(&cfg("3:4")), "3:4");
+        assert_eq!(project_ratio_of(&cfg("21:9")), "21:9");
+        assert_eq!(project_ratio_of(&cfg(" 16:9 ")), "16:9");
+        // 缺失 / 坏 JSON / 非法值一律回落 9:16，不把任意字符串塞进请求体
+        assert_eq!(project_ratio_of(&json!({})), DEFAULT_ASPECT_RATIO);
+        assert_eq!(project_ratio_of(&json!({ "config_json": "not json" })), DEFAULT_ASPECT_RATIO);
+        assert_eq!(project_ratio_of(&cfg("")), DEFAULT_ASPECT_RATIO);
+        assert_eq!(project_ratio_of(&cfg("32:9")), DEFAULT_ASPECT_RATIO);
+        assert_eq!(project_ratio_of(&cfg("16:9\";evil")), DEFAULT_ASPECT_RATIO);
+        assert_eq!(sanitize_ratio("1:1"), "1:1");
+        assert_eq!(sanitize_ratio("unknown"), DEFAULT_ASPECT_RATIO);
+    }
+
+    #[test]
+    fn shot_ratio_follows_shot_episode_project_chain() {
+        let dir = tmp_root("ratio");
+        let store = mem_db(&dir);
+        {
+            let conn = store.0.lock().unwrap();
+            db::upsert(&conn, "project", &json!({"id":"p1","title":"P","config_json": r#"{"aspect_ratio":"16:9"}"#})).unwrap();
+            db::upsert(&conn, "episode", &json!({"id":"e1","project_id":"p1","index_no":1})).unwrap();
+            db::upsert(&conn, "shot", &json!({"id":"s1","episode_id":"e1","index_no":1})).unwrap();
+            db::upsert(&conn, "project", &json!({"id":"p2","title":"P2","config_json": "{}"})).unwrap();
+            db::upsert(&conn, "episode", &json!({"id":"e2","project_id":"p2","index_no":1})).unwrap();
+            db::upsert(&conn, "shot", &json!({"id":"s2","episode_id":"e2","index_no":1})).unwrap();
+        }
+        assert_eq!(shot_ratio(&store, "s1").unwrap(), "16:9");
+        assert_eq!(shot_ratio(&store, "s2").unwrap(), DEFAULT_ASPECT_RATIO);
     }
 }

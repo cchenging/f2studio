@@ -7,7 +7,6 @@ import { ChainRow } from "./shotControls/sections/ChainRow";
 import { DescBlock } from "./shotControls/sections/DescBlock";
 import { DialogueBlock } from "./shotControls/sections/DialogueBlock";
 import { AudioRow } from "./shotControls/sections/AudioRow";
-import { RefVideoRow } from "./shotControls/sections/RefVideoRow";
 import { VideoFramesRow } from "./shotControls/sections/VideoFramesRow";
 import { TechRow } from "./shotControls/sections/TechRow";
 import { VoiceRow } from "./shotControls/sections/VoiceRow";
@@ -34,8 +33,6 @@ export type ShotControlsProps = {
   onPatch: (patch: Partial<Shot>) => void;
   /** 打开 @资产 选择器，选中后父负责写入 character_ids */
   onOpenAssets?: () => void;
-  /** 选参考视频，选中后父负责写入 reference_video */
-  onPickReference?: () => void;
 };
 
 export function ShotControls({
@@ -46,7 +43,6 @@ export function ShotControls({
   propOptions,
   onPatch,
   onOpenAssets,
-  onPickReference,
 }: ShotControlsProps) {
   const charIds = useMemo(() => readCharIds(shot.character_ids), [shot.character_ids]);
   const cast = useMemo(() => readCast(shot.cast_state), [shot.cast_state]);
@@ -89,11 +85,8 @@ export function ShotControls({
         <VoiceRow shot={shot} />
       </section>
 
-      {/* ⑤ 视频驱动方式（默认按资产参考；首/尾帧在⑥连戏区） */}
+      {/* ⑤ 站位轴线与连戏帧（平铺，不折叠；连戏帧来自上一镜成片，没有就空着） */}
       <div id="wb-sec-adv" className="scroll-mt-2 space-y-3">
-        <RefVideoRow shot={shot} onPatch={onPatch} onPickReference={onPickReference} />
-
-        {/* ⑥ 站位轴线与连戏帧（平铺，不折叠；连戏帧来自上一镜成片，没有就空着） */}
         <section className="space-y-2">
           <SectionLabel>站位与轴线 · 连戏帧（连戏帧来自上一镜成片）</SectionLabel>
           <CastAxis cast={cast} charIds={charIds} characters={characters} onPatch={onPatch} />

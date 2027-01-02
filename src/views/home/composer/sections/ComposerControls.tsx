@@ -1,7 +1,7 @@
 /**
- * 首页输入条 · 控制行：左下 chips（类型 / 数量 / 快捷预设），右下签名 + 主按钮。
+ * 首页输入条 · 控制行：左下 chips（类型 / 数量 / 快捷预设），右下高级选项 + 主按钮。
  */
-import { Loader2, Settings2, Wand2 } from "lucide-react";
+import { Loader2, Settings2, Sparkles } from "lucide-react";
 import { Select } from "../../../../components/ui";
 import { cn } from "../../../../lib/utils";
 import { GENRES, type Genre } from "../../mockHome";
@@ -38,11 +38,11 @@ export function ComposerControls({
   genre,
   epCount,
   busy,
-  aspectShort,
   onGenre,
   onEpCount,
   onQuickTag,
-  onRollIdea,
+  onInspire,
+  inspiring,
   onAdvOpen,
   onSubmit,
 }: {
@@ -50,11 +50,11 @@ export function ComposerControls({
   genre: Genre | "";
   epCount: number;
   busy: boolean;
-  aspectShort: string;
   onGenre: (g: Genre | "") => void;
   onEpCount: (n: number) => void;
   onQuickTag: (draft: string, epCount: number) => void;
-  onRollIdea: () => void;
+  onInspire: () => void;
+  inspiring: boolean;
   onAdvOpen: () => void;
   onSubmit: () => void;
 }) {
@@ -66,7 +66,7 @@ export function ComposerControls({
           <Select
             value={genre}
             onChange={(e) => onGenre((e.target.value || "") as Genre | "")}
-            title="类型：项目题材，写进剧本方向，资产库 / 榜单按它归类"
+            title="类型：项目题材，写进剧本方向"
             className="h-8 w-full rounded-ctl border-0 bg-transparent pl-2.5 pr-1 text-note text-ink-300"
           >
             <option value="">类型 · 不限</option>
@@ -83,7 +83,7 @@ export function ComposerControls({
           <Select
             value={String(epCount)}
             onChange={(e) => onEpCount(Number(e.target.value))}
-            title="数量：建项目时同时建出的集数（正文留空，之后在剧本创作里写）"
+            title="数量：建项目时同时建出的集数"
             className="h-8 w-full rounded-ctl border-0 bg-transparent pl-2.5 pr-1 text-note text-ink-300"
           >
             {EP_COUNTS.map((n) => (
@@ -113,13 +113,20 @@ export function ComposerControls({
         })}
       </div>
 
-      {/* 右侧：等宽签名 + 动作 */}
+      {/* 右侧：动作 */}
       <div className="flex shrink-0 items-center gap-1">
-        <span className="f2-mono hidden pr-1 text-note text-ink-600 sm:block">{aspectShort} · 60s</span>
-        <IconBtn label="给我灵感（按所选类型抽一条）" onClick={onRollIdea}>
-          <Wand2 size={16} strokeWidth={1.5} />
-        </IconBtn>
-        <IconBtn label="高级选项（名称 / 画幅）" onClick={onAdvOpen}>
+        {/* 唯一灵感入口：真实调用当前文本模型；生成后直接替换输入框，可继续点击换一个 */}
+        <button
+          type="button"
+          onClick={onInspire}
+          disabled={inspiring || busy}
+          title="用当前文本模型生成项目灵感并填入输入框；不喜欢可继续点「换一个」"
+          className="f2-focus inline-flex h-8 shrink-0 items-center gap-1 rounded-ctl px-2.5 text-note text-ink-300 transition-colors hover:bg-white/[0.06] hover:text-ink-100 disabled:cursor-wait disabled:opacity-60"
+        >
+          {inspiring ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          {inspiring ? "生成中" : draft.trim() ? "换一个" : "灵感"}
+        </button>
+        <IconBtn label="高级选项（项目名称）" onClick={onAdvOpen}>
           <Settings2 size={16} strokeWidth={1.5} />
         </IconBtn>
         <button

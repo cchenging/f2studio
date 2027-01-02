@@ -26,8 +26,9 @@ export const FRAME_DRIVE_LABEL: Record<string, string> = {
   asset_ref: "按资产参考",
   first_frame: "首帧图（连戏用）",
   first_last: "首尾帧（连戏用）",
-  ref_video: "参考视频",
-  multi_asset: "多元素参考",
+  // 旧值兼容标签：参考视频驱动 / 多资产图已从 UI 移除，按按资产参考口径展示
+  ref_video: "按资产参考",
+  multi_asset: "按资产参考",
 };
 
 export function frameSourceLabel(pick: VideoFramePick | null | undefined): string {
@@ -44,7 +45,7 @@ export function frameTileTitle(which: "first" | "last", pick: VideoFramePick | n
 /** 是否需要用户注意的尾帧提示：仅首尾帧驱动会送尾帧，缺尾帧时明确说只送首帧 */
 export function framePlanHint(plan: VideoFramePlan | null | undefined): string {
   if (!plan) return "";
-  // 2026-12-27 默认口径：asset_ref/ref_video/multi_asset 一帧都不送（视频按资产参考生成）
+  // 2026-12-27 默认口径：asset_ref（含旧 ref_video/multi_asset）一帧都不送，按资产参考生成
   if (plan.drive !== "first_frame" && plan.drive !== "first_last") {
     return `当前是「${FRAME_DRIVE_LABEL[plan.drive] ?? plan.drive}」驱动：本次不送首/尾帧，按资产参考生成`;
   }

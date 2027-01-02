@@ -16,7 +16,7 @@ export function useScriptGenerate(
   base: ScriptActionBase,
   deps: { versions: ScriptVersions; changes: ScriptChanges },
 ) {
-  const { project, episode, reloadEpisodes, onLockChange, state } = base;
+  const { project, episode, reloadEpisodes, state } = base;
   const {
     providerId,
     setBusy,
@@ -164,12 +164,7 @@ export function useScriptGenerate(
       await reloadEpisodes(String(episode.project_id));
       // 定稿这一版必须留档：它是下游造型 / 分镜的基准
       if (next) await snapshot("lock", `${epText} 已定稿`);
-      onLockChange?.(next);
-      setInfo(
-        next
-          ? `${epText} 正文已定稿：下游造型 / 分镜都按这版剧本走，改动请先解锁`
-          : `${epText} 已解锁：可以继续改正文；改完记得重新定稿，否则下游的角色与场景、分镜会提示需要重做`,
-      );
+      setInfo(next ? `${epText} 已定稿` : `${epText} 已解锁，可继续改正文`);
     } catch (e) {
       setErr(`${next ? "定稿" : "解锁"}失败：${String(e)}`);
     } finally {

@@ -13,8 +13,11 @@
  */
 import { ROLES, SKILL_STAGES, roleOf, type SkillStage } from "./roles";
 
-/** 覆盖值存放键（设置页与 runner 共用，别写第二处字面量） */
+/** 覆盖值存放键（设置页 / 技能中心与 runner 共用，别写第二处字面量） */
 export const SKILL_PREF_KEY = "f2studio.crew.skills";
+
+/** 系统必需阶段：任何角色覆盖都不能把它关掉，避免破坏剧组窗口意图解析 */
+export const SYSTEM_STAGES: readonly SkillStage[] = ["crew_intent"];
 
 export type SkillOverrides = Record<string, SkillStage[]>;
 
@@ -185,7 +188,37 @@ export function disabledStages(): SkillStage[] {
       if (!allow.includes(s)) off.add(s);
     }
   }
-  return SKILL_STAGES.filter((s) => off.has(s));
+  return SKILL_STAGES.filter((s) => !SYSTEM_STAGES.includes(s) && off.has(s));
+}
+
+/** 技能中心卡片开关：与角色分配共用同一份 localStorage 偏好（同一口径） */
+export function isStageEnabled(stage: SkillStage): boolean {
+  return !disabledStages().includes(stage);
+}
+
+/**
+ * 全局启禁某个内置 stage：写回同一份 `f2studio.crew.skills` 覆盖表。
+ * 禁用 = 从所有角色的生效集合里移除；启用 = 恢复所有推荐该 stage 的角色。
+ * 系统阶段（crew_intent）拒绝关闭，避免破坏意图解析。
+ */
+export function setStageEnabled(stage: SkillStage, enabled: boolean): SaveResult {
+  if (!isStage(stage)) return { ok: false, warn: `未登记的技能包：${stage}` };
+  if (!enabled && SYSTEM_STAGES.includes(stage)) {
+    return { ok: false, warn: `${stage} 是系统必需阶段，不能禁用` };
+  }
+  const { overrides } = loadOverrides();
+  const next: Record<string, SkillStage[]> = { ...overrides };
+  for (const r of ROLES) {
+    if (!enabled) {
+      if (r.skills.includes(stage)) {
+        next[r.station] = effectiveSkills(r.station).filter((s) => s !== stage);
+      }
+    } else if (r.skills.includes(stage)) {
+      const cur = effectiveSkills(r.station);
+      if (!cur.includes(stage)) next[r.station] = sanitizeSkills([...cur, stage]);
+    }
+  }
+  return saveOverrides(next);
 }
 
 /** 某角色是否还有覆盖值（面板用来显示「套用推荐」按钮） */

@@ -5,7 +5,10 @@
  * 派生值与 handler 分别见 useCastingDerived / useCastingDraft / useCasting*Actions。
  */
 import { FOCUS_KEY, errText, readOverride, type CastRow, type ChipKey } from "./shared";
-import { api, type AssetPhoto, type AssetView, type CastingImpact, type Character, type EpisodeAssetReadiness, type Shot } from "../../lib/api";
+import { defaultGenSettings, type CharacterGenSettings } from "./imageSettings";
+import { generatePrompt, loadedPrompt, promptDirtyOf, savedPrompt, type PromptDraftState } from "./promptDraft";
+import type { DesignContextKey } from "./characterDesign";
+import { api, type AssetView, type Character, type EpisodeAssetReadiness, type Shot } from "../../lib/api";
 import { confirmAction, toast } from "../../components/ui";
 import { useApp } from "../../store";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,14 +24,19 @@ export function useCastingState() {
   const [keyword, setKeyword] = useState("");
   const [chip, setChip] = useState<ChipKey>("all");
   const [mode, setMode] = useState<"wall" | "list">("wall");
-  /** 角色与场景的四个子页：角色 / 场景 / 道具 / 参考视频（一个对象一个词，维度进对象内部） */
-  const [assetTab, setAssetTab] = useState<"character" | "location" | "prop" | "video">("character");
+  /** 角色与场景的三个子页：角色 / 场景 / 道具 */
+  const [assetTab, setAssetTab] = useState<"character" | "location" | "prop">("character");
 
   /* ---- 抽屉 ---- */
   const [openId, setOpenId] = useState("");
   const [drawerFocus, setDrawerFocus] = useState<"" | "anchor" | "casting">("");
-  const [bio, setBio] = useState<Partial<Pick<Character, "name" | "role" | "gender" | "identity" | "personality" | "goal">> | null>(null);
-  const [anchor, setAnchor] = useState("");
+  /** anchor＝编辑器当前值，savedAnchor＝已落库基准；生成提示词只改 anchor，保持 dirty 可保存 */
+  const [promptDraft, setPromptDraft] = useState<PromptDraftState>(loadedPrompt(""));
+  const anchor = promptDraft.anchor;
+  const savedAnchor = promptDraft.savedAnchor;
+  const anchorDirty = promptDirtyOf(promptDraft);
+  const setAnchor = (v: string) => setPromptDraft((prev) => savedPrompt(prev, v));
+  const setDraftAnchor = (v: string) => setPromptDraft((prev) => generatePrompt(prev, v));
   const [views, setViews] = useState<AssetView[]>([]);
   const [viewsModal, setViewsModal] = useState(false);
   /** 项目设定弹窗（世界观 / 人物 / 道具 / 场景）：2026-12-16 从「项目配置 · ② 设定」搬来 */
@@ -38,20 +46,6 @@ export function useCastingState() {
   const [gate, setGate] = useState<EpisodeAssetReadiness | null>(null);
   const [shotTexts, setShotTexts] = useState<string[]>([]);
   const [overrideIds, setOverrideIds] = useState<string[] | null>(null);
-  const [photos, setPhotos] = useState<AssetPhoto[]>([]);
-  const [selPhoto, setSelPhoto] = useState("");
-  /** 删图后照片表变化不会动 rows，靠这个计数触发重读 */
-  const [photoBump, setPhotoBump] = useState(0);
-  /** 正在删的 photo_id，防连点重复提交 */
-  const [delBusy, setDelBusy] = useState("");
-  const [showFromShot, setShowFromShot] = useState(false);
-  /* 参考图影响面：这一版参考图换过以后，哪些镜头图其实还停在旧版 */
-  const [impact, setImpact] = useState<CastingImpact | null>(null);
-  const [impactBusy, setImpactBusy] = useState(false);
-  const [impactErr, setImpactErr] = useState("");
-  const [regenBusy, setRegenBusy] = useState(false);
-  const [regenProg, setRegenProg] = useState("");
-
   /* ---- 忙碌态 ---- */
   const [castingBusy, setCastingBusy] = useState(false);
   const [castingProg, setCastingProg] = useState("");
@@ -59,6 +53,19 @@ export function useCastingState() {
   const [planBusy, setPlanBusy] = useState(false);
   const [viewBusy, setViewBusy] = useState("");
   const [sheetBusy, setSheetBusy] = useState(false);
+  const [designBusy, setDesignBusy] = useState(false);
+
+  /* ---- 角色页图片生成设置（模型/参考图/比例/质量/负向，按角色记忆）---- */
+  const [genSettings, setGenSettings] = useState<CharacterGenSettings>(defaultGenSettings);
+  const [designCustomReq, setDesignCustomReq] = useState("");
+  // §3.77：选题/大纲/剧本/分镜默认全选，只作生成提示词时的参考输入
+  const [designInclude, setDesignInclude] = useState<Record<DesignContextKey, boolean>>({
+    topic: true, outline: true, script: true, storyboard: true,
+  });
+  const [refLibrary, setRefLibrary] = useState<{ path: string; label: string }[]>([]);
+  const [refPickerOpen, setRefPickerOpen] = useState(false);
+
+  /* ---- 配音·音色 ---- */
   const [voiceName, setVoiceName] = useState("");
   const [voiceRate, setVoiceRate] = useState("1");
   const [voiceEmotion, setVoiceEmotion] = useState("");
@@ -117,7 +124,7 @@ export function useCastingState() {
         desc:
           bound.length > 0
             ? `本集有 ${bound.length} 个镜头绑定了它（第 ${bound.slice(0, 8).join("、")} 镜${bound.length > 8 ? " 等" : ""}）。删除后这些镜头会失去该角色参考，需要重新绑定。参考图仍保留在磁盘。`
-            : "删除后不再出现在角色列表与绑定候选中；参考图仍保留在磁盘，可重新建同名角色后复用。",
+            : "删除后不再出现在角色列表与镜头绑定列表里；参考图仍保留在磁盘，可重新建同名角色后复用。",
         confirmText: "删除",
         danger: true,
       });
@@ -136,27 +143,6 @@ export function useCastingState() {
     },
     [episode?.id, load, setOpenId],
   );
-
-  /** 读这一版参考图的影响面：哪些出场镜头的图还停在旧定妆 / 还没图 / 拿不准 */
-  const loadImpact = useCallback(async (characterId: string) => {
-    const cid = String(characterId ?? "").trim();
-    if (!cid) {
-      setImpact(null);
-      setImpactErr("");
-      return;
-    }
-    setImpactBusy(true);
-    try {
-      const r = await api.castingImpact(cid);
-      setImpact(r);
-      setImpactErr("");
-    } catch (e) {
-      setImpact(null);
-      setImpactErr(errText(e));
-    } finally {
-      setImpactBusy(false);
-    }
-  }, []);
 
   /* 本集正文（弱匹配唯一依据；没有正文就退化为全项目视图，绝不锁编辑） */
   const scriptText = String(episode?.script ?? "");
@@ -225,16 +211,17 @@ export function useCastingState() {
     else toast({ tone: "warn", text: "跳转指定的角色不存在（可能已删除）" });
   }, [loaded, rows]);
 
-  return { anchor, assetTab, bio, castingBusy, castingProg, chip, delBusy, drawerFocus, episode, episodeId, removeCharacter,
-     episodes, gate, hasScript, impact, impactBusy, impactErr, keyword, load, loadImpact, loaded, mode, openId,
-     overrideIds, photoBump, photos, pickIds, pickOpen, planBusy, project, projectId, refBusy, regenBusy,
-     regenProg, rows, scriptText, selPhoto, setAnchor, setAssetTab, setBio, setCastingBusy, setCastingProg,
-     setChip, setDelBusy, setDrawerFocus, setEpisodeId, setGate, setImpact, setImpactBusy, setImpactErr,
-     setKeyword, setLoaded, setMode, setOpenId, setOverrideIds, setPhotoBump, setPhotos, setPickIds,
-     setPickOpen, setPlanBusy, setRefBusy, setRegenBusy, setRegenProg, setRows, setSelPhoto, setSettingOpen,
-     setSheetBusy, setShotTexts, setShowFromShot, setViewBusy, setViews, setViewsModal, setVoiceBusy,
-     setVoiceEmotion, setVoiceMsg, setVoiceName, setVoicePitch, setVoiceRate, setZoom, settingOpen, sheetBusy, shotTexts,
-     showFromShot, viewBusy, views, viewsModal, voiceBusy, voiceEmotion, voiceMsg, voiceName, voicePitch, voiceRate, zoom,
+  return { anchor, anchorDirty, assetTab, castingBusy, castingProg, chip, designBusy, designCustomReq, designInclude,
+     drawerFocus, episode, episodeId, genSettings, removeCharacter,
+     episodes, gate, hasScript, keyword, load, loaded, mode, openId,
+     overrideIds, pickIds, pickOpen, planBusy, project, projectId, refBusy, refLibrary, refPickerOpen,
+     rows, savedAnchor, scriptText, setAnchor, setAssetTab, setCastingBusy, setCastingProg, setDraftAnchor,
+     setChip, setDesignBusy, setDesignCustomReq, setDesignInclude, setDrawerFocus, setEpisodeId, setGate,
+     setGenSettings, setKeyword, setLoaded, setMode, setOpenId, setOverrideIds,
+     setPickIds, setPickOpen, setPlanBusy, setRefBusy, setRefLibrary, setRefPickerOpen, setRows, setSettingOpen,
+     setSheetBusy, setShotTexts, setViewBusy, setViews, setViewsModal, setVoiceBusy, setVoiceEmotion,
+     setVoiceMsg, setVoiceName, setVoicePitch, setVoiceRate, setZoom, settingOpen, sheetBusy, shotTexts,
+     viewBusy, views, viewsModal, voiceBusy, voiceEmotion, voiceMsg, voiceName, voicePitch, voiceRate, zoom,
   };
 }
 

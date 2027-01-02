@@ -1,11 +1,12 @@
 /** ShotCard：导演拍摄表卡片（2026-12-28 重排版）。左视觉区 16:9 预览 + 悬浮操作；右栏控件由父组件以 children 注入（ShotControls） */
 import type { ReactNode } from "react";
 import { ImageIcon, Play, SlidersHorizontal, Video } from "lucide-react";
-import { assetUrl, type Episode, type Shot } from "../../lib/api";
+import type { Episode, Shot } from "../../lib/api";
 import { Badge, Button } from "../ui";
 import { cn } from "../../lib/utils";
 import { ReasonChip } from "../health/UnavailableReason";
 import type { Badge as QcBadge } from "./shotView";
+import { VideoCover } from "./VideoCover";
 
 /** 左栏宽 268，预览 256×144（16:9，2026-12-28 用户拍板：视频封面/静帧统一横版展示） */
 export const PREVIEW_W = 256;
@@ -57,7 +58,6 @@ export function ShotCard({
   children,
 }: ShotCardProps) {
   const hasVideo = String(shot.video_path ?? "").trim() !== "";
-  const hasImage = String(shot.image_path ?? "").trim() !== "";
   const size = String(shot.shot_size ?? "").trim();
   const secs = Number(shot.duration_sec ?? 0);
 
@@ -70,7 +70,7 @@ export function ShotCard({
       )}
     >
       <div className="grid max-w-[980px] gap-4" style={{ gridTemplateColumns: "268px minmax(0, 1fr)" }}>
-        {/* 左：9:16 预览 + 底部主按钮 */}
+        {/* 左：16:9 视频封面槽 + 底部主按钮（无视频只显示「未生成视频」占位，不放静帧） */}
         <div className="flex min-w-0 flex-col gap-2">
           <div
             className="group relative shrink-0 overflow-hidden rounded-card border border-ink-800 bg-ink-950"
@@ -83,18 +83,7 @@ export function ShotCard({
                 onClick={onPlayVideo}
                 title="点击在大播放器里预览"
               >
-                {hasImage ? (
-                  <img
-                    className="h-full w-full object-cover"
-                    src={assetUrl(shot.image_path)}
-                    alt={`第${index + 1}镜画面`}
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center bg-ink-900 text-micro text-ink-500">
-                    已有视频
-                  </span>
-                )}
+                <VideoCover videoPath={shot.video_path} className="h-full w-full" />
                 <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover/vid:opacity-100">
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink-950 shadow">
                     <Play size={16} className="ml-0.5" />
@@ -102,18 +91,8 @@ export function ShotCard({
                 </span>
                 <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-micro text-ink-100">视频</span>
               </button>
-            ) : hasImage ? (
-              <img
-                className="h-full w-full object-cover"
-                src={assetUrl(shot.image_path)}
-                alt={`第${index + 1}镜画面`}
-                loading="lazy"
-              />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-1 border border-dashed border-ink-800 text-ink-600">
-                <ImageIcon size={18} />
-                <span className="text-note">还没有画面</span>
-              </div>
+              <VideoCover videoPath={shot.video_path} className="h-full w-full" />
             )}
 
             {/* 悬浮浮层：重画画面 / 高级详情 */}

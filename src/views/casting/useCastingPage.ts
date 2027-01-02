@@ -3,10 +3,10 @@
  *
  * P3 拆分（只做代码移动，不改业务判断）：
  *  - ./useCastingState.ts         状态声明 + 数据加载/门禁/覆盖名单/深链承接
- *  - ./useCastingDerived.ts       出场判定、过滤、当前角色、照片分组等派生值
- *  - ./useCastingDraft.ts         抽屉草稿回填 + 候选图构图自检
- *  - ./useCastingSheetActions.ts  小传/提示词/三视图/定妆计划
- *  - ./useCastingImageActions.ts  出图、定妆、采用、删图
+ *  - ./useCastingDerived.ts       出场判定、过滤、当前角色、展示槽位派生值
+ *  - ./useCastingDraft.ts         抽屉草稿回填与副作用
+ *  - ./useCastingSheetActions.ts  提示词/三视图/定妆计划
+ *  - ./useCastingImageActions.ts  出图、定妆、采用、上传
  *  - ./useCastingMiscActions.ts   新建角色、音色、出场名单、跳转、抽屉开启
  *
  * sections 层只接 props，不直接调 api；页面壳 CastingView 只做组装。
@@ -24,7 +24,7 @@ export function useCastingPage() {
   const draft = useCastingDraft(s, d);
   const sheet = useCastingSheetActions(s, d);
   const image = useCastingImageActions(s, d);
-  const misc = useCastingMiscActions(s, d);
+  const misc = useCastingMiscActions(s, d, sheet.persistSheet);
 
   return { ...s, ...d, ...draft, ...sheet, ...image, ...misc };
 }

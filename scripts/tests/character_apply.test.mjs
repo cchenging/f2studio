@@ -44,16 +44,9 @@ test("前端 API 客户端与 mock 已接线", () => {
   assert.ok(inv.includes("hitCharacterApply"));
 });
 
-test("角色卡接入「应用到所有集」：预览 → 勾选确认 → 执行 → 撤销", () => {
-  const card = read("src/views/casting/sections/ApplyAllCard.tsx");
-  assert.ok(card.includes("预览影响面"), "必须提供影响面预览动作");
-  assert.ok(card.includes("requireCheck:"), "二次确认必须启用先勾选再确认");
-  assert.ok(card.includes("characterApplyPreview") && card.includes("characterApplyAll"));
-  assert.ok(card.includes("characterApplyUndo"), "需支持整体撤销");
-  assert.ok(card.includes("setPv(null)"), "草稿变化后旧预览必须作废");
-  assert.ok(card.includes("isReadOnlyMode"), "只读模式下禁用下发");
-
+test("§3.73 角色页已移除跨集下发 UI，后端与客户端契约保留不改", () => {
+  assert.equal(fs.existsSync(path.join(root, "src/views/casting/sections/ApplyAllCard.tsx")), false, "角色页 ApplyAllCard 已删");
   const drawer = read("src/views/casting/sections/CastDrawer.tsx");
-  assert.ok(drawer.includes("ApplyAllCard"), "角色详情抽屉需挂载跨集下发卡片");
-  assert.ok(drawer.includes("sheet_prompt: anchor.trim()"), "造型锚点取当前编辑态");
+  assert.ok(!drawer.includes("ApplyAllCard") && !drawer.includes("characterApply"), "抽屉不再挂载跨集下发");
+  assert.ok(drawer.includes("<CharacterCardBox") && drawer.includes("<PromptCard"), "角色信息与提示词主区保持");
 });

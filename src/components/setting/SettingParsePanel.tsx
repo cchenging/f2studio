@@ -13,7 +13,7 @@ export function SettingParsePanel({ parsed }: { parsed: SettingPayload | null })
                 <div className="mb-1 text-micro font-medium text-ink-300">世界观</div>
                 <p className="whitespace-pre-wrap text-micro leading-relaxed text-ink-300">{String(parsed.world ?? "（空）")}</p>
               </div>
-              <ParseGroup title="角色" count={(parsed.characters ?? []).length} empty="这一版没解析出角色：可在左侧 JSON 里手写 characters。">
+              <ParseGroup title="角色" count={(parsed.characters ?? []).length} empty="未解析出角色（可手写 characters）">
                 {(parsed.characters ?? []).map((c, i) => (
                   <div key={`c${i}`} className="rounded bg-ink-900/40 p-1.5">
                     <div className="flex items-center gap-1.5">
@@ -26,7 +26,7 @@ export function SettingParsePanel({ parsed }: { parsed: SettingPayload | null })
                   </div>
                 ))}
               </ParseGroup>
-              <ParseGroup title="道具" count={(parsed.props ?? []).length} empty="这一版没解析出道具：可在左侧 JSON 里手写 props。">
+              <ParseGroup title="道具" count={(parsed.props ?? []).length} empty="未解析出道具（可手写 props）">
                 {(parsed.props ?? []).map((x, i) => (
                   <div key={`p${i}`} className="flex flex-wrap items-baseline gap-1.5">
                     <span className="text-micro font-medium text-ink-200">{x.name || "（未命名）"}</span>
@@ -35,7 +35,7 @@ export function SettingParsePanel({ parsed }: { parsed: SettingPayload | null })
                   </div>
                 ))}
               </ParseGroup>
-              <ParseGroup title="场景" count={(parsed.locations ?? []).length} empty="这一版没解析出场景：可在左侧 JSON 里手写 locations。">
+              <ParseGroup title="场景" count={(parsed.locations ?? []).length} empty="未解析出场景（可手写 locations）">
                 {(parsed.locations ?? []).map((x, i) => (
                   <div key={`l${i}`} className="rounded bg-ink-900/40 p-1.5">
                     <span className="text-micro font-medium text-ink-200">{x.name || "（未命名）"}</span>
@@ -46,7 +46,7 @@ export function SettingParsePanel({ parsed }: { parsed: SettingPayload | null })
               </ParseGroup>
             </div>
           ) : (
-            <p className="text-micro leading-relaxed text-ink-400">生成成功后这里会按「角色 / 道具 / 场景」分三块列出，点「设定入库」写入资产表。</p>
+            <p className="text-micro leading-relaxed text-ink-400">生成后按角色 / 道具 / 场景列出，点「按文本入库」写入资产表。</p>
           )}
         </Card>
   );

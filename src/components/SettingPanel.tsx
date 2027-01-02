@@ -33,10 +33,8 @@ export function SettingPanel({ className }: { className?: string }) {
       />
 
       <SettingPresets
-        statusKey={s.projectId ? `project:${s.projectId}:style_prompt` : undefined}
-        styleDraft={s.styleDraft}
+        statusKey={s.projectId ? `project:${s.projectId}:world` : undefined}
         draft={s.draft}
-        onPickStyle={s.pickStyle}
         onAppendWorld={s.appendWorld}
       />
 

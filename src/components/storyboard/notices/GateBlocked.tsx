@@ -17,7 +17,6 @@ export function GateBlocked({
   missingName,
   unboundCount,
   shotsNoCasting,
-  unreadyDetail,
   unreadyNames,
   openRebind,
   healthItems,
@@ -34,7 +33,6 @@ export function GateBlocked({
   missingName: any;
   unboundCount: any;
   shotsNoCasting: any;
-  unreadyDetail: any;
   unreadyNames: any;
   openRebind: any;
   /** 本集统一体检清单（lib/health/report.ts）：门禁区只展示与角色有关的三个词 */

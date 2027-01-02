@@ -17,7 +17,6 @@ export function useShootActions(s: ShootData) {
   return {
     adoptAsset: assets.adoptAsset,
     cancelTask: assets.cancelTask,
-    genAllImages: batch.genAllImages,
     genAllVideos: batch.genAllVideos,
     genAllVoices: batch.genAllVoices,
     openAssets: assets.openAssets,

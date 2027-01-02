@@ -31,6 +31,19 @@ test("厂商卡片墙：三态状态点、logo 首字块、就地展开、三步
     assert.ok(ps.includes(k), `ProviderSection 缺少 ${k}`);
   }
   assert.ok(!ps.includes("<Modal"), "卡片详情不应弹窗");
+  const shared = read("src/views/settings/shared.ts");
+  assert.ok(shared.includes('"Xing-Video2.0-Reference"') && shared.includes('"Xing-Video2.1"'), "内置视频目录应同时包含 Reference 与 2.1");
+  const caps = read("src/views/settings/modelCapabilities.ts");
+  assert.ok(!caps.includes("deprecated: true") && !caps.includes("已弃用（用不了"), "2.1 恢复可选，不再标弃用");
+  assert.ok(caps.includes("输入参考") || caps.includes("参考图≤6（Base64 reference_image）+ 首/尾帧"), "Reference 能力文案");
+  assert.ok(caps.includes("input.media 仅公网 URL") && caps.includes("frame_public_base"), "2.1 能力文案");
+  assert.ok(!caps.includes("支持参考图（定妆/场景/道具）"), "电信图像不得再标支持参考图");
+  assert.ok(caps.includes("Subject 参考主体协议未接") && caps.includes("Inpaint 蒙版协议未接"), "Subject/Inpaint 需明确协议未接");
+  assert.ok(caps.includes("当前实际均为纯文生图") && caps.includes("非电信 OpenAI 兼容"), "电信纯文生图与非电信区分");
+  assert.ok(shared.includes("电信预置三款当前均为纯文生图"), "图像分类提示不再暗示电信支持参考图");
+  assert.ok(ps.includes('kind === "video" || kind === "image"'), "设置页图像也展示完整能力说明");
+  assert.ok(ps.includes("commitModelState") && ps.includes("至少保留一个勾选模型"), "勾选同步/取消默认回退提示");
+  assert.ok(ps.includes("min-h-7 w-full") && ps.includes("justify-between"), "启用开关整行对齐不重叠");
 });
 
 test("补充 A：项目内 ⚙ 设置改为全屏浮层复用 PG-10（6 分组 / Esc / X 关闭）", () => {
@@ -142,6 +155,17 @@ test("纯函数：勾选模型回落、默认模型、天数缓存、卡片三�
   assert.equal(m.logoColor("teleai"), "#2563eb");
   assert.ok(m.fetchedAgoText("").includes("还没拉过"));
   assert.ok(m.lastFailText({ last_test_ok: 0, last_test_at: "2026-12-29T10:00:00", last_test_msg: "超时" }).includes("超时"));
+  // 2027-01-01 模型合并/去重/勾选单一事实源纯函数
+  assert.deepEqual(
+    m.mergeModelChoices(["Xing4.1-Preview"], ["xing4.1-preview", "gpt-4o", "GPT-4O"]),
+    ["Xing4.1-Preview", "gpt-4o"],
+    "内置目录优先作规范名，大小写不敏感去重",
+  );
+  assert.deepEqual(m.dedupeModelNames(["a", "A", "b"]), ["a", "b"]);
+  assert.deepEqual(m.checkedModelsOf({ models_json: "", model: "m1" }), ["m1"], "老配置把行 model 视为已勾选");
+  assert.deepEqual(m.checkedModelsOf({ models_json: "", model: "" }), [], "未勾选不凭空造模型");
+  assert.equal(m.currentModelOf({ models_json: '["m1","m2"]', model: "m9" }), "m1", "当前模型必须是已勾选模型");
+  assert.deepEqual(m.modelOptionsOf({ models_json: '["m1","m2"]', model: "m9" }, "video", ["m1", "m2", "m9"]), ["m1", "m2"], "未勾选 model 不进候选");
 });
 
 test("logo 品牌域名回退：预设 logo_host 优先、本地地址跳过、派生裸域/www 兜底", () => {

@@ -87,8 +87,4 @@ test("Rust 命令与资产库页接入契约", () => {
   assert.ok(main.includes("mod asset_usage;") && main.includes("asset_usage::asset_usage_overview"));
   const client = read("src/lib/api/clients/project.ts");
   assert.ok(client.includes("assetUsageList") && client.includes("asset_usage_list"));
-  const card = read("src/views/assets/sections/AssetUsageCard.tsx");
-  assert.ok(card.includes("引用台账") && card.includes("未被引用") && card.includes("assetUsageOverview"));
-  const view = read("src/views/AssetsView.tsx");
-  assert.ok(view.includes("AssetUsageCard"));
 });

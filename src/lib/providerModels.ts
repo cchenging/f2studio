@@ -11,11 +11,53 @@ import { api, type ModelInfo, type ProviderConfig, type ProviderKind } from "./a
 export const PICK_KEY = (kind: ProviderKind, providerId: string) =>
   `f2studio.model.pick.${kind}.${providerId || "default"}`;
 
+/** 模型名比较：大小写不敏感（厂商 /models 与内置目录可能大小写不同） */
+export function sameModelName(a?: string | null, b?: string | null): boolean {
+  const x = String(a ?? "").trim().toLowerCase();
+  return x !== "" && x === String(b ?? "").trim().toLowerCase();
+}
+
+/** 大小写不敏感去重，保留首次出现的写法（规范名） */
+export function dedupeModelNames(names: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of names) {
+    const s = String(raw ?? "").trim();
+    if (!s) continue;
+    const k = s.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(s);
+  }
+  return out;
+}
+
+/** 在内置目录里找同名的规范写法；找不到返回去除首尾空白后的原名 */
+export function canonicalModelName(name?: string | null, catalog: string[] = []): string {
+  const s = String(name ?? "").trim();
+  if (!s) return "";
+  return catalog.find((c) => sameModelName(c, s)) ?? s;
+}
+
+/**
+ * 合并内置目录 + 厂商 /models + 已勾选/当前模型：内置目录在前，作为规范名来源；
+ * 后续同名的（仅大小写不同）只保留内置目录的写法（如 Xing4.1-Preview 吃掉 xing4.1-preview）。
+ * 厂商 /models 不返回 Reference 时，内置目录里的 Xing-Video2.0-Reference 仍会补进候选。
+ */
+export function mergeModelChoices(...groups: Array<Array<string | null | undefined> | string | null | undefined>): string[] {
+  const flat: Array<string | null | undefined> = [];
+  for (const g of groups) {
+    if (Array.isArray(g)) flat.push(...g);
+    else flat.push(g);
+  }
+  return dedupeModelNames(flat);
+}
+
 export function parseModelsJson(raw?: string | null): string[] {
   try {
     const v = JSON.parse(String(raw ?? ""));
     if (!Array.isArray(v)) return [];
-    return [...new Set(v.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()))];
+    return dedupeModelNames(v.filter((x): x is string => typeof x === "string"));
   } catch {
     return [];
   }
@@ -25,34 +67,65 @@ export function parseModelsCache(raw?: string | null): ModelInfo[] {
   try {
     const v = JSON.parse(String(raw ?? ""));
     if (!Array.isArray(v)) return [];
-    return v
-      .filter((x): x is ModelInfo => !!x && typeof x === "object" && typeof x.id === "string")
-      .map((x) => ({ id: x.id, owned_by: x.owned_by }));
+    const seen = new Set<string>();
+    const out: ModelInfo[] = [];
+    for (const x of v) {
+      if (!x || typeof x !== "object" || typeof (x as ModelInfo).id !== "string") continue;
+      const id = (x as ModelInfo).id.trim();
+      if (!id) continue;
+      const k = id.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ id, owned_by: (x as ModelInfo).owned_by });
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
-/** 该厂商在该能力下的可见模型：勾选优先，未勾选回落全列表 */
+/**
+ * 某通道真正勾选的模型：models_json 非空以它为准；为空（老配置）把行 model 当作唯一勾选项，
+ * 保证「当前模型」永远有真实勾选来源，不凭空造模型。
+ */
+export function checkedModelsOf(
+  p: Pick<ProviderConfig, "models_json" | "model"> | null | undefined,
+): string[] {
+  const checked = parseModelsJson(p?.models_json);
+  if (checked.length > 0) return checked;
+  const m = String(p?.model ?? "").trim();
+  return m ? [m] : [];
+}
+
+/** 通道当前生效模型：必须是已勾选模型；行 model 不在勾选里时回退到第一个勾选项 */
+export function currentModelOf(
+  p: Pick<ProviderConfig, "models_json" | "model"> | null | undefined,
+): string {
+  const checked = checkedModelsOf(p);
+  const m = String(p?.model ?? "").trim();
+  const hit = checked.find((x) => sameModelName(x, m));
+  return hit ?? checked[0] ?? "";
+}
+
+/** 该厂商在该能力下的可见模型：勾选优先；未勾选（老配置/空列表）才回落全列表 */
 export function modelOptionsOf(
   p: Pick<ProviderConfig, "models_json" | "model"> | null | undefined,
-  kind: ProviderKind,
+  _kind: ProviderKind,
   allChoices: string[],
 ): string[] {
   const checked = parseModelsJson(p?.models_json);
-  if (checked.length === 0) return allChoices;
-  const set = new Set([...checked, ...(p?.model ? [p.model] : [])]);
-  return [...set];
+  if (checked.length === 0) return dedupeModelNames(allChoices);
+  return checked;
 }
 
-/** 默认模型：勾选里标的默认（provider.model），没有则第一项 */
+/** 默认模型：勾选里标的默认（provider.model，必须在可选里），否则第一项 */
 export function defaultModelOf(
   p: Pick<ProviderConfig, "models_json" | "model"> | null | undefined,
   options: string[],
 ): string {
   const model = String(p?.model ?? "").trim();
-  if (model && options.includes(model)) return model;
-  if (model) return model; // 手填模型仍可用，不破坏现状
+  const hit = options.find((x) => sameModelName(x, model));
+  if (hit) return hit;
   return options[0] ?? "";
 }
 

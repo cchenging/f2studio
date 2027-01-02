@@ -29,7 +29,6 @@ export function PrepStoryCard({
     <Card className="space-y-2.5 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-body font-semibold text-ink-100">故事梗概</span>
-        <span className="text-micro text-ink-500">开局冲突、主角要什么、最大阻力 —— 全剧分集大纲按它展开</span>
         <span className="ml-auto">
           {hasTopic ? (
             <Badge tone="ok">
@@ -45,20 +44,17 @@ export function PrepStoryCard({
         className="text-body leading-6"
         value={topicDraft}
         onChange={(e) => onTopicChange(e.target.value)}
-        placeholder="例：外卖员陈小满接到一单送往三千年前的订单，为了两百块配送费，他把麻辣烫端进了剑仙的洞府……"
+        placeholder="一句话写清：谁、想干什么、阻力是什么"
       />
-      {/* PRD 页面 2：故事梗概旁边的「核心卖点与爽点结构」，一起构成总策划案 */}
+      {/* 总策划案：故事梗概 + 核心卖点 */}
       <div className="space-y-1.5 border-t border-white/5 pt-2">
-        <div className="flex items-center gap-2">
-          <span className="text-micro font-medium text-ink-300">核心卖点与爽点结构</span>
-          <span className="text-micro text-ink-600">卖给谁、爽在哪、每集怎么升级</span>
-        </div>
+        <span className="text-micro font-medium text-ink-300">核心卖点与爽点结构</span>
         <Textarea
           rows={3}
           className="text-micro leading-5"
           value={sellingDraft}
           onChange={(e) => onSellingChange(e.target.value)}
-          placeholder="例：① 身份反差（外卖员被当邪修）② 极限压力（订单倒计时）③ 每 3 集升级一次对手"
+          placeholder="卖点、爽点、每集升级点"
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -89,8 +89,8 @@ test("前端客户端与首页入口接入契约齐全", () => {
   assert.ok(card.includes("demoProjectSeed"), "入口卡未调载入命令");
   assert.ok(card.includes("载入示例项目"), "缺「载入示例项目」入口");
   assert.ok(card.includes("reloadProjects") && card.includes("setProjectId"), "载入后应选中新项目");
-  const view = read("src/views/ProjectsView.tsx");
-  assert.ok(view.includes("DemoStarterCard"), "首页未挂样片入口");
+  const view = read("src/views/ProjectsListView.tsx");
+  assert.ok(view.includes("DemoStarterCard"), "项目页未挂样片入口（已从首页迁出）");
   const flow = read("src/components/FlowTabs.tsx");
   assert.ok(flow.includes("DEMO_STEPS"), "流程条未显示四步跟点");
   assert.ok(flow.includes("demoSeed"), "流程条缺 demoSeed 入参");

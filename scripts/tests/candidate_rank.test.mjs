@@ -59,15 +59,12 @@ test("FNV-1a 确定性稳定", () => {
   assert.match(mod.fnv1a("abc"), /^[0-9a-f]{16}$/);
 });
 
-test("UI 与命令接入：推荐标记 + 一键采纳 + 两个候选源", () => {
-  const pc = read("src/views/casting/sections/PhotoCompare.tsx");
-  assert.ok(pc.includes("推荐") && pc.includes("一键采纳推荐"));
-  const drawer = read("src/views/casting/sections/CastDrawer.tsx");
-  assert.ok(drawer.includes("onAdoptRecommended"));
+test("分镜候选接入：推荐标记 + 命令契约（角色页候选 UI 已全删）", () => {
   const modal = read("src/components/storyboard/AssetCandidatesModal.tsx");
   assert.ok(modal.includes("rankCandidates") && modal.includes("推荐"));
   const client = read("src/lib/api/clients/project.ts");
   assert.ok(client.includes("candidateRank") && client.includes("candidate_rank"));
   const backend = read("src-tauri/src/candidate_rank.rs");
   assert.ok(backend.includes("clarity_score") && backend.includes("fnv1a"));
+  assert.equal(fs.existsSync(path.join(root, "src/views/casting/sections/PhotoCompare.tsx")), false, "角色页候选图区已删");
 });

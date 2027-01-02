@@ -7,7 +7,7 @@ import { useScriptData } from "./useScriptData";
 import { useScriptDerived } from "./useScriptDerived";
 import { useScriptState } from "./useScriptState";
 
-export function useScriptPage({ onLockChange }: { onLockChange?: (locked: boolean) => void } = {}) {
+export function useScriptPage() {
   const { project, episode, episodes, setEpisodeId, reloadEpisodes, reloadProjects } = useApp();
   const state = useScriptState();
 
@@ -31,7 +31,6 @@ export function useScriptPage({ onLockChange }: { onLockChange?: (locked: boolea
     data,
     reloadEpisodes,
     reloadProjects,
-    onLockChange,
   });
 
   return {

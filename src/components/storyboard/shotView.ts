@@ -1,4 +1,4 @@
-/** shotView：分镜视图模型（纯函数，无副作用）—— 质检徽章 badgesOf / 顶部统计 statsOf / 生视频驱动方式推导 driveOf / 连戏可用性 chainReady / 空值统一渲染 dash */
+/** shotView：分镜视图模型（纯函数，无副作用）—— 质检徽章 badgesOf / 顶部统计 statsOf / 连戏可用性 chainReady / 空值统一渲染 dash */
 import type { Episode, Shot } from "../../lib/api";
 import { healthWord, healthWordText, type HealthCode } from "../../lib/health/tokens";
 import { buildShotHealthItems, type HealthItem } from "../../lib/health/report";
@@ -88,37 +88,6 @@ export function statsOf(shots: Shot[]): { count: number; totalSec: number; withI
     if (has(s.audio_path)) voiced += 1;
   }
   return { count: shots.length, totalSec, withImg, voiced };
-}
-
-/** asset_ref = 按资产参考图生视频（2026-12-27 起的默认，与后端 videoframe::norm_drive 同源） */
-export type DriveKind = "asset_ref" | "first_frame" | "first_last" | "ref_video" | "multi_asset";
-
-export const DRIVE_LABEL: Record<DriveKind, string> = {
-  asset_ref: "按资产参考（推荐）",
-  first_frame: "首帧图（连戏用）",
-  first_last: "首尾帧（连戏用）",
-  ref_video: "参考视频",
-  multi_asset: "多元素参考",
-};
-
-/**
- * 生视频驱动方式（设计 §5.1 / §5.2）。
- * 2026-12-27 用户拍板顺序：资产参考图 → 生视频 → 视频出来后才谈首/尾帧。
- * 口径：video_drive 有合法值取之；否则 reference_video 非空 → ref_video；否则 asset_ref（默认，不送帧）。
- * NULL 不回写库，避免迁移期脏写。
- */
-export function driveOf(s: Shot): DriveKind {
-  const d = String(s.video_drive ?? "").trim();
-  if (
-    d === "asset_ref" ||
-    d === "first_frame" ||
-    d === "first_last" ||
-    d === "ref_video" ||
-    d === "multi_asset"
-  ) {
-    return d;
-  }
-  return has(s.reference_video) ? "ref_video" : "asset_ref";
 }
 
 /** 连戏可用性：上一镜必须有 video_path（取它的尾帧当本镜首帧） */

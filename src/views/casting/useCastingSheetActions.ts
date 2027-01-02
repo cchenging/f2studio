@@ -1,14 +1,14 @@
 /**
  * 角色与场景 · 设定编辑类动作
  *
- * P3 拆分：只做代码移动。小传定妆提示词落库、三视图增删改、补齐提示词、定妆计划与单张草稿，
+ * P3 拆分：只做代码移动。角色提示词落库、三视图增删改、补齐提示词、定妆计划与单张草稿，
  * 全部沿用原判断（是否已采用参考图只看 adopted_path / casting_ref）。
  */
 import type { CastingState } from "./useCastingState";
 import type { CastingDerived } from "./useCastingDerived";
-import { SIZE, SLOT_KEYS, VIEW_PLAN, errText, type CastRow } from "./shared";
+import { SLOT_KEYS, VIEW_PLAN, errText, type CastRow } from "./shared";
+import { imageSizeOf } from "./imageSettings";
 import {
-  lookFromCharacter,
   lookGate,
   lookGaps,
   lookToAnchor,
@@ -24,7 +24,7 @@ import { confirmAction, toast, toastSticky } from "../../components/ui";
 import { useState } from "react";
 
 export function useCastingSheetActions(s: CastingState, d: CastingDerived) {
-  const { anchor, castingBusy, episode, load, planBusy, project, rows, setAnchor, setPlanBusy, setSheetBusy,
+  const { anchor, castingBusy, episode, genSettings, load, planBusy, project, rows, setAnchor, setDraftAnchor, setPlanBusy, setSheetBusy,
      setViewBusy, setViews, shotTexts, viewBusy, views,
   } = s;
   const { current,
@@ -41,7 +41,7 @@ export function useCastingSheetActions(s: CastingState, d: CastingDerived) {
       patch.look_json = stringifyLook(look);
       if (look.gender) patch.gender = look.gender;
     }
-    await api.upsert<Character>("character", patch);
+    await api.upsertTracked<Character>(`character:${r.id}:sheet_prompt`, "character", patch);
   }
 
   /**
@@ -150,18 +150,20 @@ export function useCastingSheetActions(s: CastingState, d: CastingDerived) {
     }
   }
 
-  async function saveSheet() {
+  async function saveSheet(text?: string) {
     if (!current) return;
-    const gate = lookGate(lookFromCharacter(current));
-    if (!gate.ok) {
-      toastSticky({ tone: "err", text: gate.message });
+    const value = String(text ?? anchor).trim();
+    if (!value) {
+      toast({ tone: "warn", text: "角色提示词不能为空" });
       return;
     }
     setSheetBusy(true);
+    setDraftAnchor(value);
     try {
-      await persistSheet(current, anchor.trim(), views);
+      await persistSheet(current, value, views);
+      setAnchor(value);
       await load();
-      toast({ tone: "ok", text: "提示词已保存（同时写回固定外观串）" });
+      toast({ tone: "ok", text: "角色提示词已保存（同时写回 appearance）" });
       window.dispatchEvent(
         new CustomEvent("f2-crew-note", {
           detail: { text: `提示词已保存：${String(current.name ?? "")}`, at: new Date().toISOString() },
@@ -181,7 +183,7 @@ export function useCastingSheetActions(s: CastingState, d: CastingDerived) {
       toast({ tone: "info", text: "「固定外观串」还是空的：直接在提示词里写一段，保存后即为设定来源" });
       return;
     }
-    setAnchor(raw);
+    setDraftAnchor(raw);
     toast({ tone: "ok", text: "已带入固定外观串原文（还未保存）" });
   }
 
@@ -380,17 +382,19 @@ export function useCastingSheetActions(s: CastingState, d: CastingDerived) {
       toast({ tone: "warn", text: "这一格还没有提示词：先补文字，或点「补齐提示词」" });
       return;
     }
-    // G-17 缺项即阻断：造型 6 项必填不齐不得出定妆/视角图
-    const gate = lookGate(lookFromCharacter(r));
-    if (!gate.ok) {
-      toastSticky({ tone: "err", text: gate.message });
-      return;
-    }
     if (viewBusy) return;
     setViewBusy(v.key);
     try {
       await persistSheet(r, anchor.trim(), views);
-      const res: AssetSheetResult = await api.assetSheetGenerate("character", r.id, [{ key: v.key, label: v.label, prompt }], SIZE);
+      const res: AssetSheetResult = await api.assetSheetGenerate("character", r.id, [{ key: v.key, label: v.label, prompt }], undefined, {
+        providerId: genSettings.providerId || undefined,
+        model: genSettings.model || undefined,
+        negativePrompt: genSettings.negativePrompt.trim() || undefined,
+        quality: genSettings.quality,
+        ratio: genSettings.ratio,
+        refPaths: genSettings.refPaths,
+        size: imageSizeOf(genSettings.ratio, genSettings.quality),
+      });
       if (res.failed > 0) throw new Error(String(res.error ?? "上游没有返回可用图像"));
       await load();
       toast({ tone: "ok", text: `「${r.name} · ${v.label ?? v.key}」已出图` });

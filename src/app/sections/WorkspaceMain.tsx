@@ -15,7 +15,6 @@ import type { AppShell } from "../useAppShell";
 type Props = Pick<AppShell, "needProject" | "projectId" | "ws" | "activeTab" | "onDemoSeeded"> & {
   /** 首页项目闭环（2026-12-28）：离开首页时的工位记录；null = 没有可回的工位 */
   homeReturn: { ws: AppShell["ws"]; focus: import("../../lib/flow/tabStates").FlowTabKey | null } | null;
-  onBackToProject: (fallback?: AppShell["ws"]) => void;
   /** 2026-12-29 导航重构：首页建完项目 → 进该项目「项目设定」（inProject + 跳转） */
   onEnterProject: (pid: string, ws: AppShell["ws"], focus: import("../../lib/flow/tabStates").FlowTabKey | null) => void;
   /** 2026-12-29 导航重构：项目页点项目卡 → 进该项目工位 */
@@ -31,7 +30,6 @@ export function WorkspaceMain({
   activeTab,
   onDemoSeeded,
   homeReturn,
-  onBackToProject,
   onEnterProject,
   onEnterProjectAt,
 }: Props) {
@@ -52,9 +50,9 @@ export function WorkspaceMain({
     <main
       id="ws-scroll"
       className={cn(
-        "min-h-0 flex-1 px-1 [scrollbar-gutter:stable]",
+        "min-h-0 flex-1 [scrollbar-gutter:stable]",
         oneScreen ? "overflow-hidden" : "overflow-y-auto",
-        ws === "projects" ? "pt-1 pb-2" : "pt-2 pb-2",
+        "pt-2 pb-2",
       )}
     >
       {needProject && !projectId ? (
@@ -68,7 +66,6 @@ export function WorkspaceMain({
             <ProjectsView
               onEnterProject={onEnterProject}
               backHint={homeReturn}
-              onBackToProject={onBackToProject}
             />
           )}
           {ws === "projects-list" && (

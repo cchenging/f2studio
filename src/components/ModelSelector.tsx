@@ -21,8 +21,16 @@ import {
   setSelection,
   useSelectionTick,
 } from "../lib/modelSelector";
-import { logoColor, logoInitial, matchVendorKey, parseModelsJson } from "../lib/providerModels";
+import {
+  checkedModelsOf,
+  currentModelOf,
+  logoColor,
+  logoInitial,
+  matchVendorKey,
+  sameModelName,
+} from "../lib/providerModels";
 import { VENDORS } from "../views/settings/shared";
+import { capabilityOf } from "../views/settings/modelCapabilities";
 import { cn } from "../lib/utils";
 
 /** 本地已缓存 logo 的查询缓存（只读查询，不触发联网抓取） */
@@ -109,11 +117,11 @@ function ChannelIcon({ provider, size = 18 }: { provider: ProviderConfig | null;
   );
 }
 
-/** 通道的默认模型（行 model 字段）与勾选模型（models_json，去掉与默认重复的项） */
+/** 通道的默认模型（必须是已勾选模型，未勾选行 model 时回退第一项）与其余勾选模型 */
 function modelsOf(p: ProviderConfig): { def: string; others: string[] } {
-  const def = String(p.model ?? "").trim();
-  const checked = parseModelsJson(p.models_json);
-  const others = checked.filter((m) => m !== def);
+  const def = currentModelOf(p);
+  const checked = checkedModelsOf(p);
+  const others = checked.filter((m) => !sameModelName(m, def));
   return { def, others };
 }
 
@@ -187,7 +195,7 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
 
   const channel = active.channel;
   const overrideModel = active.model; // 非默认模型覆盖；空串 = 通道默认模型
-  const defaultModel = String(channel?.model ?? "").trim();
+  const defaultModel = currentModelOf(channel);
   const shownModel = overrideModel || defaultModel;
   const isDefaultModel = !!channel && !overrideModel;
 
@@ -260,7 +268,7 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
               type="button"
               data-f2-model-auto="1"
               aria-pressed={isAuto}
-              title={tabList.length > 0 ? `当前会选：${tabList[0].name}${tabList[0].model ? ` · ${tabList[0].model}` : ""}` : "没有启用通道"}
+              title={tabList.length > 0 ? `当前会选：${tabList[0].name}${currentModelOf(tabList[0]) ? ` · ${currentModelOf(tabList[0])}` : ""}` : "没有启用通道"}
               onClick={() => {
                 setSelection(projectId, tab, "", "");
                 setOpen(false);
@@ -290,7 +298,7 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
                     data-f2-model-option={p.id}
                     data-f2-model-option-kind={tab}
                     data-f2-model-option-name={String(p.name ?? "")}
-                    data-f2-model-option-model={String(p.model ?? "")}
+                    data-f2-model-option-model={currentModelOf(p)}
                     data-f2-model-option-selected={channelSelected ? "1" : "0"}
                     className="mt-1 border-t border-ink-800/70 pt-1"
                   >
@@ -303,29 +311,48 @@ export function ModelSelector({ projectId, ws }: { projectId: string; ws: string
                     <div className="space-y-0.5">
                       {modelRows.map(({ model, isDefault }) => {
                         const rowSelected = channelSelected && (isDefault ? !tabModel : tabModel === model);
+                        const cap = capabilityOf(tab, model, String(p.base_url ?? ""));
                         return (
                           <button
                             key={isDefault ? "__default__" : model}
                             type="button"
+                            disabled={cap.disabled}
                             data-f2-model-row={p.id}
                             data-f2-model-row-channel={p.id}
                             data-f2-model-row-model={isDefault ? "" : model}
                             data-f2-model-row-default={isDefault ? "1" : "0"}
                             data-f2-model-row-selected={rowSelected ? "1" : "0"}
+                            data-f2-model-cap={cap.short || undefined}
                             aria-pressed={rowSelected}
                             onClick={() => {
+                              if (cap.disabled) return;
                               setSelection(projectId, tab, String(p.id), isDefault ? "" : model);
                               setOpen(false);
                             }}
                             className={cn(
-                              "f2-focus flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-micro transition-colors",
+                              "f2-focus flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-micro transition-colors disabled:cursor-not-allowed disabled:opacity-45",
                               rowSelected
                                 ? "bg-ember-500/15 text-ink-100 ring-1 ring-ember-500/40"
                                 : "text-ink-300 hover:bg-ink-800/70",
                             )}
-                            title={model}
+                            title={cap.full || model}
                           >
-                            <span className="min-w-0 flex-1 truncate">{model}</span>
+                            <span className={cn("min-w-0 flex-1 truncate", cap.disabled && "line-through")}>{model}</span>
+                            {cap.short ? (
+                              <span
+                                data-f2-model-cap-tag="1"
+                                className={cn(
+                                  "shrink-0 rounded px-1 py-px text-[10px] leading-none",
+                                  cap.deprecated
+                                    ? "bg-amber-500/15 text-amber-300"
+                                    : cap.short.includes("参考图")
+                                      ? "bg-emerald-500/15 text-emerald-300"
+                                      : "bg-ink-800 text-ink-400",
+                                )}
+                              >
+                                {cap.short}
+                              </span>
+                            ) : null}
                             {isDefault ? (
                               <span
                                 data-f2-model-default-badge="1"

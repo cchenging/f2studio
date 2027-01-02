@@ -33,8 +33,6 @@ function fmt(sec: number): string {
 
 export function VideoPlayer({
   src,
-  /** 氛围背景图（工作台传入本镜静帧）：画面两侧留白由它模糊铺满，抖音/YouTube 式 */
-  ambSrc,
   className,
   onError,
   /** 独立窗口用：视频高度撑满容器，而不是按弹窗 92vh 计算 */
@@ -45,7 +43,6 @@ export function VideoPlayer({
   ratio = "16/9",
 }: {
   src: string;
-  ambSrc?: string;
   className?: string;
   onError?: () => void;
   fullHeight?: boolean;
@@ -196,35 +193,6 @@ export function VideoPlayer({
       className={cn("relative flex items-center justify-center", className ?? "h-full w-full")}
       style={{ maxHeight: "100%", minHeight: 0 }}
     >
-      {/* 氛围模糊层：本镜静帧放大铺满 + 高斯模糊 + 提饱和，垫在画面卡片下面。 */}
-      {ambSrc ? (
-        <>
-          <img
-            src={ambSrc}
-            alt=""
-            aria-hidden
-            style={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              transform: "scale(1.25)",
-              filter: "blur(48px) saturate(1.5)",
-              opacity: 0.55,
-              pointerEvents: "none",
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: "rgba(0,0,0,0.35)",
-              pointerEvents: "none",
-            }}
-          />
-        </>
-      ) : null}
       <div
         ref={boxRef}
         className="group relative overflow-hidden rounded border border-ink-800 bg-black"

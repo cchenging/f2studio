@@ -4,7 +4,6 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EpisodeRail } from "./components/EpisodeRail";
 import { TitleBar } from "./components/TitleBar";
 import { CrewPanel } from "./components/CrewPanel";
-import { MoreHorizontal } from "lucide-react";
 
 import { ConfirmHost, ToastHost, ReadOnlyBanner } from "./components/ui";
 import { ReasonLayer } from "./components/health/ReasonLayer";
@@ -50,9 +49,7 @@ export default function App() {
     demoSeed,
     onDemoSeeded,
     homeReturn,
-    backToProject,
     // 2026-12-29 导航重构
-    inProject,
     PROJECT_WORKSPACES,
     settingsOverlayOpen,
     openSettingsOverlay,
@@ -106,12 +103,6 @@ export default function App() {
     </div>
   );
 
-  /**
-   * 2026-12-29 导航重构（防丢项目）：未铺开时（首页 / 项目 / 技能 / 设置）有 inProject 记录就显示
-   * 侧栏顶部「← 项目」直达按钮，回到同一项目同一步骤；首页不再落回「首页」。
-   */
-  const backToProjectBtn = inProject.sess ? () => backToProject() : undefined;
-
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       {/* 顶部自定义窗口栏（PRD §2.1-1）：应用标识 / 任务胶囊 / 窗口控制 */}
@@ -139,7 +130,6 @@ export default function App() {
           onChange={(k) => gotoWorkspace(k)}
           locks={flow.locks}
           rolePref={rolePref}
-          backToProject={backToProjectBtn}
         />
 
         <div className="flex min-w-0 flex-1 flex-col pb-3 pr-3 pt-2">
@@ -160,20 +150,22 @@ export default function App() {
 
           <AppNotices notice={notice} error={error} clearNotice={clearNotice} />
 
-          {/* 剧集目录与正文区并排：剧集栏从流程条下方开始，不再和流程条左对齐（2026-12-17 按反馈下移） */}
-          <div className="flex min-h-0 flex-1 gap-2">
-            <EpisodeRail active={railActive} />
-            <WorkspaceMain
-              needProject={needProject}
-              projectId={projectId}
-              ws={ws}
-              activeTab={activeTab}
-              onDemoSeeded={onDemoSeeded}
-              homeReturn={ws === "projects" && homeReturn && projectId ? homeReturn : null}
-              onBackToProject={backToProject}
-              onEnterProject={openProjectAt}
-              onEnterProjectAt={openProjectAt}
-            />
+          {/* 2027-01-01 全站左右留白统一：与 FlowBarArea 同套 f2-home-wrap + px-1，
+              流程条与各页内容区同一条左/右基线；剧集栏与正文区并排，从流程条下方开始 */}
+          <div className="f2-home-wrap flex min-h-0 flex-1 flex-col px-1">
+            <div className="flex min-h-0 flex-1 gap-2">
+              <EpisodeRail active={railActive} />
+              <WorkspaceMain
+                needProject={needProject}
+                projectId={projectId}
+                ws={ws}
+                activeTab={activeTab}
+                onDemoSeeded={onDemoSeeded}
+                homeReturn={ws === "projects" && homeReturn && projectId ? homeReturn : null}
+                onEnterProject={openProjectAt}
+                onEnterProjectAt={openProjectAt}
+              />
+            </div>
           </div>
         </div>
         {/* 剧组工作群（PRD §5.1）：项目内右侧 300px，可收起 */}

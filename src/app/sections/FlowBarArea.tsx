@@ -38,7 +38,9 @@ export function FlowBarArea({
     <>
       {/* 项目内流程条：只在创作流程页出现（资产库是纯查询页，不挂流程） */}
       {hasFlowBar ? (
-        <div className="shrink-0">
+        /* 2027-01-01：流程条与内容区同套 f2-home-wrap + px-1，左右边界严格对齐 */
+        <div className="shrink-0 px-1">
+          <div className="f2-home-wrap">
           <FlowTabs
             ws={ws}
             focus={focus}
@@ -61,12 +63,13 @@ export function FlowBarArea({
               embedded
             />
           </FlowTabs>
+          </div>
         </div>
       ) : null}
 
-      {/* 无流程条的剧集级页（任务）：只留一条切集控件，不再顶「项目名 + 页面名」整行 */}
+      {/* 无流程条的剧集级页（任务）：窄窗只留切集控件；桌面端无内容时高度 0，不再多出空行 */}
       {!hasFlowBar && episodeScoped && projectId ? (
-        <div className="flex shrink-0 items-center justify-end gap-1.5 pb-1">{headerControls}</div>
+        <div className="flex shrink-0 items-center justify-end gap-1.5 px-1">{headerControls}</div>
       ) : null}
     </>
   );

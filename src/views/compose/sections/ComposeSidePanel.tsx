@@ -60,7 +60,7 @@ export function ComposeSidePanel({
         <div>
           <div className="text-body font-semibold text-ink-100">生成成片</div>
           <p className="mt-1 text-micro leading-5 text-ink-400">
-            不需要先调参数。素材齐了直接点下面按钮，系统会按镜头顺序生成 MP4，并保存到项目导出目录。
+            不需要先调参数。素材齐了直接点下面按钮，按镜头顺序生成 MP4 并保存到导出目录。
           </p>
         </div>
         <BlockedHint reason={blockReason} truncate />
@@ -99,7 +99,7 @@ export function ComposeSidePanel({
           )}
         </div>
         <details className="rounded-md bg-ink-950/35 px-2 py-1.5">
-          <summary className="cursor-pointer text-micro text-ink-400">高级设置（导出规格、配音、音乐、字幕、转场）</summary>
+          <summary className="cursor-pointer text-micro text-ink-400">高级设置（规格 / 配音 / 音乐 / 字幕 / 转场）</summary>
           <div className="space-y-2.5 pt-2">
             <Field label="导出规格">
               <Select

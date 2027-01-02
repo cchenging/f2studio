@@ -192,7 +192,8 @@ test("接入契约：前端缺项阻断 + 模型 look 落库 + 后端唯一锚�
   assert.ok(read("src-tauri/src/media.rs").includes("crate::look::gate_message(&gaps)"), "后端出图缺项阻断");
   assert.ok(read("src-tauri/src/media.rs").includes("SHEET_OUTFIT_LOCK"), "三视图服装完整锁");
   assert.ok(read("src-tauri/src/media.rs").includes("服装完整不裁切、不缺件、不换装"));
-  assert.ok(read("src-tauri/src/media.rs").includes("sheet_view_prompt(&style, &anchor, &prompt, &key)"));
+  assert.ok(read("src-tauri/src/media.rs").includes("segmented_sheet_prompt(&style, &anchor, &prompt, &key)"), "分段角色设计提示词按段落换行组装");
+  assert.ok(read("src-tauri/src/media.rs").includes("fn sheet_view_prompt("), "普通单句提示词仍走既有拼法");
   assert.ok(read("src-tauri/src/llm.rs").includes("crate::look::gaps(&look)"), "模型 look 6 项校验");
   assert.ok(read("src-tauri/src/llm.rs").includes("\"look\": look_json"), "模型 look 回传前端");
   assert.ok(read("src-tauri/src/contract.rs").includes("\"look\""), "契约声明 look 字段");

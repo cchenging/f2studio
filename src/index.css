@@ -5,17 +5,20 @@
      黑白为主：界面强调（选中/主按钮/链接/焦点）一律白的反相；绿色只作状态点缀
      （仅就绪/完成/通过/已采用，色点＋状态文字，全稿唯一彩色）；红/琥珀/蓝/靛全部退场，
      旧页面里散落的这些色相类在此统一重值收敛，无需逐个改组件。 */
+  /* 2027-01-01 全局对比度修复：原 ink 色阶压得太暗（主文 #d8、次文 #9a、弱文 #6b、更弱 #45），
+     在 s1~s4 深底上次文/标签仅 1.7~5.9:1，整站看起来灰蒙蒙。
+     整体上移明度但保留层级：主文近白、描述/标签/辅助逐级递减，均满足深底可读。 */
   --color-ink-950: #131313; /* 画布底 */
   --color-ink-900: #1b1b1b; /* 面板 */
   --color-ink-850: #202020; /* 表层 / 行 hover */
   --color-ink-800: #262626; /* 控件底 */
   --color-ink-700: #2a2a2a; /* 边框 / 分隔 */
-  --color-ink-600: #454545; /* 灰点（未开始/未知） */
-  --color-ink-500: #6b6b6b; /* 弱文（占位/辅助） */
-  --color-ink-400: #9a9a9a; /* 次文（正文/控件） */
-  --color-ink-300: #a8a8a8; /* 次文亮档 */
-  --color-ink-200: #e8e8e8; /* 链接 / hover 近白 */
-  --color-ink-100: #d8d8d8; /* 主文（标题/选中/数值） */
+  --color-ink-600: #8a8a8a; /* 弱化小字/辅助（原 #454545 在深底仅 1.35~1.99:1） */
+  --color-ink-500: #9e9e9e; /* 弱文（占位/辅助标签，#6b6b6b → #9e9e9e） */
+  --color-ink-400: #b8b8b8; /* 次文（描述/正文辅助，#9a9a9a → #b8b8b8） */
+  --color-ink-300: #d2d2d2; /* 次文亮档（标签/摘要，#a8a8a8 → #d2d2d2） */
+  --color-ink-200: #eaeaea; /* 链接 / hover / 高亮 */
+  --color-ink-100: #f7f7f7; /* 主文（标题/正文/选中/数值，近白；原 #d8d8d8） */
   --color-ember-500: #d8d8d8; /* 强调白：主按钮/选中/焦点（白底黑字反相） */
   --color-ember-400: #e8e8e8; /* 强调白 hover */
   --color-ember-300: #f0f0f0;
@@ -155,12 +158,19 @@ select {
   font-size: var(--text-body);
 }
 
+/* 占位文字统一用弱文色且不被浏览器额外降透明度（否则深底上灰得看不清） */
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-ink-500);
+  opacity: 1;
+}
+
 /* 原生 select 的弹层由系统绘制：只给 select 设浅色文字会出现「白底白字」，
    这里把 option 也落成深底浅字，滚动条与弹层再叠 color-scheme: dark 兜底。 */
 select option,
 select optgroup {
   background: #1b1b1b;
-  color: #d8d8d8;
+  color: var(--color-ink-100);
 }
 
 textarea {
@@ -192,9 +202,9 @@ textarea {
      此前 --f2-t1/t2/t3 在组件里以 var(--f2-tN, #hex) 的 fallback 形式
      被引用，但本文件从未定义，实际渲染一直落在 fallback 上（等于绕开了
      色板令牌）。此处正式定义，组件侧同步删除 fallback。 */
-  --f2-t1: var(--color-ink-200); /* 主要文字（近白） */
-  --f2-t2: var(--color-ink-300); /* 次要文字 */
-  --f2-t3: var(--color-ink-400); /* 弱化文字 */
+  --f2-t1: var(--color-ink-100); /* 主要文字（近白 #f7f7f7） */
+  --f2-t2: var(--color-ink-300); /* 次要文字（#d2d2d2） */
+  --f2-t3: var(--color-ink-400); /* 弱化文字（#b8b8b8） */
 
   /* ── v10 层色阶梯（本轮：区域只靠背景明度分层，全站不再画线框）──────
      数值取自 _refs/aid-studio-src/frontend/web/assets/css/v10/tokens.css
@@ -280,7 +290,7 @@ body {
   box-shadow: none;
 }
 
-/* 卡内次级块（灵感卡、行内提示等）：不再叠模糊，只靠明度分层 */
+/* 卡内次级块（行内提示等）：不再叠模糊，只靠明度分层 */
 .f2-card-sub {
   background: var(--f2-s3);
   border: 0;
@@ -314,6 +324,19 @@ body {
   background-color: var(--f2-s2);
   border: 0;
   border-radius: 10px;
+}
+
+/* 流程页统一工具带：固定最小高度 + 不换行，避免按钮多少/窗口宽窄导致切页时页头高低跳。
+   保持 overflow: visible —— 分镜「高级工具」等下拉浮层挂在工具带内，设 overflow-x:auto 会连带裁切下拉。 */
+.f2-band-page {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 44px;
+  overflow: visible;
+}
+.f2-band-page > * {
+  flex-shrink: 0;
 }
 
 .f2-panel {
@@ -388,7 +411,7 @@ body {
                     聚焦只换 1px 发丝边，不发光、不加环。
    .f2-chip         输入条左侧的类型 / 数量小 chip，32 高，与内层圆角对齐。
    .f2-mono         等宽签名：场次 S01·E03、时间码 00:12:04，全站唯一等宽小字来源。
-   .f2-rail         模板横排：单行横向滚动，隐藏滚动条，不撑出页面宽度。
+   .f2-rail         输入条控件横排：单行横向滚动，隐藏滚动条，不撑出页面宽度。
    ══════════════════════════════════════════════════════════════════════════ */
 .f2-input-shell {
   background: var(--f2-s2);
@@ -447,15 +470,16 @@ body {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   首页版式骨架（口径 = aid-studio assets/css/home-ui-v4.css）
+   全站版式骨架（2027-01-01 老板拍板「以项目页左右间距为准，全风格统一」）
    ─────────────────────────────────────────────────────────────────────────
-   .f2-home-wrap   页宽：min(1640px, 100% - clamp(32,5vw,96))
-                   对应 aid 的 .home-page-wrap width:min(1640px,calc(100% - gutter))。
-                   aid 的 gutter 含它自己的宽侧栏，这里侧栏只有 96px，收成 32~96。
-   .f2-home-hero   顶部留白：clamp(40px,9vh,96px)（aid .home-composer-stage 56~112 的窄窗取值）
-   .f2-sect-head   区块头：标题 + 右置工具条一行，gap 12/18（aid .section-header）
-   .f2-sect-title  区块标题 16/600（aid .section-title；aid 那条 img{display:none} 是去装饰图标，
-                   这里不引入图标，天然对齐）
+   .f2-home-wrap   页宽：min(1640px, 100% - clamp(32,5vw,96))，居中；
+                   由 App 外壳的内容区与流程条各套一次，全站所有页面同一条左右基线。
+                   不再带 padding-bottom，底部留白由各页自己按需要加。
+   .f2-sect-head   全局页统一页头：标题 20/600（h1.text-display.font-semibold）
+                   + 右置工具条一行，gap 12/18，margin-bottom 14；距内容区顶部 8（main pt-2）。
+                   2027-01-01 新口径覆盖 12-30「首页 hero 留白保留不动」，
+                   .f2-home-hero 已移除，全站不再有 40~96px 的首页大留白。
+   .f2-sect-title  区块内小标题 16/600（aid .section-title；去装饰图标，天然对齐）
    .f2-sect-tools  工具条：flex:1 靠右（aid .section-toolbar）
    .f2-home-grid   卡栅格：4 等分左对齐、gap 16（aid .home-recent-section）
                    —— 关键点是左对齐：容器留白由页宽控制，栅格本身不居中，
@@ -464,11 +488,6 @@ body {
 .f2-home-wrap {
   width: min(1640px, calc(100% - clamp(32px, 5vw, 96px)));
   margin-inline: auto;
-  padding-bottom: 80px;
-}
-
-.f2-home-hero {
-  padding-top: clamp(40px, 9vh, 96px);
 }
 
 .f2-sect-head {

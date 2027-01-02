@@ -8,13 +8,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Check, ImageIcon, Loader2, Plus, RotateCcw, User, X } from "lucide-react";
 import { api, assetUrl, type Shot } from "../../lib/api";
+import { useSelectionTick } from "../../lib/modelSelector";
 import { useApp } from "../../store";
 import { Button, Lightbox, Modal, type LightboxItem } from "../ui";
 import { cn } from "../../lib/utils";
 
 type Kind = "cast" | "scene" | "prop";
 type RefItem = { path: string; kind: Kind; label: string; order: number; used: boolean };
-type Payload = { refs: RefItem[]; used: number; limit: number; channel: string; model: string };
+type Payload = {
+  refs: RefItem[];
+  used: number;
+  configured?: number;
+  limit: number;
+  channel: string;
+  model: string;
+  ref_supported?: boolean;
+  deprecated?: boolean;
+  note?: string;
+};
 type PickedRef = { path: string; kind: Kind; label: string };
 type Candidate = PickedRef & { group: string };
 type AssetRow = { id: string; name?: string; adopted_path?: string; casting_ref?: string };
@@ -54,6 +65,7 @@ function KindIcon({ kind }: { kind: Kind }) {
 
 export function ShotRefs({ shot, onPatch }: { shot: Shot; onPatch: (patch: Partial<Shot>) => void }) {
   const app = useApp();
+  const tick = useSelectionTick();
   const [data, setData] = useState<Payload | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,7 +95,7 @@ export function ShotRefs({ shot, onPatch }: { shot: Shot; onPatch: (patch: Parti
     return () => {
       alive = false;
     };
-  }, [shot.id, shot.video_refs]);
+  }, [shot.id, shot.video_refs, tick]);
 
   const effective: PickedRef[] = manualMode
     ? (manual ?? [])
@@ -204,6 +216,9 @@ export function ShotRefs({ shot, onPatch }: { shot: Shot; onPatch: (patch: Parti
           )}
           {manualMode ? <span className="text-micro text-emerald-500/80">手动配置</span> : null}
         </div>
+        {data?.note && (data.ref_supported === false || data.deprecated) ? (
+          <span className="text-micro text-amber-400/90" data-f2-ref-cap-note="1">{data.note}</span>
+        ) : null}
         {err ? <span className="text-micro text-red-400/80">{err}</span> : null}
         {!data && !manualMode && !err ? (
           <span className="flex items-center gap-1.5 text-micro text-ink-500">

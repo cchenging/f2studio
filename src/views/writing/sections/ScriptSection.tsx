@@ -12,8 +12,8 @@ import { ScriptPipelineModal } from "../script/sections/ScriptPipelineModal";
 import { ScriptShotConfirmModal } from "../script/sections/ScriptShotConfirmModal";
 import { AudiencePreviewCard } from "../script/sections/AudiencePreviewCard";
 
-export function ScriptSection({ onGotoPrep, onLockChange }: { onGotoPrep: () => void; onLockChange?: (locked: boolean) => void }) {
-  const { project, episode, episodes, setEpisodeId, reloadEpisodes, state, data, derived, actions } = useScriptPage({ onLockChange });
+export function ScriptSection({ onGotoPrep }: { onGotoPrep: () => void }) {
+  const { project, episode, episodes, setEpisodeId, reloadEpisodes, state, data, derived, actions } = useScriptPage();
 
   return (
     <div className="space-y-3">

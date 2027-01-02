@@ -86,17 +86,17 @@ export const LINE_KEYS: LineKey[] = ["image", "video", "voice"];
 export const LINE_META: Record<LineKey, { label: string; desc: string; title: string }> = {
   image: {
     label: "静帧",
-    desc: "纯文字出图：按提示词与角色外观硬约束画，不吃参考图。缺参考图时先回角色与场景。",
+    desc: "按提示词出图；未取到参考图的标「图为草案」，不进合成。",
     title: "静帧产线：每镜一张 9:16 画面；人物一致性靠提示词里的外观硬约束，没取到参考图的会标「图为草案」，不进合成",
   },
   video: {
     label: "视频",
-    desc: "需要 video 通道；没有静帧的镜头建议先出图。",
+    desc: "需要视频通道；建议先出静帧。",
     title: "视频产线：按生视频提示词给每镜生成一段视频；通常最慢，进度看任务面板",
   },
   voice: {
     label: "配音",
-    desc: "只对有台词的镜头；无台词镜头不占额度。",
+    desc: "只配有台词的镜头。",
     title: "配音产线：只给有台词的镜头合成音频；音色按 角色 > 项目默认 > 全局参数 逐级回落",
   },
 };

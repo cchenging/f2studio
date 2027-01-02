@@ -8,15 +8,15 @@ export function AssetsBgmGrid({ rows }: { rows: BgmRow[] }) {
     return (
       <EmptyState
         title="还没有配乐"
-        desc="配乐在合成页上传：上传后会出现在这里，合成时可直接选它当背景音乐。"
+        desc="合成页右侧「背景音乐」可选本地音频或素材库条目。"
         action={
           <Button
             size="sm"
             variant="primary"
-            title="去合成页的「配乐」区上传一段音频"
+            title="打开合成页挑选背景音乐"
             onClick={() => window.dispatchEvent(new CustomEvent("f2-goto", { detail: "compose" }))}
           >
-            去配乐地址（合成页）
+            去合成页
           </Button>
         }
       />

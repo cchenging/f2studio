@@ -40,7 +40,24 @@ export interface AssetSheetResult {
   error: string;
   provider: string;
   size: string;
+  /** 角色页图片生成设置：真实生效质量/比例/参考图上限与通道能力降级说明 */
+  quality?: string;
+  ratio?: string;
+  negative_prompt?: string;
+  ref_limit?: number;
+  downgrade?: string[];
   record?: Record<string, unknown>;
+}
+
+/** 角色页「图片生成设置」透传给 asset_sheet_generate / asset_image_generate 的参数 */
+export interface AssetGenOpts {
+  providerId?: string;
+  model?: string;
+  negativePrompt?: string;
+  quality?: string;
+  ratio?: string;
+  refPaths?: string[];
+  size?: string;
 }
 
 /* ------------------------------------------------------------------ *

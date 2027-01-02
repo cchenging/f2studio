@@ -8,11 +8,10 @@
  *     部分失败也如实回报（不吞错、不假装全部成功）。
  */
 
-export type PrefGroup = "model" | "skills" | "ui";
+export type PrefGroup = "model" | "ui";
 
 export const GROUP_LABEL: Record<PrefGroup, string> = {
   model: "模型偏好",
-  skills: "技能分配",
   ui: "界面偏好",
 };
 
@@ -28,13 +27,7 @@ export interface PrefEntry {
 /** 全部前端偏好 key（新增偏好时只改这一处） */
 export const PREF_KEYS: PrefEntry[] = [
   // ---- 模型偏好 ----
-  // ---- 技能分配 ----
-  {
-    key: "f2studio.crew.skills",
-    group: "skills",
-    label: "角色技能分配",
-    note: "各岗位角色启用/禁用的技能包，重置后回到推荐值",
-  },
+  // 技能启禁偏好（f2studio.crew.skills）由独立技能中心管理，设置页不再提供入口
   // ---- 界面偏好 ----
   { key: "f2studio.crew.width", group: "ui", label: "剧组窗口宽度", note: "侧栏拖拽宽度" },
   { key: "f2studio.crew.auto", group: "ui", label: "全自动开关", note: "剧组派单是否自动往下跑" },

@@ -90,15 +90,39 @@ fn pick_cfg_in(
         dpapi::unprotect(enc).unwrap_or_default()
     };
 
+    // 模型选择必须以勾选列表为准：override 不许路由到未勾选模型；行 model 脏数据回落第一项勾选
+    let checked = checked_models_of_row(&row);
+    let row_model = row.get("model").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let model = match norm_model_override(model_override) {
+        Some(m) => {
+            if !checked.is_empty() && !checked.iter().any(|x| x.eq_ignore_ascii_case(m)) {
+                return Err(format!(
+                    "模型「{m}」未在该通道勾选，请先到「设置 → 模型配置」勾选该模型"
+                ));
+            }
+            checked
+                .iter()
+                .find(|x| x.eq_ignore_ascii_case(m))
+                .cloned()
+                .unwrap_or_else(|| m.to_string())
+        }
+        None => {
+            if checked.is_empty() {
+                row_model
+            } else if let Some(hit) = checked.iter().find(|x| x.eq_ignore_ascii_case(&row_model)) {
+                hit.clone()
+            } else {
+                checked[0].clone()
+            }
+        }
+    };
+
     Ok(MediaCfg {
         id: row.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         name: row.get("name").and_then(|v| v.as_str()).unwrap_or("未命名通道").to_string(),
         base_url: row.get("base_url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
         api_key,
-        model: match norm_model_override(model_override) {
-            Some(m) => m.to_string(),
-            None => row.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-        },
+        model,
         extra: row.get("extra").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         timeout_sec: row
             .get("timeout_sec")
@@ -520,7 +544,12 @@ fn teleai_image_abs_link(base: &str, link: &str) -> String {
 }
 
 /// 电信 Xing-Image 出图：提交异步任务 → 轮询回查 → 下载首图。
-async fn teleai_image_generate(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<u8>, String> {
+async fn teleai_image_generate_opts(
+    cfg: &MediaCfg,
+    prompt: &str,
+    size: &str,
+    opts: &ImageOpts<'_>,
+) -> Result<Vec<u8>, String> {
     let origin = origin_of(&cfg.base_url);
     if origin.is_empty() {
         return Err("图像通道的 Base URL 为空".into());
@@ -533,7 +562,7 @@ async fn teleai_image_generate(cfg: &MediaCfg, prompt: &str, size: &str) -> Resu
 
     let seq_id = format!("f2studio_{}", chrono::Local::now().format("%Y%m%d%H%M%S%3f"));
     let ratio = size_to_ratio(size);
-    let body = json!({
+    let mut body = json!({
         "seq_id": seq_id,
         "task_id": 10001,
         "prompt": prompt,
@@ -541,12 +570,16 @@ async fn teleai_image_generate(cfg: &MediaCfg, prompt: &str, size: &str) -> Resu
         "resolution_ratio": ratio,
         "return_mode": 1,
         "extra_message": [
-            { "key": "quality", "value": "highres" },
+            { "key": "quality", "value": quality_param_of(opts.quality, true) },
             { "key": "task", "value": "t2i" }
         ]
     });
+    let neg = opts.negative_prompt.trim();
+    if !neg.is_empty() {
+        body["negative_prompt"] = json!(neg);
+    }
 
-    let resp = client
+    let mut resp = client
         .post(&submit)
         .bearer_auth(&cfg.api_key)
         .json(&body)
@@ -562,11 +595,21 @@ async fn teleai_image_generate(cfg: &MediaCfg, prompt: &str, size: &str) -> Resu
             }
         })?;
     let status = resp.status();
-    let head: Value = resp
+    let mut head: Value = resp
         .json()
         .await
         .map_err(|e| format!("提交响应解析失败（HTTP {status}）: {e}"))?;
-    if !status.is_success() {
+    if !status.is_success() && !neg.is_empty() && looks_like_optional_field_error(&head.to_string()) {
+        opts.note("通道不支持负向提示词字段，已自动忽略并继续出图");
+        body.as_object_mut().map(|m| m.remove("negative_prompt"));
+        resp = client.post(&submit).bearer_auth(&cfg.api_key).json(&body).send().await.map_err(|e| format!("提交出图任务失败: {e}"))?;
+        let st2 = resp.status();
+        head = resp.json().await.map_err(|e| format!("提交响应解析失败（HTTP {st2}）: {e}"))?;
+        if !st2.is_success() {
+            let msg = head.get("message").or_else(|| head.get("msg")).and_then(|v| v.as_str()).unwrap_or("");
+            return Err(format!("出图任务被拒（HTTP {st2}）：{}", if msg.is_empty() { String::new() } else { format!(" · {msg}") }));
+        }
+    } else if !status.is_success() {
         let msg = head
             .get("message")
             .or_else(|| head.get("msg"))
@@ -789,11 +832,12 @@ async fn teleai_tts_synth(
 /// 注意：这是「能力探测 + 一次尝试」，上游不支持时返回的特征错误由上层判定后降级。
 /// 先试 `image[]`（OpenAI 官方与多数兼容实现），400/422 且像字段错误时再试 `image`，
 /// 两次都失败才算「不支持参考图」。字段名策略写进能力缓存，下次直接用对的那个。
-async fn call_image_edits(
+async fn call_image_edits_opts(
     cfg: &MediaCfg,
     prompt: &str,
     size: &str,
     files: &[String],
+    opts: &ImageOpts<'_>,
 ) -> Result<Vec<u8>, String> {
     let cached_field = crate::refimage::read_ref_field(cfg.id.as_str());
     let order: Vec<&str> = match cached_field.as_str() {
@@ -802,7 +846,7 @@ async fn call_image_edits(
     };
     let mut last_err = String::new();
     for (i, field) in order.iter().enumerate() {
-        match call_image_edits_field(cfg, prompt, size, files, field).await {
+        match call_image_edits_field(cfg, prompt, size, files, field, opts).await {
             Ok(b) => {
                 let _ = crate::refimage::write_ref_field(&cfg.id, field);
                 return Ok(b);
@@ -823,12 +867,35 @@ async fn call_image_edits(
     Err(last_err)
 }
 
+async fn extract_image_bytes(body: &Value) -> Result<Vec<u8>, String> {
+    let item = body
+        .get("data")
+        .and_then(|d| d.as_array())
+        .and_then(|a| a.first())
+        .cloned()
+        .ok_or_else(|| "参考图出图没有返回图像数据".to_string())?;
+    if let Some(b64) = item.get("b64_json").and_then(|v| v.as_str()) {
+        return base64::engine::general_purpose::STANDARD
+            .decode(b64.trim())
+            .map_err(|e| format!("base64 解码失败: {e}"));
+    }
+    if let Some(link) = item.get("url").and_then(|v| v.as_str()) {
+        let r = reqwest::Client::new().get(link).send().await.map_err(|e| format!("下载生成图失败: {e}"))?;
+        if !r.status().is_success() {
+            return Err(format!("下载生成图失败: HTTP {}", r.status()));
+        }
+        return Ok(r.bytes().await.map_err(|e| format!("读取图像失败: {e}"))?.to_vec());
+    }
+    Err("参考图出图返回体里既没有 b64_json 也没有 url".into())
+}
+
 async fn call_image_edits_field(
     cfg: &MediaCfg,
     prompt: &str,
     size: &str,
     files: &[String],
     field_name: &str,
+    opts: &ImageOpts<'_>,
 ) -> Result<Vec<u8>, String> {
     let base = cfg.base_url.trim().trim_end_matches('/');
     if base.is_empty() {
@@ -842,35 +909,52 @@ async fn call_image_edits_field(
         format!("{base}/v1/images/edits")
     };
 
-    let mut form = reqwest::multipart::Form::new()
-        .text("model", cfg.model.clone())
-        .text("prompt", prompt.to_string())
-        .text("size", size.to_string())
-        .text("n", "1")
-        .text("response_format", "b64_json");
-    let mut attached = 0usize;
-    for f in files.iter().take(3) {
-        let p = std::path::Path::new(f.trim());
-        if !p.exists() {
-            continue;
+    let build_form = |with_opts: bool, limit: usize| -> (reqwest::multipart::Form, usize) {
+        let mut form = reqwest::multipart::Form::new()
+            .text("model", cfg.model.clone())
+            .text("prompt", prompt.to_string())
+            .text("size", size.to_string())
+            .text("n", "1")
+            .text("response_format", "b64_json");
+        if with_opts {
+            if !opts.quality.trim().is_empty() {
+                form = form.text("quality", quality_param_of(opts.quality, false));
+            }
+            if !opts.negative_prompt.trim().is_empty() {
+                form = form.text("negative_prompt", opts.negative_prompt.to_string());
+            }
         }
-        let bytes = std::fs::read(p).map_err(|e| format!("读取参考图失败：{e}"))?;
-        let name = p
-            .file_name()
-            .and_then(|x| x.to_str())
-            .unwrap_or("ref.jpg")
-            .to_string();
-        // 字段名由外层决定（image[] / image 两种兼容写法）
-        let field_owned = field_name.to_string();
-        form = form.part(
-            field_owned,
-            reqwest::multipart::Part::bytes(bytes)
+        let mut attached = 0usize;
+        for f in files.iter().take(limit) {
+            let p = std::path::Path::new(f.trim());
+            if !p.exists() {
+                continue;
+            }
+            let bytes = match std::fs::read(p) {
+                Ok(b) => b,
+                Err(_) => continue,
+            };
+            let name = p
+                .file_name()
+                .and_then(|x| x.to_str())
+                .unwrap_or("ref.jpg")
+                .to_string();
+            let field_owned = field_name.to_string();
+            match reqwest::multipart::Part::bytes(bytes)
                 .file_name(name)
                 .mime_str("image/jpeg")
-                .map_err(|e| format!("构造参考图分片失败：{e}"))?,
-        );
-        attached += 1;
-    }
+            {
+                Ok(part) => {
+                    form = form.part(field_owned, part);
+                    attached += 1;
+                }
+                Err(_) => continue,
+            }
+        }
+        (form, attached)
+    };
+    let limit = opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(1);
+    let (form, attached) = build_form(true, limit);
     if attached == 0 {
         return Err("参考图文件都不存在，无法走参考图路径".into());
     }
@@ -882,7 +966,7 @@ async fn call_image_edits_field(
             cfg.model,
             size,
             attached,
-            files.iter().take(3).collect::<Vec<_>>(),
+            files.iter().take(opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(1)).collect::<Vec<_>>(),
             if cfg.api_key.is_empty() { "none" } else { "bearer(***)" }
         );
     }
@@ -915,11 +999,33 @@ async fn call_image_edits_field(
             .and_then(|e| e.get("message"))
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        return Err(format!(
+        let err = format!(
             "参考图出图被拒（HTTP {status}{}）：{}",
             if msg.is_empty() { String::new() } else { format!(" · {msg}") },
             unsupported_hint(status.as_u16())
-        ));
+        );
+        if looks_like_optional_field_error(&err)
+            && (!opts.negative_prompt.trim().is_empty() || !opts.quality.trim().is_empty())
+        {
+            opts.note("通道不支持负向提示词/质量字段，已忽略可选字段重试");
+            let (plain_form, _) = build_form(false, limit);
+            let mut req2 = client.post(&url).multipart(plain_form);
+            if !cfg.api_key.is_empty() {
+                req2 = req2.bearer_auth(&cfg.api_key);
+            }
+            if let Ok(resp2) = client.send(req2).await {
+                let st2 = resp2.status();
+                if let Ok(body2) = resp2.json().await {
+                    if st2.is_success() {
+                        return extract_image_bytes(&body2).await;
+                    }
+                    if let Some(d) = body2.get("error").and_then(|e| e.get("message")).and_then(|v| v.as_str()) {
+                        return Err(format!("参考图出图被拒（HTTP {st2}）：{d}"));
+                    }
+                }
+            }
+        }
+        return Err(err);
     }
     let item = body
         .get("data")
@@ -1109,12 +1215,13 @@ async fn try_ref_step(
     size: &str,
     files: &[String],
     generations: bool,
+    opts: &ImageOpts<'_>,
 ) -> Result<(Vec<u8>, &'static str), String> {
     if generations {
-        let b = call_image_generations_with_refs(cfg, prompt, size, files).await?;
+        let b = call_image_generations_with_refs_opts(cfg, prompt, size, files, opts).await?;
         Ok((b, "generations"))
     } else {
-        let b = call_image_edits(cfg, prompt, size, files).await?;
+        let b = call_image_edits_opts(cfg, prompt, size, files, opts).await?;
         Ok((b, "edits"))
     }
 }
@@ -1130,24 +1237,51 @@ async fn generate_with_refs(
     files: &[String],
     prefer: &str,
 ) -> RefOutcome {
-    let mut order = [false, true];
-    if prefer == "generations" {
-        order = [true, false];
-    }
-    let mut notes: Vec<String> = Vec::new();
-    for generations in order {
-        match try_ref_step(cfg, prompt, size, files, generations).await {
-            Ok((b, mode)) => return RefOutcome::Ok(b, mode),
-            Err(e) => {
-                if is_hard_network_error(&e) && !looks_like_unsupported_ref(&e) {
-                    return RefOutcome::Failed(e);
+    generate_with_refs_opts(cfg, prompt, size, files, prefer, &ImageOpts::plain()).await
+}
+
+async fn generate_with_refs_opts(
+    cfg: &MediaCfg,
+    prompt: &str,
+    size: &str,
+    files: &[String],
+    prefer: &str,
+    opts: &ImageOpts<'_>,
+) -> RefOutcome {
+    let mut limit = opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(1);
+    loop {
+        let mut order = [false, true];
+        if prefer == "generations" {
+            order = [true, false];
+        }
+        let mut notes: Vec<String> = Vec::new();
+        let mut count_err = String::new();
+        for generations in order {
+            match try_ref_step(cfg, prompt, size, files, generations, opts).await {
+                Ok((b, mode)) => return RefOutcome::Ok(b, mode),
+                Err(e) => {
+                    if is_hard_network_error(&e) && !looks_like_unsupported_ref(&e) {
+                        return RefOutcome::Failed(e);
+                    }
+                    if looks_like_ref_count_error(&e) {
+                        count_err = e.clone();
+                    }
+                    let tag = if generations { "generations" } else { "edits" };
+                    notes.push(format!("{tag}：{e}"));
                 }
-                let tag = if generations { "generations" } else { "edits" };
-                notes.push(format!("{tag}：{e}"));
             }
         }
+        if !count_err.is_empty() && limit > 1 {
+            let next = if limit > 3 { 3 } else { 1 };
+            opts.note(format!(
+                "通道一次最多接受 {next} 张参考图（原 {limit} 张），已自动降级；可在设置里查看通道能力"
+            ));
+            opts.max_refs.store(next, std::sync::atomic::Ordering::Relaxed);
+            limit = next;
+            continue;
+        }
+        return RefOutcome::Unsupported(notes.join("；"));
     }
-    RefOutcome::Unsupported(notes.join("；"))
 }
 
 /// 参考图出图（第二级）：OpenAI 兼容 `POST {base}/images/generations`，
@@ -1159,13 +1293,23 @@ async fn call_image_generations_with_refs(
     size: &str,
     files: &[String],
 ) -> Result<Vec<u8>, String> {
+    call_image_generations_with_refs_opts(cfg, prompt, size, files, &ImageOpts::plain()).await
+}
+
+async fn call_image_generations_with_refs_opts(
+    cfg: &MediaCfg,
+    prompt: &str,
+    size: &str,
+    files: &[String],
+    opts: &ImageOpts<'_>,
+) -> Result<Vec<u8>, String> {
     if is_teleai_image(cfg) {
         // 星辰走异步 multimodal 协议，images/generations 不是它的入口；
         // 官方参考图字段名未核对，不猜着传。
         return Err("电信 Xing-Image 走异步 multimodal 协议，generations 不是它的入口".into());
     }
     let mut uris: Vec<String> = Vec::new();
-    for f in files.iter().take(3) {
+    for f in files.iter().take(opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(1)) {
         if let Some(u) = image_file_to_data_uri(f) {
             uris.push(u);
         }
@@ -1181,17 +1325,23 @@ async fn call_image_generations_with_refs(
     let shapes = ["extra_body", "image"];
     let mut last_err = String::new();
     for (i, shape) in shapes.iter().enumerate() {
-        let mut body = json!({
+        let mut req_body = json!({
             "model": cfg.model,
             "prompt": prompt,
             "n": 1,
             "size": size,
             "response_format": "b64_json",
         });
+        if !opts.quality.trim().is_empty() {
+            req_body["quality"] = json!(quality_param_of(opts.quality, false));
+        }
+        if !opts.negative_prompt.trim().is_empty() {
+            req_body["negative_prompt"] = json!(opts.negative_prompt);
+        }
         if *shape == "extra_body" {
-            body["extra_body"] = json!({ "image": uris });
+            req_body["extra_body"] = json!({ "image": uris });
         } else {
-            body["image"] = json!(uris);
+            req_body["image"] = json!(uris);
         }
         if std::env::var("F2_LOG_REQ").is_ok() {
             eprintln!(
@@ -1203,7 +1353,7 @@ async fn call_image_generations_with_refs(
                 if cfg.api_key.is_empty() { "none" } else { "bearer(***)" }
             );
         }
-        let mut req = client.post(&url).json(&body);
+        let mut req = client.post(&url).json(&req_body);
         if !cfg.api_key.is_empty() {
             req = req.bearer_auth(&cfg.api_key);
         }
@@ -1239,6 +1389,30 @@ async fn call_image_generations_with_refs(
                 if msg.is_empty() { String::new() } else { format!(" · {msg}") },
                 generations_hint(status.as_u16())
             );
+            if looks_like_optional_field_error(&last_err)
+                && (!opts.negative_prompt.trim().is_empty() || !opts.quality.trim().is_empty())
+            {
+                opts.note("通道不支持负向提示词/质量字段，已忽略可选字段重试");
+                let mut plain = req_body.clone();
+                plain.as_object_mut().map(|m| {
+                    m.remove("negative_prompt");
+                    m.remove("quality");
+                });
+                let mut req2 = client.post(&url).json(&plain);
+                if !cfg.api_key.is_empty() {
+                    req2 = req2.bearer_auth(&cfg.api_key);
+                }
+                let r2 = req2.send().await;
+                if let Ok(resp2) = r2 {
+                    let st2 = resp2.status();
+                    if let Ok(b2) = resp2.json::<Value>().await {
+                        if st2.is_success() {
+                            return extract_image_bytes(&b2).await;
+                        }
+                        last_err = format!("参考图 generations 被拒（HTTP {st2}）：{b2}");
+                    }
+                }
+            }
             let retry = matches!(status.as_u16(), 400 | 422) && i + 1 < shapes.len();
             if retry {
                 continue;
@@ -1297,8 +1471,17 @@ fn looks_like_unsupported_ref(err: &str) -> bool {
 
 /// 统一调用图像通道，返回图片字节。
 async fn call_image_api(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<u8>, String> {
+    call_image_api_opts(cfg, prompt, size, &ImageOpts::plain()).await
+}
+
+async fn call_image_api_opts(
+    cfg: &MediaCfg,
+    prompt: &str,
+    size: &str,
+    opts: &ImageOpts<'_>,
+) -> Result<Vec<u8>, String> {
     if is_teleai_image(cfg) {
-        return teleai_image_generate(cfg, prompt, size).await;
+        return teleai_image_generate_opts(cfg, prompt, size, opts).await;
     }
     let url = images_url(&cfg.base_url);
     if url.is_empty() {
@@ -1316,13 +1499,20 @@ async fn call_image_api(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<
             if cfg.api_key.is_empty() { "none" } else { "bearer(***)" }
         );
     }
-    let mut req = client.post(&url).json(&json!({
+    let mut req_body = json!({
         "model": cfg.model,
         "prompt": prompt,
         "n": 1,
         "size": size,
         "response_format": "b64_json",
-    }));
+    });
+    if !opts.quality.trim().is_empty() {
+        req_body["quality"] = json!(quality_param_of(opts.quality, false));
+    }
+    if !opts.negative_prompt.trim().is_empty() {
+        req_body["negative_prompt"] = json!(opts.negative_prompt);
+    }
+    let mut req = client.post(&url).json(&req_body);
     if !cfg.api_key.is_empty() {
         req = req.bearer_auth(&cfg.api_key);
     }
@@ -1348,10 +1538,34 @@ async fn call_image_api(cfg: &MediaCfg, prompt: &str, size: &str) -> Result<Vec<
             .and_then(|e| e.get("message"))
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        return Err(format!(
+        let err = format!(
             "通道返回 HTTP {status}{}",
             if msg.is_empty() { String::new() } else { format!(" · {msg}") }
-        ));
+        );
+        if looks_like_optional_field_error(&err)
+            && (!opts.negative_prompt.trim().is_empty() || !opts.quality.trim().is_empty())
+        {
+            opts.note("通道不支持负向提示词/质量字段，已忽略可选字段重试");
+            let mut plain = req_body.clone();
+            plain.as_object_mut().map(|m| {
+                m.remove("negative_prompt");
+                m.remove("quality");
+            });
+            let mut req2 = client.post(&url).json(&plain);
+            if !cfg.api_key.is_empty() {
+                req2 = req2.bearer_auth(&cfg.api_key);
+            }
+            if let Ok(resp2) = client.send(req2).await {
+                let st2 = resp2.status();
+                if let Ok(b2) = resp2.json::<Value>().await {
+                    if st2.is_success() {
+                        return extract_image_bytes(&b2).await;
+                    }
+                    return Err(format!("通道返回 HTTP {st2}：{b2}"));
+                }
+            }
+        }
+        return Err(err);
     }
 
     let item = body
@@ -1453,6 +1667,158 @@ pub(crate) fn sheet_view_prompt(style: &str, anchor: &str, prompt: &str, key: &s
         SHEET_OUTFIT_LOCK.to_string()
     });
     parts.join("，")
+}
+
+/// 分段角色设计提示词 → 出图最终提示词（不逗号乱串）：画风 + 分段正文 + 一致性锁句。
+pub(crate) fn segmented_sheet_prompt(style: &str, anchor: &str, prompt: &str, key: &str) -> String {
+    let p = prompt.trim();
+    if !p.contains('【') && !p.contains('[') {
+        return sheet_view_prompt(style, anchor, p, key);
+    }
+    let mut blocks: Vec<String> = Vec::new();
+    let style = style.trim();
+    if !style.is_empty() && !p.contains(style) {
+        blocks.push(style.to_string());
+    }
+    // 分段分支在模板标题行之后、正文段落之前前置 canonical sheet_prompt 锚点，
+    // 避免换视角时丢失人物造型基准（顺序：标题行 → 锚点 → 【面部特写】…）
+    let anchor = anchor.trim();
+    if !anchor.is_empty() && !p.contains(anchor) {
+        if let Some((first, rest)) = p.split_once('\n') {
+            blocks.push(format!("{}\n{}", first.trim(), anchor));
+            blocks.push(rest.trim_start().to_string());
+        } else {
+            blocks.push(anchor.to_string());
+            blocks.push(p.to_string());
+        }
+    } else {
+        blocks.push(p.to_string());
+    }
+    if key != "front" {
+        blocks.push("同一个人物、同套服装与配色，以正面视角为基准，只改变观察角度".to_string());
+    }
+    blocks.push(if is_closeup_view(key) {
+        SHEET_CLOSEUP_LOCK.to_string()
+    } else {
+        SHEET_OUTFIT_LOCK.to_string()
+    });
+    blocks.join("\n")
+}
+
+/// 角色页「图片生成设置」的透传参数：负向提示词、质量、参考图上限与降级说明。
+pub(crate) struct ImageOpts<'a> {
+    pub(crate) negative_prompt: &'a str,
+    pub(crate) quality: &'a str,
+    pub(crate) max_refs: std::sync::atomic::AtomicUsize,
+    pub(crate) notes: std::sync::Mutex<Vec<String>>,
+}
+
+impl<'a> ImageOpts<'a> {
+    pub(crate) fn plain() -> Self {
+        Self {
+            negative_prompt: "",
+            quality: "",
+            max_refs: std::sync::atomic::AtomicUsize::new(MAX_IMAGE_REFS),
+            notes: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+    fn note(&self, s: impl Into<String>) {
+        self.notes.lock().unwrap_or_else(|e| e.into_inner()).push(s.into());
+    }
+    fn take_notes(&self) -> Vec<String> {
+        self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// 参考图上限：默认 16；通道能力缓存记录较低值时按缓存降级。
+pub(crate) const MAX_IMAGE_REFS: usize = 16;
+
+pub(crate) fn read_ref_cap(store: &Db, provider_id: &str, model: &str) -> (usize, String) {
+    let Ok(conn) = store.0.lock() else { return (MAX_IMAGE_REFS, String::new()) };
+    let Ok(row) = db::get_by_id(&conn, "provider_config", provider_id) else {
+        return (MAX_IMAGE_REFS, String::new());
+    };
+    let raw = row.get("capabilities").and_then(|v| v.as_str()).unwrap_or("");
+    let Ok(v) = serde_json::from_str::<Value>(raw) else { return (MAX_IMAGE_REFS, String::new()) };
+    let recorded = v.get("model").and_then(|x| x.as_str()).unwrap_or("").trim();
+    if !recorded.is_empty() && recorded != model.trim() {
+        return (MAX_IMAGE_REFS, String::new());
+    }
+    let mut note = String::new();
+    let mut limit = MAX_IMAGE_REFS;
+    if v.get("image_ref").and_then(|x| x.as_str()) == Some("none") {
+        limit = 0;
+        note = "通道不支持参考图，已自动降级为纯文生图".to_string();
+    } else if let Some(n) = v.get("image_ref_max").and_then(|x| x.as_u64()) {
+        // <=0 视为未知能力，与前端 refLimitOf 口径一致（默认 16）；>0 才按上限降级
+        if n > 0 && (n as usize) < MAX_IMAGE_REFS {
+            limit = n as usize;
+            note = format!("通道单张最多支持 {limit} 张参考图，已自动降级");
+        }
+    }
+    (limit, note)
+}
+
+pub(crate) fn write_ref_cap_max(store: &Db, provider_id: &str, model: &str, limit: usize, note: &str) {
+    let Ok(conn) = store.0.lock() else { return };
+    let Ok(row) = db::get_by_id(&conn, "provider_config", provider_id) else { return };
+    let raw = row.get("capabilities").and_then(|v| v.as_str()).unwrap_or("");
+    let mut caps = serde_json::from_str::<Value>(raw).unwrap_or_else(|_| json!({}));
+    if !caps.is_object() {
+        caps = json!({});
+    }
+    caps["image_ref_max"] = json!(limit);
+    caps["model"] = json!(model);
+    caps["note"] = json!(note);
+    if let Err(e) = db::upsert(&conn, "provider_config", &json!({ "id": provider_id, "capabilities": caps.to_string() })) {
+        crate::storage::log_line(&format!("写参考图能力上限失败：{e}"));
+    }
+}
+
+/// 比例 + 质量 → 真实 size 参数（与前端 imageSettings.ts 的 SIZE_TABLE 逐格一致），不再写死 1024x1536。
+pub(crate) fn image_size_from_ratio(ratio: Option<&str>, quality: &str) -> String {
+    let base = match std::string::String::from(ratio.unwrap_or("")).trim() {
+        "16:9" => (1280i32, 720i32),
+        "1:1" => (1024, 1024),
+        "4:3" => (1152, 864),
+        "3:4" => (864, 1152),
+        "21:9" => (1344, 576),
+        _ => (720, 1280),
+    };
+    let scale = match quality.trim().to_ascii_lowercase().as_str() {
+        "2k" => 2,
+        "4k" => 3,
+        _ => 1,
+    };
+    format!("{}x{}", base.0 * scale, base.1 * scale)
+}
+
+/// 质量 → 通道 quality 参数；电信 Xing-Image 用 standard/highres，OpenAI 风格用 medium/high。
+pub(crate) fn quality_param_of(quality: &str, teleai: bool) -> &'static str {
+    let q = quality.trim().to_ascii_lowercase();
+    if teleai {
+        if q == "1k" || q == "standard" { "standard" } else { "highres" }
+    } else if q == "1k" || q == "medium" {
+        "medium"
+    } else {
+        "high"
+    }
+}
+
+/// 通道是否明确拒绝某个可选字段（负向提示词 / 质量）；命中则去掉可选字段重试并记降级说明。
+fn looks_like_optional_field_error(err: &str) -> bool {
+    let e = err.to_lowercase();
+    ["unknown field", "unknown parameter", "invalid field", "unexpected field", "unsupported parameter", "not supported"]
+        .iter()
+        .any(|k| e.contains(k))
+}
+
+/// 通道是否明确拒绝「参考图张数过多」；命中则按 3 → 1 降级。
+fn looks_like_ref_count_error(err: &str) -> bool {
+    let e = err.to_lowercase();
+    ["too many image", "too many images", "max images", "maximum images", "image count", "最多", "张数"]
+        .iter()
+        .any(|k| e.contains(k))
 }
 
 /// P6-2 合成过滤（纯函数）：草案静帧不参与合成；已经有视频的镜头不受静帧草案标记影响。
@@ -4389,6 +4755,11 @@ pub async fn asset_image_generate(
     provider_id: Option<String>,
     // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
     model_override: Option<String>,
+    // 角色页「图片生成设置」：负向提示词 / 质量 / 比例 / 多张参考图（最多 16）
+    negative_prompt: Option<String>,
+    quality: Option<String>,
+    ratio: Option<String>,
+    ref_paths: Option<Value>,
 ) -> Result<Value, String> {
     let t = table.trim().to_string();
     if !matches!(t.as_str(), "character" | "prop" | "location") {
@@ -4406,16 +4777,20 @@ pub async fn asset_image_generate(
         "model_override": model_override.clone(),
         "prompt": prompt.clone(),
         "size": size.clone(),
+        "quality": quality.clone(),
+        "ratio": ratio.clone(),
+        "negative_prompt": negative_prompt.clone(),
+        "ref_paths": ref_paths.clone(),
     });
-    // G-17 缺项即阻断：角色造型 6 项必填不齐时不允许出图（在落任务前拦，避免留下失败任务与费用）
+    // §3.77：门槛简化为「有 sheet_prompt / appearance 锚点或显式 prompt 即可」，不再用 look_json 六项挡住出图
     if t == "character" {
         let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
         let row = db::get_by_id(&conn, t.as_str(), &aid)?;
-        if !row.is_null() {
-            let gaps = crate::look::row_gaps(&row);
-            if !gaps.is_empty() {
-                return Err(crate::look::gate_message(&gaps));
-            }
+        if !row.is_null()
+            && crate::look::canonical_anchor(&row).is_empty()
+            && prompt.as_deref().unwrap_or("").trim().is_empty()
+        {
+            return Err("角色提示词为空：先在角色页填写并保存提示词再生图".into());
         }
     }
     let __task_row = crate::task::begin(state.inner(), "image", None, None, None, &request)?;
@@ -4480,44 +4855,65 @@ pub async fn asset_image_generate(
         provider_id.as_deref(),
         model_override.as_deref(),
     )?;
-    let size_arg = size.unwrap_or_else(|| "1024x1024".to_string());
+    let quality = quality.unwrap_or_default();
+    let size_arg = size.unwrap_or_else(|| image_size_from_ratio(ratio.as_deref(), &quality));
+    let (cap_limit, cap_note) = read_ref_cap(&state, &cfg.id, &cfg.model);
+    let opts = ImageOpts {
+        negative_prompt: negative_prompt.as_deref().unwrap_or("").trim(),
+        quality: quality.trim(),
+        max_refs: std::sync::atomic::AtomicUsize::new(cap_limit),
+        notes: std::sync::Mutex::new(if cap_note.is_empty() { Vec::new() } else { vec![cap_note] }),
+    };
 
-    // ---- 参考图链路（与镜头出图同一套判定）----
-    // 有基准图 + 通道支持 → 走 /v1/images/edits（图给身份，文字只管补充）；否则纯文生图
+    // ---- 参考图链路：基准图 + 用户附加的 0-16 张参考图 ----
+    fn push_unique_ref(list: &mut Vec<String>, line: &str) {
+        let s = line.trim();
+        if !s.is_empty() && Path::new(s).exists() && !list.iter().any(|x| x == s) {
+            list.push(s.to_string());
+        }
+    }
     let mut ref_files: Vec<String> = Vec::new();
-    if !base_ref.is_empty() && std::path::Path::new(&base_ref).exists() {
-        ref_files.push(base_ref.clone());
+    push_unique_ref(&mut ref_files, &base_ref);
+    if let Some(Value::Array(list)) = ref_paths.as_ref() {
+        for x in list {
+            push_unique_ref(&mut ref_files, x.as_str().unwrap_or(""));
+        }
     }
     if ref_files.is_empty() {
         // 没有参考图基准时退回最近一张参考图（ref_images 是换行分隔的历史列表）
         for line in old_refs.split(['\n', ';']).map(|x| x.trim()).filter(|x| !x.is_empty()).rev() {
-            if std::path::Path::new(line).exists() {
-                ref_files.push(line.to_string());
+            if Path::new(line).exists() {
+                push_unique_ref(&mut ref_files, line);
                 break;
             }
         }
     }
+    ref_files.truncate(opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(1));
     let (cap_ok, _cap_note) = crate::refimage::read_capability_for(&state, &cfg.id, &cfg.model);
     let will_use_ref = !ref_files.is_empty() && cap_ok && cfg.id != "fake";
     let mut reference_used = false;
     let mut reference_mode = "text_only".to_string();
     let bytes = if will_use_ref {
-        match generate_with_refs(&cfg, &final_prompt, &size_arg, &ref_files, _cap_note.as_str()).await {
+        match generate_with_refs_opts(&cfg, &final_prompt, &size_arg, &ref_files, _cap_note.as_str(), &opts).await {
             RefOutcome::Ok(b, mode) => {
                 reference_used = true;
                 reference_mode = mode.to_string();
+                if opts.max_refs.load(std::sync::atomic::Ordering::Relaxed) < cap_limit {
+                    write_ref_cap_max(&state, &cfg.id, &cfg.model, opts.max_refs.load(std::sync::atomic::Ordering::Relaxed), "参考图张数自动降级");
+                }
                 b
             }
             RefOutcome::Unsupported(note) => {
                 // 通道不吃参考图：记下事实并退回纯文字，一致性靠已前置的锚点
                 crate::storage::log_line(&format!("资产出图参考图不受支持（{t}/{name}）：{note}"));
                 let _ = crate::refimage::write_capability_for(&state, &cfg.id, &cfg.model, "none", &note);
-                call_image_api(&cfg, &final_prompt, &size_arg).await?
+                opts.note("通道不支持参考图，已降级为纯文生图");
+                call_image_api_opts(&cfg, &final_prompt, &size_arg, &opts).await?
             }
             RefOutcome::Failed(e) => return Err(e),
         }
     } else {
-        call_image_api(&cfg, &final_prompt, &size_arg).await?
+        call_image_api_opts(&cfg, &final_prompt, &size_arg, &opts).await?
     };
 
     let dir = data_dir(&app)?.join("assets").join("refs");
@@ -4585,6 +4981,13 @@ pub async fn asset_image_generate(
         "reference_used": reference_used,
         "reference_mode": reference_mode,
         "reference_from": ref_files.first().cloned().unwrap_or_default(),
+        "ref_count": ref_files.len(),
+        "ref_limit": opts.max_refs.load(std::sync::atomic::Ordering::Relaxed),
+        "size": size_arg,
+        "quality": quality,
+        "ratio": ratio,
+        "negative_prompt": opts.negative_prompt,
+        "downgrade": opts.take_notes(),
         "record": updated,
     }))
     }.await;
@@ -4623,6 +5026,11 @@ pub async fn asset_sheet_generate(
     provider_id: Option<String>,
     // 模型粒度覆盖：非空时覆盖通道行 model（空/空白回落通道默认）
     model_override: Option<String>,
+    // 角色页「图片生成设置」：负向提示词 / 质量 / 比例 / 多张参考图（最多 16）
+    negative_prompt: Option<String>,
+    quality: Option<String>,
+    ratio: Option<String>,
+    ref_paths: Option<Value>,
 ) -> Result<Value, String> {
     let t = table.trim().to_string();
     if !matches!(t.as_str(), "character" | "prop" | "location") {
@@ -4636,12 +5044,9 @@ pub async fn asset_sheet_generate(
         if row.is_null() {
             return Err("资产不存在，可能已被删除".into());
         }
-        // G-17 缺项即阻断：角色造型 6 项必填不齐时不得出定妆/多视角（在落任务前拦）
-        if t == "character" {
-            let gaps = crate::look::row_gaps(&row);
-            if !gaps.is_empty() {
-                return Err(crate::look::gate_message(&gaps));
-            }
+        // §3.77：门槛简化为「有 sheet_prompt / appearance 锚点即可」，look_json 六项不再挡住出图
+        if t == "character" && crate::look::canonical_anchor(&row).is_empty() {
+            return Err("角色提示词为空：先在角色页填写并保存提示词再生图".into());
         }
         let name = row.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         // G-17 唯一事实源：同一角色跨集/跨视角都取同一段造型锚点
@@ -4689,7 +5094,22 @@ pub async fn asset_sheet_generate(
         provider_id.as_deref(),
         model_override.as_deref(),
     )?;
-    let size_arg = size.unwrap_or_else(|| "1024x1536".to_string());
+    let quality = quality.unwrap_or_default();
+    let size_arg = size.unwrap_or_else(|| image_size_from_ratio(ratio.as_deref(), &quality));
+    let (cap_limit, cap_note) = read_ref_cap(&state, &cfg.id, &cfg.model);
+    let opts = ImageOpts {
+        negative_prompt: negative_prompt.as_deref().unwrap_or("").trim(),
+        quality: quality.trim(),
+        max_refs: std::sync::atomic::AtomicUsize::new(cap_limit),
+        notes: std::sync::Mutex::new(if cap_note.is_empty() { Vec::new() } else { vec![cap_note] }),
+    };
+    let extra_refs: Vec<String> = match ref_paths.as_ref() {
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+            .collect(),
+        _ => Vec::new(),
+    };
     let dir = data_dir(&app)?.join("assets").join("refs");
     fs::create_dir_all(&dir).map_err(|e| format!("创建参考图目录失败: {e}"))?;
 
@@ -4743,16 +5163,26 @@ pub async fn asset_sheet_generate(
             continue;
         }
         // 画风 + 锚点 + 视角提示词 + G-17 服装完整锁（全身视角）/ 细节一致锁（特写视角）
+        // 分段角色设计提示词按段落换行组装，不逗号乱串；普通单句提示词沿用原拼法。
         let is_front = key == "front";
-        let final_prompt = sheet_view_prompt(&style, &anchor, &prompt, &key);
-        // 这一视角能用参考图吗：正面自己不需要；其它视角拿 base_ref（正面/参考图）
-        let ref_for_this: Option<String> = if is_front {
-            None
-        } else {
-            base_ref.clone().filter(|p| Path::new(p.as_str()).exists())
-        };
-        let ref_from = ref_for_this
-            .as_ref()
+        let final_prompt = segmented_sheet_prompt(&style, &anchor, &prompt, &key);
+        // 参考图：正面先送用户附加的 0-16 张；其它视角再前置基准图，总数按通道能力降级。
+        let mut ref_files: Vec<String> = Vec::new();
+        if !is_front {
+            if let Some(b) = base_ref.as_deref() {
+                if Path::new(b).exists() {
+                    ref_files.push(b.to_string());
+                }
+            }
+        }
+        for p in &extra_refs {
+            if Path::new(p).exists() && !ref_files.iter().any(|x| x == p) {
+                ref_files.push(p.clone());
+            }
+        }
+        ref_files.truncate(opts.max_refs.load(std::sync::atomic::Ordering::Relaxed).max(0));
+        let ref_from = ref_files
+            .first()
             .and_then(|p| Path::new(p.as_str()).file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_default();
         let mut ref_mode = "text_only".to_string();
@@ -4766,6 +5196,11 @@ pub async fn asset_sheet_generate(
             "view": key.clone(),
             "prompt": final_prompt.clone(),
             "size": size_arg.clone(),
+            "quality": opts.quality,
+            "ratio": ratio,
+            "negative_prompt": opts.negative_prompt,
+            "ref_count": ref_files.len(),
+            "ref_paths": json!(ref_files),
         });
         let task_row = match crate::task::begin(state.inner(), "image", None, None, None, &req) {
             Ok(id) => Some(id),
@@ -4778,12 +5213,15 @@ pub async fn asset_sheet_generate(
 
         let per: Result<Value, String> = async {
             // 有基准且有参考图能力 → 走 /images/edits（真正锁长相）；否则纯文生图兜底
-            let bytes = match ref_for_this.as_deref() {
-                Some(base) if cap_ok => {
+            let bytes = match (!ref_files.is_empty(), cap_ok) {
+                (true, true) => {
                     // 三级：同一个视角按 edits → generations+image → 纯文字 依次退
-                    match generate_with_refs(&cfg, &final_prompt, &size_arg, &[base.to_string()], _cap_mode.as_str()).await {
+                    match generate_with_refs_opts(&cfg, &final_prompt, &size_arg, &ref_files, _cap_mode.as_str(), &opts).await {
                         RefOutcome::Ok(b, mode) => {
                             ref_mode = mode.to_string();
+                            if opts.max_refs.load(std::sync::atomic::Ordering::Relaxed) < cap_limit {
+                                write_ref_cap_max(&state, &cfg.id, &cfg.model, opts.max_refs.load(std::sync::atomic::Ordering::Relaxed), "参考图张数自动降级");
+                            }
                             b
                         }
                         RefOutcome::Unsupported(note) => {
@@ -4795,21 +5233,22 @@ pub async fn asset_sheet_generate(
                                 "none",
                                 &note,
                             );
+                            opts.note("通道不支持参考图，已降级为纯文生图");
                             crate::storage::log_line(&format!(
                                 "视角出图参考图降级（通道 {} 不支持参考图，后续视角不再试）：{note}",
                                 cfg.name
                             ));
-                            call_image_api(&cfg, &final_prompt, &size_arg).await?
+                            call_image_api_opts(&cfg, &final_prompt, &size_arg, &opts).await?
                         }
                         RefOutcome::Failed(e) => {
                             crate::storage::log_line(&format!(
                                 "视角出图参考图失败，本次改用纯文生图（能力缓存不变）：{e}"
                             ));
-                            call_image_api(&cfg, &final_prompt, &size_arg).await?
+                            call_image_api_opts(&cfg, &final_prompt, &size_arg, &opts).await?
                         }
                     }
                 }
-                _ => call_image_api(&cfg, &final_prompt, &size_arg).await?,
+                _ => call_image_api_opts(&cfg, &final_prompt, &size_arg, &opts).await?,
             };
             let ext = sniff_image_ext(&bytes);
             let file = dir.join(format!(
@@ -4974,6 +5413,11 @@ pub async fn asset_sheet_generate(
         "ref_images": merged_refs,
         "error": last_err,
         "size": size_arg,
+        "quality": opts.quality,
+        "ratio": ratio,
+        "negative_prompt": opts.negative_prompt,
+        "ref_limit": opts.max_refs.load(std::sync::atomic::Ordering::Relaxed),
+        "downgrade": opts.take_notes(),
         "provider": cfg.name,
         "record": updated,
     }))
@@ -5024,6 +5468,195 @@ fn teleai_task_url(base: &str, task_id: &str) -> String {
 fn is_teleai_video_ref(cfg: &MediaCfg) -> bool {
     let m = cfg.model.to_lowercase();
     m.contains("reference") || cfg.base_url.to_lowercase().contains("videogenreferencebl")
+}
+
+/// 通道勾选模型（models_json）：大小写不敏感去重；为空表示老配置（沿用行 model）
+fn checked_models_from_str(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(raw) {
+        for x in arr {
+            let Some(s) = x.as_str() else { continue };
+            let s = s.trim();
+            if s.is_empty() {
+                continue;
+            }
+            if !out.iter().any(|m| m.eq_ignore_ascii_case(s)) {
+                out.push(s.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn checked_models_of_row(row: &Value) -> Vec<String> {
+    checked_models_from_str(row.get("models_json").and_then(|v| v.as_str()).unwrap_or(""))
+}
+
+/// 该模型是否在该通道已勾选（models_json 为空的老配置按行 model 放行）
+fn row_model_checked(row: &Value, model: &str) -> bool {
+    let m = model.trim();
+    if m.is_empty() {
+        return false;
+    }
+    let checked = checked_models_of_row(row);
+    checked.is_empty() || checked.iter().any(|x| x.eq_ignore_ascii_case(m))
+}
+
+/// 首/尾帧/参考图文件存在、非空且可读（只做打开检查，不整文件读入，避免 UI 核对时重 IO）
+fn frame_file_readable(path: &str) -> bool {
+    let p = path.trim();
+    if p.is_empty() {
+        return false;
+    }
+    match fs::metadata(p) {
+        Ok(m) if m.len() > 0 => fs::File::open(p).is_ok(),
+        _ => false,
+    }
+}
+
+/// 该通道本次是否真的能把这张本地帧送进模型：
+/// - Reference：读得出文件即可（内联 Base64）；
+/// - 电信非 Reference（含 2.1）：需要文件可读，且通道配了合法 frame_public_base
+///   或 Base URL 是本机/局域网（可走回环代理）；否则真实请求会跳过该帧；
+/// - 通用通道：不送首/尾帧。
+fn frame_sendable_for_cfg(path: &str, cfg: &MediaCfg) -> bool {
+    if !frame_file_readable(path) {
+        return false;
+    }
+    if is_teleai_video_ref(cfg) {
+        return true;
+    }
+    if is_teleai(&cfg.base_url) {
+        return match crate::videoframe::frame_public_base(&cfg.extra) {
+            Ok(Some(_)) => true,
+            Ok(None) => crate::videoframe::base_is_local(&cfg.base_url),
+            Err(_) => false,
+        };
+    }
+    false
+}
+
+/// 视频通道当前生效模型：显式 override 优先；否则行 model（不在勾选里时回落第一项勾选模型）
+fn effective_model_of(row: &Value, model_override: Option<&str>) -> String {
+    if let Some(m) = norm_model_override(model_override) {
+        return m.to_string();
+    }
+    let raw = row
+        .get("model")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let checked = checked_models_of_row(row);
+    if checked.is_empty() {
+        return raw;
+    }
+    if let Some(hit) = checked.iter().find(|m| m.eq_ignore_ascii_case(&raw)) {
+        return hit.clone();
+    }
+    checked[0].clone()
+}
+
+/// 视频通道的输入参考能力声明（与前端 src/views/settings/modelCapabilities.ts 同口径）。
+/// UI 展示与真实请求的限制都以这一份为准，避免「界面说已配、实际没送」。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct VideoCaps {
+    pub reference_images: usize,
+    pub first_frame: bool,
+    pub last_frame: bool,
+    pub reference_video: bool,
+    pub ratio_916: bool,
+    pub deprecated: bool,
+}
+
+pub(crate) fn video_caps(cfg: &MediaCfg) -> VideoCaps {
+    if is_teleai_video_ref(cfg) {
+        VideoCaps {
+            reference_images: 6,
+            first_frame: true,
+            last_frame: true,
+            reference_video: false,
+            ratio_916: true,
+            deprecated: false,
+        }
+    } else if is_teleai(&cfg.base_url) {
+        VideoCaps {
+            reference_images: 0,
+            first_frame: true,
+            last_frame: true,
+            reference_video: false,
+            ratio_916: true,
+            deprecated: false,
+        }
+    } else {
+        VideoCaps {
+            reference_images: 0,
+            first_frame: false,
+            last_frame: false,
+            reference_video: false,
+            ratio_916: true,
+            deprecated: false,
+        }
+    }
+}
+
+/// 视频请求体的三条通道分支（唯一事实源）：ratio 来自项目配置，绝不写死 9:16。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VideoChannel {
+    /// 电信 Xing-Video2.0-Reference（input.media 裸 Base64 + return_mode=1）
+    TeleaiRef,
+    /// 电信 Xing-Video2.1（input.media 公网 URL / 本地代理）
+    Teleai,
+    /// 通用 OpenAI 风格 /videos/generations
+    Generic,
+}
+
+pub(crate) fn build_video_payload(
+    channel: VideoChannel,
+    model: &str,
+    prompt: String,
+    media: Vec<Value>,
+    duration_sec: f64,
+    ratio: &str,
+) -> Value {
+    let ratio = crate::videoframe::sanitize_ratio(ratio);
+    match channel {
+        VideoChannel::TeleaiRef => json!({
+            "model": model,
+            "input": { "prompt": prompt, "media": media },
+            "parameters": {
+                "resolution": "720P",
+                "ratio": ratio,
+                "duration": duration_sec,
+                "watermark": false
+            },
+            // 拉模式：不传 callback_url，结果靠轮询 /v1/tasks/{id}
+            "return_mode": 1
+        }),
+        VideoChannel::Teleai => {
+            let input = if media.is_empty() {
+                json!({ "prompt": prompt })
+            } else {
+                json!({ "prompt": prompt, "media": media })
+            };
+            json!({
+                "model": model,
+                "input": input,
+                "parameters": {
+                    "resolution": "720P",
+                    "ratio": ratio,
+                    "duration": duration_sec,
+                    "watermark": false
+                }
+            })
+        }
+        VideoChannel::Generic => json!({
+            "model": model,
+            "prompt": prompt,
+            "duration": duration_sec.round() as i64,
+            "ratio": ratio,
+        }),
+    }
 }
 
 /// 一镜的参考图取材结果。UI 的参考条与真实请求共用同一份，避免「界面说 2 张、实际送 3 张」。
@@ -5189,40 +5822,130 @@ pub(crate) fn collect_video_refs(store: &Db, root: &Path, shot_id: &str) -> Vec<
 }
 
 /// 只读：这一镜会 / 已经送进模型的参考图清单。参考条与溯源面板都用它。
+/// 2027-01-01：按当前 (provider_id, model_override) 与 video_generate_core 共用 resolve_video_cfg，
+/// 并按通道能力声明计算真正会送进模型的参考，不再把「已配」冒充「已送」。
 #[tauri::command(rename_all = "snake_case")]
 pub async fn shot_video_refs(
     app: tauri::AppHandle,
     state: State<'_, Db>,
     shot_id: String,
+    provider_id: Option<String>,
+    model_override: Option<String>,
 ) -> Result<Value, String> {
     let sid = shot_id.trim().to_string();
     if sid.is_empty() {
         return Err("缺少镜头 id".into());
     }
-    // 先选通道（内部自行加锁，不能与下面的取材同时持锁）
-    let cfg = pick_video_cfg_in(state.inner(), None, None).ok();
     let root = data_dir(&app)?;
     let picks = collect_video_refs(state.inner(), &root, &sid);
-    let used = picks.iter().filter(|p| p.used).count();
+    let configured = picks.iter().filter(|p| p.used).count();
     // G-19：本地首/尾帧计划与真实请求同源（解析失败不影响参考图清单）
-    let frames = crate::videoframe::resolve_video_frames(state.inner(), &sid)
-        .map(|p| crate::videoframe::frame_plan_json(&p))
-        .unwrap_or(Value::Null);
+    let plan = crate::videoframe::resolve_video_frames(state.inner(), &sid).unwrap_or_default();
+    let has_ref_file = picks.iter().any(|p| p.used && frame_file_readable(&p.path));
+    let has_frames = plan.any();
+    let cfg_res = resolve_video_cfg(
+        state.inner(),
+        provider_id.as_deref(),
+        model_override.as_deref(),
+        has_ref_file || has_frames,
+    );
+    let cfg_err = cfg_res.as_ref().err().cloned().unwrap_or_default();
+    let cfg = cfg_res.as_ref().ok();
+    let caps = cfg.map(video_caps);
+    let teleai = cfg.map(|c| is_teleai(&c.base_url)).unwrap_or(false);
+    let ref_capable = cfg.map(is_teleai_video_ref).unwrap_or(false);
+    let plan_frames: Vec<&str> = [plan.first.as_ref(), plan.last.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|f| f.path.as_str())
+        .collect();
+    let frames_sent = match cfg {
+        Some(c) => plan_frames.iter().filter(|p| frame_sendable_for_cfg(p, c)).count(),
+        None => 0,
+    };
+    let skipped_frames = plan_frames.len().saturating_sub(frames_sent);
+    let ref_room = caps
+        .map(|c| c.reference_images)
+        .unwrap_or(0)
+        .saturating_sub(if ref_capable { frames_sent } else { 0 });
+    let mut sent_refs = 0usize;
+    let sent_flags: Vec<bool> = picks
+        .iter()
+        .map(|p| {
+            let sent = ref_capable && p.used && sent_refs < ref_room && frame_file_readable(&p.path);
+            if sent {
+                sent_refs += 1;
+            }
+            sent
+        })
+        .collect();
+    let used = frames_sent + sent_refs;
+    let note = if cfg.is_none() && !cfg_err.is_empty() {
+        cfg_err
+    } else if used > 0 {
+        let mut s = format!(
+            "本次将送 {} 张参考（首/尾帧 {} 张、资产参考图 {} 张，上限 {}）",
+            used,
+            frames_sent,
+            sent_refs,
+            caps.map(|c| c.reference_images).unwrap_or(0)
+        );
+        if skipped_frames > 0 {
+            s.push_str(&format!(
+                "；另有 {} 张首/尾帧不可读或当前通道送不了，未计入",
+                skipped_frames
+            ));
+        }
+        s
+    } else if configured > 0 {
+        format!(
+            "本次通道「{}」不支持参考图，已配的 {} 张参考不会送进模型，按纯文字生成；要一致性请选 Xing-Video2.0-Reference",
+            cfg.map(|c| c.model.as_str()).unwrap_or("未指定"),
+            configured
+        )
+    } else if !plan_frames.is_empty() {
+        if teleai && !ref_capable {
+            format!(
+                "本次通道「{}」只收公网 URL 首/尾帧且未配 frame_public_base（或本地帧不可读），首/尾帧未送，按纯文字生成；要一致性请选 Xing-Video2.0-Reference",
+                cfg.map(|c| c.model.as_str()).unwrap_or("未指定")
+            )
+        } else {
+            format!("首/尾帧文件不存在或不可读（{} 张），本次未送，按纯文字生成", plan_frames.len())
+        }
+    } else {
+        "本次没有可用参考，按纯文字生成".into()
+    };
     Ok(json!({
         "ok": true,
-        "mode": if used == 0 { "text_only" } else { "reference_images" },
-        "channel": cfg.as_ref().map(|c| c.name.clone()).unwrap_or_default(),
-        "model": cfg.as_ref().map(|c| c.model.clone()).unwrap_or_default(),
-        "ref_supported": cfg.as_ref().map(is_teleai_video_ref).unwrap_or(false),
-        "limit": 6,
+        "mode": if used > 0 { "reference_images" } else { "text_only" },
+        "ratio": crate::videoframe::shot_ratio(state.inner(), &sid)
+            .unwrap_or(crate::videoframe::DEFAULT_ASPECT_RATIO),
+        "channel": cfg.map(|c| c.name.clone()).unwrap_or_default(),
+        "model": cfg.map(|c| c.model.clone()).unwrap_or_default(),
+        "ref_supported": ref_capable,
+        "deprecated": caps.map(|c| c.deprecated).unwrap_or(false),
+        "limit": caps.map(|c| c.reference_images).unwrap_or(0),
+        "configured": configured,
         "used": used,
-        "frames": frames,
-        "refs": picks.iter().map(|p| json!({
+        "frames_sent": frames_sent,
+        "refs_sent": sent_refs,
+        "note": note,
+        "caps": caps.map(|c| json!({
+            "reference_images": c.reference_images,
+            "first_frame": c.first_frame,
+            "last_frame": c.last_frame,
+            "reference_video": c.reference_video,
+            "ratio_9_16": c.ratio_916,
+            "deprecated": c.deprecated,
+        })).unwrap_or(Value::Null),
+        "frames": crate::videoframe::frame_plan_json(&plan),
+        "refs": picks.iter().zip(sent_flags.iter()).map(|(p, sent)| json!({
             "path": p.path,
             "kind": p.kind,
             "label": p.label,
             "order": p.order,
             "used": p.used,
+            "sent": sent,
         })).collect::<Vec<_>>(),
     }))
 }
@@ -5339,48 +6062,105 @@ fn image_file_to_base64(path: &str) -> Option<String> {
     Some(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-/// 视频通道选择：显式指定就用它；否则优先挑「带参考能力」的通道（model 含 Reference）。
-///
-/// 这样用户新增一条 Reference 通道后，只要本镜有可用参考图就自动走一致性链路，
-/// 不需要改旧通道配置；没有参考图时仍回落原来的文生视频通道。
+/// 视频行是否支持资产参考图（Reference 通道：模型名含 reference 或 base_url 含 videogenreferencebl）
+fn video_row_refcapable(row: &Value, override_m: Option<&str>) -> bool {
+    let m = effective_model_of(row, override_m).to_lowercase();
+    let u = row
+        .get("base_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    m.contains("reference") || u.contains("videogenreferencebl")
+}
+
+/// 无参考图/首尾帧时的默认视频通道：显式指定优先（走 pick_cfg_in 校验已勾选模型）；
+/// 否则按优先级挑第一条启用且当前模型已勾选的通道（2.1 恢复可选，不再弃用）。
+fn pick_video_text_cfg(
+    store: &Db,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+) -> Result<MediaCfg, String> {
+    if provider_id.map(|s| !s.trim().is_empty()).unwrap_or(false) {
+        return pick_cfg_in(store, "video", provider_id, model_override);
+    }
+    let override_m = norm_model_override(model_override);
+    let chosen = {
+        let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+        let rows = db::list(&conn, "provider_config", None, None)?;
+        let pri = |r: &&Value| r.get("priority").and_then(|v| v.as_i64()).unwrap_or(10);
+        rows.iter()
+            .filter(|r| r.get("kind").and_then(|v| v.as_str()).unwrap_or("") == "video")
+            .filter(|r| r.get("enabled").and_then(|v| v.as_i64()).unwrap_or(1) != 0)
+            .filter(|r| {
+                let m = effective_model_of(r, override_m);
+                row_model_checked(r, &m)
+            })
+            .min_by_key(|r| pri(r))
+            .and_then(|r| r.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+    };
+    match chosen {
+        Some(id) => pick_cfg_in(store, "video", Some(&id), model_override),
+        None => Err(
+            "没有可用的视频通道：请在「设置 → 模型配置 → 视频」勾选至少一个可用模型"
+                .into(),
+        ),
+    }
+}
+
+/// 有参考图/首尾帧时的视频通道选择：
+/// - 显式指定优先（仍需模型已勾选）；
+/// - 否则只在「启用且当前模型已勾选」的视频通道里选：优先支持参考图的 Reference 通道，
+///   没有可用 Reference 时回落已勾选的普通视频通道（不路由到未勾选模型）。
 fn pick_video_cfg_in(
     store: &Db,
     provider_id: Option<&str>,
     model_override: Option<&str>,
 ) -> Result<MediaCfg, String> {
-    // 显式选中优先
     if provider_id.map(|s| !s.trim().is_empty()).unwrap_or(false) {
         return pick_cfg_in(store, "video", provider_id, model_override);
     }
-    // 其次尊重默认通道：默认通道本身就支持参考图时，不再另找 Reference 通道（避免静默劫持）
-    let def = pick_cfg_in(store, "video", None, model_override)?;
-    if is_teleai_video_ref(&def) {
-        return Ok(def);
-    }
-    let ref_id = {
+    let override_m = norm_model_override(model_override);
+    let chosen = {
         let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
         let rows = db::list(&conn, "provider_config", None, None)?;
-        rows.iter()
+        let pri = |r: &&Value| r.get("priority").and_then(|v| v.as_i64()).unwrap_or(10);
+        let eligible: Vec<&Value> = rows
+            .iter()
             .filter(|r| r.get("kind").and_then(|v| v.as_str()).unwrap_or("") == "video")
             .filter(|r| r.get("enabled").and_then(|v| v.as_i64()).unwrap_or(1) != 0)
-            .find(|r| {
-                let m = r
-                    .get("model")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                let u = r
-                    .get("base_url")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                m.contains("reference") || u.contains("videogenreferencebl")
+            .filter(|r| {
+                let m = effective_model_of(r, override_m);
+                row_model_checked(r, &m)
             })
+            .collect();
+        let ref_pick = eligible
+            .iter()
+            .copied()
+            .filter(|r| video_row_refcapable(r, override_m))
+            .min_by_key(|r| pri(r));
+        ref_pick
+            .or_else(|| eligible.iter().copied().min_by_key(|r| pri(r)))
             .and_then(|r| r.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
     };
-    match ref_id {
+    match chosen {
         Some(id) => pick_cfg_in(store, "video", Some(&id), model_override),
-        None => pick_cfg_in(store, "video", None, model_override),
+        None => Err(
+            "没有可用的视频通道：请在「设置 → 模型配置 → 视频」勾选至少一个可用模型".into(),
+        ),
+    }
+}
+
+/// video_generate_core 与 shot_video_refs 共用的选路入口：保证「界面说的」与「真实发的」同源
+fn resolve_video_cfg(
+    store: &Db,
+    provider_id: Option<&str>,
+    model_override: Option<&str>,
+    has_refs: bool,
+) -> Result<MediaCfg, String> {
+    if has_refs {
+        pick_video_cfg_in(store, provider_id, model_override)
+    } else {
+        pick_video_text_cfg(store, provider_id, model_override)
     }
 }
 
@@ -5619,7 +6399,7 @@ pub async fn video_generate_core(
     // 模型粒度覆盖（空/空白回落通道默认）
     model_override: Option<String>,
 ) -> Result<Value, String> {
-    let (prompt_text, style, desired_sec) = {
+    let (prompt_text, style, desired_sec, ratio) = {
         let conn = store.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
         let shot = db::get_by_id(&conn, "shot", shot_id.trim())?;
         if shot.is_null() {
@@ -5661,8 +6441,10 @@ pub async fn video_generate_core(
             .and_then(|v| v.as_f64())
             .filter(|d| *d > 0.0);
         let desired = shot_compose_duration(audio_dur, base_secs);
+        // 画面比例取自项目配置（shot → episode → project.config_json.aspect_ratio），默认 9:16
+        let ratio = crate::videoframe::project_ratio_of(&proj);
 
-        (text, style, desired)
+        (text, style, desired, ratio)
     };
 
     // 参考取材：与出图共用 refimage 参考集（角色三视图拼图 + 场景）+ 本镜静帧。
@@ -5677,13 +6459,15 @@ pub async fn video_generate_core(
     let frames = crate::videoframe::resolve_video_frames(store, shot_id.trim())?;
     let has_frames = frames.any();
 
-    // 有可用参考图/首尾帧时优先挑「带参考能力」的视频通道；都没有就回落普通文生视频
+    // 有可用参考图/首尾帧时优先挑「带参考能力」的视频通道；都没有就挑已勾选的默认通道。
+    // 与 shot_video_refs 共用 resolve_video_cfg，保证界面展示的通道/模型/参考与真实请求同源。
     let has_ref_file = ref_paths.iter().any(|p| Path::new(p.trim()).exists());
-    let cfg = if has_ref_file || has_frames {
-        pick_video_cfg_in(store, provider_id.as_deref(), model_override.as_deref())?
-    } else {
-        pick_cfg_in(store, "video", provider_id.as_deref(), model_override.as_deref())?
-    };
+    let cfg = resolve_video_cfg(
+        store,
+        provider_id.as_deref(),
+        model_override.as_deref(),
+        has_ref_file || has_frames,
+    )?;
     let teleai = is_teleai(&cfg.base_url);
     let ref_capable = is_teleai_video_ref(&cfg);
     let teleai_ref = teleai && ref_capable;
@@ -5714,6 +6498,7 @@ pub async fn video_generate_core(
     let mut ref_used: usize = 0;
     let mut frame_mode: &'static str = "none";
     let mut frames_sent: Vec<&'static str> = Vec::new();
+    let mut ref_note = String::new();
     let frame_pairs: [(&'static str, &Option<crate::videoframe::FramePick>); 2] = [
         ("first_frame", &frames.first),
         ("last_frame", &frames.last),
@@ -5757,21 +6542,25 @@ pub async fn video_generate_core(
             dur,
         ));
         ref_used = media.len();
-        json!({
-            "model": cfg.model,
-            "input": { "prompt": final_prompt, "media": media },
-            "parameters": {
-                "resolution": "720P",
-                "duration": dur.request_sec,
-                "watermark": false
-            },
-            // 拉模式：不传 callback_url，结果靠轮询 /v1/tasks/{id}
-            "return_mode": 1
-        })
+        ref_note = format!(
+            "已送 {} 张参考（资产参考图 {} 张、首/尾帧 {:?}，上限 6），按参考图一致性生成",
+            ref_used,
+            ref_paths.len(),
+            frames_sent,
+        );
+        build_video_payload(
+            VideoChannel::TeleaiRef,
+            &cfg.model,
+            final_prompt.clone(),
+            media,
+            dur.request_sec,
+            ratio,
+        )
     } else if teleai {
         // 只认公网 URL 的 2.1 通道：本地首/尾帧走回环本地代理（或通道 extra.frame_public_base）。
         // 2026-12-28 用户拍板：送不了本地帧（公网通道没配对外地址）时**静默跳过该帧**、
-        // 按资产参考生成——首/尾帧是连戏手段，不该挡整镜生视频；跳过要记日志说明。
+        // 不挡整镜生视频；跳过要记日志说明。2027-01-01 更正：该分支不送资产参考图，
+        // 本次按纯文字提示词生成（旧注释「按资产参考生成」是误导）。
         let mut media: Vec<Value> = Vec::new();
         let mut proxy_mode: &'static str = "local_proxy";
         let mut frames_skipped: Vec<&'static str> = Vec::new();
@@ -5792,7 +6581,8 @@ pub async fn video_generate_core(
         if !frames_skipped.is_empty() {
             crate::storage::log_line(&format!(
                 "视频帧降级（镜头 {shot_id}）：通道={} 只收公网 URL 且未配 frame_public_base，\
-                 已跳过本地帧 {:?}，本次按资产参考生成（首/尾帧是连戏手段，不挡生视频）",
+                 已跳过本地帧 {:?}；该通道不支持资产参考图，本次未送参考，按纯文字提示词生成\
+                 （要角色/场景一致性请改用 Xing-Video2.0-Reference）",
                 cfg.name, frames_skipped
             ));
         }
@@ -5803,35 +6593,45 @@ pub async fn video_generate_core(
                 cfg.name, cfg.model, frames_sent, frame_mode, dur
             ));
         }
-        let input = if media.is_empty() {
-            json!({ "prompt": final_prompt })
+        ref_note = if media.is_empty() {
+            format!(
+                "通道「{}」不支持资产参考图，本次未送参考，纯文字生成（已配参考 {} 张未送；要一致性请选 Xing-Video2.0-Reference）",
+                cfg.model, ref_paths.len()
+            )
         } else {
-            json!({ "prompt": final_prompt, "media": media })
+            format!(
+                "通道「{}」不支持资产参考图，本次仅送首/尾帧 {:?}（已配参考 {} 张未送）",
+                cfg.model, frames_sent, ref_paths.len()
+            )
         };
-        json!({
-            "model": cfg.model,
-            "input": input,
-            "parameters": {
-                "resolution": "720P",
-                "ratio": "9:16",
-                "duration": dur.request_sec,
-                "watermark": false
-            }
-        })
+        build_video_payload(
+            VideoChannel::Teleai,
+            &cfg.model,
+            final_prompt.clone(),
+            media,
+            dur.request_sec,
+            ratio,
+        )
     } else {
-        if has_frames {
+        if has_frames || !ref_paths.is_empty() {
             frame_mode = "ignored";
             crate::storage::log_line(&format!(
-                "视频通道不支持本地首/尾帧（镜头 {shot_id}）：通道={} 已降级为纯文生视频",
-                cfg.name
+                "视频通道不支持首/尾帧与资产参考图（镜头 {shot_id}）：通道={} 已降级为纯文生视频（参考 {} 张未送）",
+                cfg.name, ref_paths.len()
             ));
         }
-        json!({
-            "model": cfg.model,
-            "prompt": final_prompt,
-            "duration": dur.request_sec.round() as i64,
-            "ratio": "9:16",
-        })
+        ref_note = format!(
+            "通道「{}」不支持参考图，本次未送参考，纯文字生成（已配参考 {} 张未送；要一致性请选 Xing-Video2.0-Reference）",
+            cfg.model, ref_paths.len()
+        );
+        build_video_payload(
+            VideoChannel::Generic,
+            &cfg.model,
+            final_prompt.clone(),
+            vec![],
+            dur.request_sec,
+            ratio,
+        )
     };
     let mut req = client.post(&url).json(&payload);
     if !cfg.api_key.is_empty() {
@@ -6104,7 +6904,7 @@ pub async fn video_generate_core(
                     "duration_sec": dur.request_sec,
                     "duration_desired_sec": dur.desired_sec,
                     "duration_trimmed_sec": dur.trim_to,
-                    "ratio": "9:16",
+                    "ratio": ratio,
                     "status": last_status,
                     "frame_mode": frame_mode,
                     "frames_sent": frames_sent,
@@ -6169,11 +6969,13 @@ pub async fn video_generate_core(
         // 一致性口径：reference_images = 真把参考图/首尾帧喂进去了；text_only = 只靠提示词
         "reference_mode": if ref_used > 0 || !frames_sent.is_empty() { "reference_images" } else { "text_only" },
         "reference_images": ref_used.max(frames_sent.len()),
+        "reference_note": ref_note,
         // G-19：本地首/尾帧的取材与送达方式、时长自适应明细
         "frame_mode": frame_mode,
         "frames_sent": frames_sent,
         "frames": crate::videoframe::frame_plan_json(&frames),
         "duration": dur.json(),
+        "ratio": ratio,
         "duration_note": if trim_note.is_empty() {
             dur.note.clone()
         } else if dur.note.is_empty() {
@@ -8882,6 +9684,76 @@ mod ref_gen_unit_tests {
         assert!(image_file_to_base64("definitely_not_here_7c1.png").is_none());
     }
 
+    /// 三条视频通道的请求体 ratio 必须跟随项目配置，非法/缺失回落 9:16；不写死。
+    #[test]
+    fn video_payload_ratio_follows_project_config_across_channels() {
+        let media = vec![json!({ "type": "first_frame", "url": "AAAA" })];
+        for ratio in ["9:16", "16:9", "1:1", "4:3", "3:4", "21:9"] {
+            let r = build_video_payload(
+                VideoChannel::TeleaiRef,
+                "Xing-Video2.0-Reference",
+                "p".into(),
+                media.clone(),
+                5.0,
+                ratio,
+            );
+            assert_eq!(r["parameters"]["ratio"], json!(ratio));
+            assert_eq!(r["return_mode"], json!(1));
+
+            let t = build_video_payload(VideoChannel::Teleai, "Xing-Video2.1", "p".into(), media.clone(), 5.0, ratio);
+            assert_eq!(t["parameters"]["ratio"], json!(ratio));
+            assert_eq!(t["input"]["media"], json!(media));
+
+            let g = build_video_payload(VideoChannel::Generic, "m", "p".into(), vec![], 5.0, ratio);
+            assert_eq!(g["ratio"], json!(ratio));
+            assert_eq!(g["duration"], json!(5));
+        }
+        for bad in ["", "32:9", "16:9\";evil"] {
+            assert_eq!(
+                build_video_payload(VideoChannel::TeleaiRef, "m", "p".into(), vec![], 5.0, bad)["parameters"]["ratio"],
+                json!("9:16")
+            );
+            assert_eq!(
+                build_video_payload(VideoChannel::Teleai, "m", "p".into(), vec![], 5.0, bad)["parameters"]["ratio"],
+                json!("9:16")
+            );
+            assert_eq!(
+                build_video_payload(VideoChannel::Generic, "m", "p".into(), vec![], 5.0, bad)["ratio"],
+                json!("9:16")
+            );
+        }
+    }
+
+    /// shot → episode → project.config_json.aspect_ratio → 实际请求体 ratio 的完整链路。
+    #[test]
+    fn video_payload_ratio_uses_shot_project_chain() {
+        let dir = std::env::temp_dir().join(format!("f2studio_payload_ratio_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = crate::db::open(&dir.join("r.db")).unwrap();
+        let store = crate::db::Db(std::sync::Mutex::new(conn));
+        {
+            let c = store.0.lock().unwrap();
+            crate::db::upsert(&c, "project", &json!({"id":"p1","title":"P1","config_json": r#"{"aspect_ratio":"16:9"}"#})).unwrap();
+            crate::db::upsert(&c, "episode", &json!({"id":"e1","project_id":"p1"})).unwrap();
+            crate::db::upsert(&c, "shot", &json!({"id":"s1","episode_id":"e1"})).unwrap();
+            crate::db::upsert(&c, "project", &json!({"id":"p2","title":"P2","config_json": "{}"})).unwrap();
+            crate::db::upsert(&c, "episode", &json!({"id":"e2","project_id":"p2"})).unwrap();
+            crate::db::upsert(&c, "shot", &json!({"id":"s2","episode_id":"e2"})).unwrap();
+        }
+        let ratio1 = crate::videoframe::shot_ratio(&store, "s1").unwrap();
+        assert_eq!(
+            build_video_payload(VideoChannel::TeleaiRef, "m", "p".into(), vec![], 5.0, ratio1)["parameters"]["ratio"],
+            json!("16:9")
+        );
+        let ratio2 = crate::videoframe::shot_ratio(&store, "s2").unwrap();
+        assert_eq!(
+            build_video_payload(VideoChannel::Generic, "m", "p".into(), vec![], 5.0, ratio2)["ratio"],
+            json!("9:16")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn data_uri_missing_file_is_none() {
         assert!(image_file_to_data_uri("definitely_not_here_9f3a.png").is_none());
@@ -9054,5 +9926,214 @@ mod model_override_tests {
         assert_eq!(cfg.model, "B");
         let cfg = pick_video_cfg_in(&vstore, None, Some("B")).unwrap();
         assert_eq!(cfg.model, "B");
+    }
+
+    #[test]
+    fn character_design_settings_map_ratio_quality_ref_cap_and_segmented_prompt() {
+        assert_eq!(image_size_from_ratio(Some("9:16"), "1k"), "720x1280");
+        assert_eq!(image_size_from_ratio(Some("16:9"), "2k"), "2560x1440");
+        assert_eq!(image_size_from_ratio(Some("1:1"), "4k"), "3072x3072");
+        assert_eq!(image_size_from_ratio(None, ""), "720x1280");
+        assert_eq!(quality_param_of("1k", true), "standard");
+        assert_eq!(quality_param_of("2k", true), "highres");
+        assert_eq!(quality_param_of("2k", false), "high");
+
+        let store = store_with_channel("image");
+        {
+            let conn = store.0.lock().unwrap();
+            let _ = conn.execute_batch("ALTER TABLE provider_config ADD COLUMN capabilities TEXT;");
+        }
+        assert_eq!(read_ref_cap(&store, "prov_a", "A").0, MAX_IMAGE_REFS);
+        write_ref_cap_max(&store, "prov_a", "A", 3, "通道上限 3");
+        assert_eq!(read_ref_cap(&store, "prov_a", "A").0, 3);
+        write_ref_cap_max(&store, "prov_a", "A", 0, "未知能力");
+        assert_eq!(read_ref_cap(&store, "prov_a", "A").0, MAX_IMAGE_REFS, "<=0 与前端 refLimitOf 口径一致");
+        // 换模型后旧能力缓存不生效
+        assert_eq!(read_ref_cap(&store, "prov_a", "B").0, MAX_IMAGE_REFS);
+
+        let seg = "特写+三视图+局部细节\n【面部特写】窄长脸\n【三视图】脚底对齐\n【局部细节】1. 发饰：金属\n【画风】写实厚涂";
+        let out = segmented_sheet_prompt("写实厚涂", "短寸黑发", seg, "front");
+        assert!(out.contains("\n【面部特写】") && out.contains("\n【三视图】"), "{out}");
+        assert!(out.contains("\n短寸黑发\n【面部特写】"), "分段提示词前置 canonical 锚点：{out}");
+        assert!(out.contains(SHEET_OUTFIT_LOCK), "{out}");
+        assert!(!out.contains("写实厚涂，特写+三视图"), "分段提示词不逗号乱串");
+        let plain = segmented_sheet_prompt("写实厚涂", "短寸黑发", "正面站姿", "front");
+        assert!(plain.contains("短寸黑发，正面站姿"), "{plain}");
+    }
+
+    #[test]
+    fn character_prompt_persists_roundtrip_and_needs_no_look_gaps() {
+        let store = store_with_channel("image");
+        db::upsert(&store.0.lock().unwrap(), "project", &json!({ "id": "p1", "title": "P1" })).unwrap();
+        let prompt = "特写+三视图\n【面部特写】林渡\n【三视图】脚底对齐\n【画风】写实厚涂";
+        db::upsert(
+            &store.0.lock().unwrap(),
+            "character",
+            &json!({ "id": "c1", "project_id": "p1", "name": "林渡", "sheet_prompt": prompt, "appearance": prompt, "views_json": "[]" }),
+        )
+        .unwrap();
+        {
+            let conn = store.0.lock().unwrap();
+            let row = db::get_by_id(&conn, "character", "c1").unwrap();
+            assert_eq!(row["sheet_prompt"], json!(prompt));
+            assert_eq!(row["appearance"], json!(prompt));
+            assert_eq!(row["views_json"], json!("[]"));
+            assert_eq!(crate::look::canonical_anchor(&row), prompt);
+            assert!(row.get("look_json").is_none() || row["look_json"].is_null(), "look_json 为空也应可出图");
+        }
+        // 部分更新：只改 sheet_prompt 不抹掉其它列
+        db::upsert(&store.0.lock().unwrap(), "character", &json!({ "id": "c1", "sheet_prompt": "新提示词" })).unwrap();
+        let row = db::get_by_id(&store.0.lock().unwrap(), "character", "c1").unwrap();
+        assert_eq!(row["sheet_prompt"], json!("新提示词"));
+        assert_eq!(row["name"], json!("林渡"));
+    }
+}
+
+/// 2027-01-01 能力声明 / 2.1 与 Reference 选路同源
+#[cfg(test)]
+mod video_capability_tests {
+    use super::*;
+
+    fn mk_cfg(model: &str, base: &str) -> MediaCfg {
+        MediaCfg {
+            id: "p".into(),
+            name: "n".into(),
+            base_url: base.into(),
+            api_key: String::new(),
+            model: model.into(),
+            timeout_sec: 60,
+            extra: String::new(),
+        }
+    }
+
+    fn store_with_video(rows: &[Value]) -> Db {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(db::SCHEMA).unwrap();
+        for r in rows {
+            db::upsert(&conn, "provider_config", r).unwrap();
+        }
+        Db(std::sync::Mutex::new(conn))
+    }
+
+    fn video_row(id: &str, model: &str, priority: i64) -> Value {
+        json!({
+            "id": id,
+            "kind": "video",
+            "name": id,
+            "base_url": "https://api-maas.teleai.com.cn/v1",
+            "model": model,
+            "models_json": format!("[\"{model}\"]"),
+            "enabled": 1,
+            "priority": priority,
+        })
+    }
+
+    #[test]
+    fn video_caps_declares_reference_and_frame_only_21() {
+        let r = video_caps(&mk_cfg("Xing-Video2.0-Reference", "https://api-maas.teleai.com.cn/v1"));
+        assert_eq!(r.reference_images, 6);
+        assert!(r.first_frame && r.last_frame && !r.reference_video && !r.deprecated);
+
+        let v21 = video_caps(&mk_cfg("Xing-Video2.1", "https://api-maas.teleai.com.cn/v1"));
+        assert_eq!(v21.reference_images, 0, "2.1 不吃资产参考图");
+        assert!(v21.first_frame && v21.last_frame, "2.1 支持首/尾帧");
+        assert!(!v21.deprecated, "2.1 恢复可选，不再标弃用");
+
+        let generic = video_caps(&mk_cfg("wanx2.1-t2v-turbo", "https://example.invalid/v1"));
+        assert_eq!(generic.reference_images, 0);
+        assert!(!generic.first_frame && !generic.last_frame);
+    }
+
+    #[test]
+    fn auto_route_prefers_checked_reference_when_refs_exist() {
+        // 2.1 优先级更高（1），Reference 优先级 10：无参考按优先级选 2.1；有参考优先已勾选的 Reference
+        let store = store_with_video(&[
+            video_row("p21", "Xing-Video2.1", 1),
+            video_row("pref", "Xing-Video2.0-Reference", 10),
+        ]);
+        let text = resolve_video_cfg(&store, None, None, false).unwrap();
+        assert_eq!(text.id, "p21", "无参考时 2.1 恢复可选，按优先级生效");
+        assert_eq!(text.model, "Xing-Video2.1");
+        let with_refs = resolve_video_cfg(&store, None, None, true).unwrap();
+        assert_eq!(with_refs.id, "pref", "有参考优先走已勾选的 Reference 通道");
+        assert_eq!(video_caps(&with_refs).reference_images, 6);
+
+        // 显式指定已勾选的 2.1 仍尊重用户选择（不吃参考图，UI/事实栏会提示）
+        let explicit = resolve_video_cfg(&store, Some("p21"), None, true).unwrap();
+        assert_eq!(explicit.id, "p21");
+        assert_eq!(video_caps(&explicit).reference_images, 0);
+    }
+
+    #[test]
+    fn unchecked_reference_is_not_routed_and_unchecked_override_is_rejected() {
+        // Reference 未勾选（models_json 只有 2.1）：有参考时也不能路由到 Reference，按已勾选的 2.1 走
+        let store = store_with_video(&[json!({
+            "id": "pref",
+            "kind": "video",
+            "name": "pref",
+            "base_url": "https://api-maas.teleai.com.cn/v1",
+            "model": "Xing-Video2.0-Reference",
+            "models_json": "[\"Xing-Video2.1\"]",
+            "enabled": 1,
+            "priority": 1,
+        })]);
+        let cfg = resolve_video_cfg(&store, None, None, true).unwrap();
+        assert_eq!(cfg.model, "Xing-Video2.1", "未勾选的 Reference 不得被路由");
+        assert_eq!(video_caps(&cfg).reference_images, 0);
+
+        // 显式覆盖未勾选模型直接拒绝；行 model 未勾选时回落第一项勾选模型
+        let store2 = store_with_video(&[json!({
+            "id": "p",
+            "kind": "video",
+            "name": "p",
+            "base_url": "https://api-maas.teleai.com.cn/v1",
+            "model": "Xing-Video2.1",
+            "models_json": "[\"Xing-Video2.1\",\"Xing-Video2.0-Reference\"]",
+            "enabled": 1,
+            "priority": 1,
+        })]);
+        let err = match pick_cfg_in(&store2, "video", Some("p"), Some("NotChecked")) {
+            Ok(_) => panic!("未勾选的 override 必须拒绝"),
+            Err(e) => e,
+        };
+        assert!(err.contains("未在该通道勾选"), "{}", err);
+        let fallback = pick_cfg_in(&store2, "video", Some("p"), None).unwrap();
+        assert_eq!(fallback.model, "Xing-Video2.1");
+    }
+
+    #[test]
+    fn frames_sent_only_counts_readable_and_sendable_frames() {
+        let dir = std::env::temp_dir().join(format!("f2studio_video_frames_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("good.png");
+        let empty = dir.join("empty.png");
+        fs::write(&good, b"fakepng").unwrap();
+        fs::write(&empty, b"").unwrap();
+        let good_s = good.to_string_lossy().to_string();
+        let empty_s = empty.to_string_lossy().to_string();
+        let missing_s = dir.join("missing.png").to_string_lossy().to_string();
+
+        // Reference：文件存在且可读才计
+        let rcfg = mk_cfg("Xing-Video2.0-Reference", "https://api-maas.teleai.com.cn/v1");
+        assert!(frame_sendable_for_cfg(&good_s, &rcfg));
+        assert!(!frame_sendable_for_cfg(&empty_s, &rcfg));
+        assert!(!frame_sendable_for_cfg(&missing_s, &rcfg));
+
+        // 电信非 Reference（2.1）：只收公网 URL；未配 frame_public_base 且非本机地址时不计
+        let tcfg = mk_cfg("Xing-Video2.1", "https://api-maas.teleai.com.cn/v1");
+        assert!(!frame_sendable_for_cfg(&good_s, &tcfg), "公网通道未配中转地址时不能高估");
+        let mut with_base = mk_cfg("Xing-Video2.1", "https://api-maas.teleai.com.cn/v1");
+        with_base.extra = r#"{"frame_public_base":"https://relay.example.com/assets"}"#.into();
+        assert!(frame_sendable_for_cfg(&good_s, &with_base));
+        assert!(!frame_sendable_for_cfg(&missing_s, &with_base));
+        let lcfg = mk_cfg("Xing-Video2.1", "http://127.0.0.1:18080/video-synthesis/v1");
+        assert!(frame_sendable_for_cfg(&good_s, &lcfg));
+
+        // 通用通道不送首/尾帧
+        let gcfg = mk_cfg("wanx2.1-t2v-turbo", "https://example.invalid/v1");
+        assert!(!frame_sendable_for_cfg(&good_s, &gcfg));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -82,13 +82,14 @@ function submitVideoTask(s: Shot) {
     .then(async (r) => {
       await load();
       // 一致性口径来自后端：reference_images > 0 说明真把参考图/首尾帧喂进通道了
-      const rv = r as { reference_images?: number; duration_note?: string } | null;
+      const rv = r as { reference_images?: number; reference_note?: string; duration_note?: string } | null;
       const refN = Number(rv?.reference_images ?? 0);
+      const refNote = String(rv?.reference_note ?? "").trim();
       const durNote = String(rv?.duration_note ?? "").trim();
       toast({
         tone: "ok",
         text: `第${Number(s.index_no)}镜视频任务完成：卡片已出封面，点播放可预览${
-          refN > 0 ? `（参考/首尾帧 ${refN} 张已送入）` : "（纯文生视频，未用参考图）"
+          refN > 0 ? `（参考/首尾帧 ${refN} 张已送入）` : `（纯文生视频，未用参考图${refNote ? `：${refNote}` : ""}）`
         }${durNote ? ` · ${durNote}` : ""}`,
       });
     })
@@ -110,19 +111,37 @@ function submitVideoTask(s: Shot) {
       clearSubmitted(key);
       void refreshTasks();
     });
-  // 提交后顺带核一次参考完整性：只有角色、缺场景/道具时提醒一句（不阻断，产物仍会带缺参考标记）
+  // 提交后按「实际 sent」核一次参考完整性（不阻断，产物仍会带缺参考标记）：
+  // refs_sent / refs.sent 才是真送进通道的图；当前通道未实送参考时展示后端 note，
+  // 不再拿「已配参考」冒充「已送参考」去报「只有角色图、缺场景/道具」。
   void api
     .shotVideoRefs(String(s.id))
     .then((r) => {
-      const used = (r.refs ?? []).filter((x) => x.used);
-      const kinds = new Set(used.map((x) => x.kind));
+      const sent = (r.refs ?? []).filter((x) => x.sent ?? x.used);
+      const refsSent = Number(r.refs_sent ?? sent.length);
+      const used = Number(r.used ?? 0);
+      if (refsSent <= 0 && used <= 0) {
+        const note = String(r.note ?? "").trim();
+        toast({
+          tone: "warn",
+          text: `第${Number(s.index_no)}镜本次未送参考图（纯文字生成，一致性无保障）：${
+            note || "当前通道不支持参考图，请换支持参考的通道或补齐参考后重出"
+          }`,
+          action: { label: "看参考", onClick: () => setTaskOpen(true) },
+          ttl: 9000,
+        });
+        return;
+      }
+      const kinds = new Set(sent.map((x) => x.kind));
       const missing: string[] = [];
       if (!kinds.has("scene")) missing.push("场景");
       if (!kinds.has("prop")) missing.push("道具");
       if (missing.length > 0) {
+        const kindLabel: Record<string, string> = { cast: "角色", scene: "场景", prop: "道具" };
+        const hasSent = [...kinds].map((k) => kindLabel[k] ?? k).join("、");
         toast({
           tone: "warn",
-          text: `第${Number(s.index_no)}镜的参考只有角色图，缺${missing.join("、")}：这次生成的一致性会打折，补齐后重出更稳`,
+          text: `第${Number(s.index_no)}镜本次实送参考${hasSent ? `只有${hasSent}` : "不含资产参考"}，缺${missing.join("、")}：这次生成的一致性会打折，补齐后重出更稳`,
           action: { label: "看参考", onClick: () => setTaskOpen(true) },
           ttl: 9000,
         });

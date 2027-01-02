@@ -21,6 +21,8 @@ export interface ProviderConfig extends Row {
   last_test_at?: string;
   last_test_ok?: number;
   last_test_msg?: string;
+  /** 参考图能力探测缓存（JSON：image_ref / image_ref_max / model） */
+  capabilities?: string;
   /** 勾选的常用模型 id 数组（JSON 字符串）；为空时下拉回落全列表 */
   models_json?: string;
   /** 上次 /models 拉取结果缓存（JSON 字符串，ModelInfo[]） */
@@ -86,6 +88,9 @@ export interface StorageInfo {
 }
 
 export type LlmScene =
+  | "inspiration"
+  /** 角色设计模板：分段角色设计提示词 + 负向提示词 */
+  | "character_design"
   | "topic"
   | "setting"
   | "plan"

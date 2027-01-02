@@ -16,7 +16,6 @@ export function useSettingPanel() {
   const [providers, setProviders] = useState<ProviderConfig[]>([]);
   const [providerId, setProviderId] = useState("");
   const [busy, setBusy] = useState<"setting" | "save" | "">("");
-  const [styleDraft, setStyleDraft] = useState("");
   const [draft, setDraft] = useState("");
   const [parsed, setParsed] = useState<SettingPayload | null>(null);
 
@@ -46,7 +45,6 @@ export function useSettingPanel() {
   }, []);
 
   useEffect(() => {
-    setStyleDraft(String(project?.style_prompt ?? ""));
     setDraft(String(project?.world ?? ""));
     setParsed(null);
   }, [project?.id]);
@@ -54,24 +52,9 @@ export function useSettingPanel() {
   const blocked = useMemo(() => {
     if (!project) return "先在「项目」页新建一个项目";
     if (noProvider) return "还没有可用的文字模型：到「设置」添加一个文字模型";
-    if (!hasTopic) return "还没有选定选题：先到「项目配置 · AI 起题」采用一个方案";
+    if (!hasTopic) return "还没有选题：先到「项目设定」写故事梗概";
     return "";
   }, [project, noProvider, hasTopic]);
-
-  /** 画面风格：写进 style_prompt，出图与生视频都按它走。 */
-  async function pickStyle(v: string) {
-    if (!project) return;
-    setStyleDraft(v);
-    try {
-      await api.upsertTracked<Project>(`project:${project.id}:style_prompt`, "project", {
-        id: project.id,
-        style_prompt: v,
-      } as Partial<Project>);
-      await reloadProjects();
-    } catch (e) {
-      toast(String(e));
-    }
-  }
 
   /** 一键：生成设定并直接入库（失败把原始返回灌进文本框，手改后可再点「设定入库」）。 */
   async function autoSetting() {
@@ -128,7 +111,7 @@ export function useSettingPanel() {
         world: String(payload?.world ?? draft),
       } as Partial<Project>);
       if (!payload) {
-        toast("已保存世界观文本；但这段文本还解析不出结构化设定。请改成 JSON（world 是字符串，characters / props / locations 是数组）后再点一次「设定入库」");
+        toast("已保存世界观；文本解析不出结构化设定，请改成 JSON（world 字符串，characters/props/locations 数组）后再入库");
         return;
       }
       const existChars = await api.list<Character>("character", "project_id", project.id);
@@ -191,11 +174,9 @@ export function useSettingPanel() {
     busy,
     blocked,
     ready,
-    styleDraft,
     draft,
     setDraft,
     parsed,
-    pickStyle,
     autoSetting,
     saveSetting,
     appendWorld,

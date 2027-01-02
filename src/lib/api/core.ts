@@ -1,9 +1,13 @@
-import { disabledStages } from "../crew/skillPrefs";
+import { disabledStages, SYSTEM_STAGES } from "../crew/skillPrefs";
 import { mockInvoke } from "../mock/invoke";
 
-/** 技能包禁用串（skill_off）：显式传入优先，否则读设置里的角色技能分配；空则不传 */
+/** 技能包禁用串（skill_off）：与技能中心卡片开关、旧「岗位技能」偏好共用同一口径 */
 export function skillOffArg(explicit?: string): string | null {
-  const off = String(explicit ?? disabledStages().join(",")).trim();
+  const off = String(explicit ?? disabledStages().join(","))
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s && !SYSTEM_STAGES.includes(s as never))
+    .join(",");
   return off ? off : null;
 }
 

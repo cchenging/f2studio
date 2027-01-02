@@ -7,7 +7,7 @@ import { PrepSettingBar } from "./PrepSettingBar";
 import { PrepStoryCard } from "./PrepStoryCard";
 
 export function PrepShell({ page }: { page: PrepPage }) {
-  const { project, episodes, state, derived, actions, onGotoScript } = page;
+  const { project, episodes, state, derived, actions } = page;
 
   return (
     <section className="f2-panel col-start-2 flex min-h-0 min-w-0 flex-col overflow-y-auto">
@@ -19,7 +19,7 @@ export function PrepShell({ page }: { page: PrepPage }) {
           <div className="rounded-md bg-ink-850/60 px-3 py-2 text-micro leading-5 text-ink-300">{state.info}</div>
         ) : null}
 
-        {/* —— 全局设定：题材调性 / 目标平台 / 一句话梗概（项目级输入，aid 项目配置页无此区，暂寄此处） —— */}
+        {/* —— 全局设定：题材调性 / 目标平台 / 一句话点子（项目级补充输入） —— */}
         <PrepSettingBar
           genre={state.genre}
           platform={state.platform}
@@ -54,7 +54,6 @@ export function PrepShell({ page }: { page: PrepPage }) {
           {state.step === "plan" ? (
             <PrepPlanCard
               episodeCount={episodes.length}
-              hasPlan={derived.hasPlan}
               epCount={state.epCount}
               planDraft={state.planDraft}
               planParsed={derived.planParsed}
@@ -70,7 +69,6 @@ export function PrepShell({ page }: { page: PrepPage }) {
               onApplyPlan={() => void actions.applyPlan()}
               onEditRow={actions.editPlanRow}
               onAppendRow={actions.appendPlanRow}
-              onGotoScript={onGotoScript}
             />
           ) : null}
         </div>

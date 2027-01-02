@@ -61,8 +61,7 @@ export function ShootStats(p: Props) {
         <div className="flex items-start gap-2 rounded bg-amber-950/20 px-2 py-1.5 text-micro leading-5 text-amber-300">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <span className="min-w-0 flex-1">
-            有 {stats.bound - stats.cast_ready} 个绑定角色的镜头还没采用参考图：这些镜头出的图会被标「图为草案」，不进合成。
-            {DRAFT_FIX_TAIL}。
+            {stats.bound - stats.cast_ready} 个镜头还没采用参考图，出图会标「图为草案」不进合成。{DRAFT_FIX_TAIL}。
           </span>
           <Button size="sm" variant="ghost" className="shrink-0" onClick={() => gotoWorkspace("casting")}>
             去角色与场景

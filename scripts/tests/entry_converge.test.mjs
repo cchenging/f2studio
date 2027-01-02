@@ -68,12 +68,14 @@ test("低风险项：合成页一致性看板不再直接调 imageGenerate（改
   assert.ok(src.includes("gotoImageMain"), "应走 gotoImageMain 跳转兜底");
 });
 
-test("中风险项：生视频页单镜出图改跳转、配音主入口保留；配方卡不再直调出图/生视频", () => {
+test("中风险项：生视频页已删单镜出图跳转按钮、配音主入口保留；配方卡不再直调出图/生视频", () => {
   const q = read("src/views/shoot/sections/ShotQueue.tsx");
-  assert.ok(q.includes("onGotoImage"), "ShotQueue 应支持 onGotoImage 跳转兜底");
-  assert.ok(!/submitImage\(s\)/.test(q) || q.includes("else void submitImage(s)"), "单镜出图按钮应优先跳转");
+  assert.ok(!q.includes("onGotoImage") && !q.includes("submitImage"), "拍摄页单镜出图按钮（纯跳转）应已删除");
+  assert.ok(q.includes("出图主入口在分镜页"), "保留静态引导文案");
   // 单镜配音仍在生视频页直接提交（主入口）
   assert.ok(q.includes("submitVoice"), "生视频页单镜配音保留");
+  // D9：gotoImageMain 仍被合成页一致性看板使用，不能随按钮一起删
+  assert.ok(read("src/views/compose/sections/ConsistencyBoardCard.tsx").includes("gotoImageMain"), "gotoImageMain 仍被一致性看板依赖");
 
   const recipe = read("src/views/storyboard/sections/ShotRecipeCard.tsx");
   assert.ok(!/api\.imageGenerate\s*\(/.test(recipe), "配方卡不应再直接调 api.imageGenerate");

@@ -36,6 +36,7 @@ export function EpisodeManageModal({
   return (
     <Modal open={open} size="xl" title="剧集管理" onClose={onClose}>
       <div className="space-y-3">
+        <p className="text-micro leading-5 text-ink-500">单集增删与切换在这里；需要按规划批量建集：去「项目设定 → 分集规划」。</p>
         <EpMgrTabs
           tab={state.tab}
           busy={state.busy}

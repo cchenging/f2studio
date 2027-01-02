@@ -4,8 +4,8 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useApp } from "../../../store";
-import { ASPECTS, type Genre, type Idea } from "../mockHome";
-import { MODES, PICK_HEROES, PICK_HOOKS, buildIdeas } from "./shared";
+import type { Genre } from "../mockHome";
+import { MODES } from "./shared";
 
 export function useComposerState({
   draft,
@@ -21,17 +21,13 @@ export function useComposerState({
   const { setProjectId, reloadProjects, reloadEpisodes, projects } = useApp();
   const [genre, setGenre] = useState<Genre | "">("");
   const [epCount, setEpCount] = useState<number>(1);
-  const [idea, setIdea] = useState<Idea | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 灵感生成中：按钮 loading + 防重复点击（ref 同步拦同一帧双击） */
+  const [inspiring, setInspiring] = useState(false);
+  const inspiringRef = useRef(false);
   const [advName, setAdvName] = useState("");
-  const [advAspect, setAdvAspect] = useState<string>(ASPECTS[0]);
   /** 模式胶囊：只影响提示语与默认集数 */
   const [mode, setMode] = useState<string>("drama");
-  /** 点菜器 */
-  const [pickOpen, setPickOpen] = useState(false);
-  const [pickHero, setPickHero] = useState(PICK_HEROES[0]);
-  const [pickHook, setPickHook] = useState(PICK_HOOKS[0]);
-  const pickIdeas = useMemo(() => buildIdeas(genre, pickHero, pickHook), [genre, pickHero, pickHook]);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
 
   const existingTitles = useMemo(() => new Set(projects.map((p) => String(p.title ?? "").trim())), [projects]);
@@ -56,23 +52,15 @@ export function useComposerState({
     setGenre,
     epCount,
     setEpCount,
-    idea,
-    setIdea,
     busy,
     setBusy,
+    inspiring,
+    setInspiring,
+    inspiringRef,
     advName,
     setAdvName,
-    advAspect,
-    setAdvAspect,
     mode,
     setMode,
-    pickOpen,
-    setPickOpen,
-    pickHero,
-    setPickHero,
-    pickHook,
-    setPickHook,
-    pickIdeas,
     taRef,
     existingTitles,
     placeholder,

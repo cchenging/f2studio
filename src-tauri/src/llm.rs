@@ -182,6 +182,22 @@ fn scene_system(scene: &str, skill_off: &[String]) -> String {
         "plan" | "outline" | "script" | "topic" => parts.push(
             "严格按用户消息里给出的结构输出，不增删字段、不换分隔符、不额外加标题或说明段。".to_string(),
         ),
+        "inspiration" => parts.push(
+            "灵感阶段额外要求：只输出一整段简体中文创作灵感与项目设定文案，120-220 字，\
+写清一句话点子、主角身份与困境、核心冲突、前 3 集钩子与反转方向；\
+禁止 markdown 代码块、禁止标题、禁止字段编号与列表、禁止「以下是」等引导语、禁止解释创作思路。\
+题材明确时贴合该题材，题材未定时自选一个可拍性强、成本可控的竖屏短剧方向。".to_string(),
+        ),
+        "character_design" => parts.push(
+            "角色设计阶段额外要求：只输出一个 JSON 对象（不要代码块包裹、不要解释），字段为 \
+prompt（按所选模板的分段结构写成的完整角色设计提示词）、negative_prompt（通用负向提示词）、\
+detail_cells（4-6 个局部细节中文标题数组）。\
+prompt 首行必须是模板名，随后按【面部特写】【三视图】【局部细节】【画风】顺序分段，\
+文字描述版再加【文字描述】；局部细节一格一物、写清材质纹理，数量落在 4-6 之间。\
+不得用逗号把各段乱串成一句话，不得遗漏一致性锁句。\
+带入的选题/大纲/剧本/分镜/已采用参考图/相关镜头只作生成提示词时的参考，只参考、不照抄，\
+绝不得把大纲/剧本原文或上下文摘录写进 prompt；prompt 里只允许出现模板分段设定、角色可见外貌与服装、补充要求和一致性锁句。".to_string(),
+        ),
         // 连戏审查阶段：纯文本、三类分节，只报缺口不改正文。审查结果用于出图/生视频前的人工提示，
         // 不是可以喂给下游的结构化数据，所以绝不走 JSON。
         "review" => parts.push(
@@ -335,6 +351,16 @@ fn scene_user(scene: &str, inputs: &Value) -> String {
         .clamp(6, 40);
 
     match scene {
+        // 首页灵感按钮：按当前输入（可空）与题材生成一段可直接替换进输入框的中文项目想法
+        "inspiration" => {
+            let seed = join_or(inputs, "seed", "（空白，请从零构思一个全新方向）");
+            let angle = join_or(inputs, "angle", "强钩子开局");
+            format!(
+                "当前项目想法/输入（可能为空；非空时以其为种子换一个更有戏的方向，不要照抄原文）：\n{seed}\n\n\
+题材偏好：{genre}\n预计集数：{ep_count}\n本次创作切入角度：{angle}\n\n\
+请生成一段全新的中文项目灵感文案，可直接替换进项目想法输入框。"
+            )
+        }
         // 判定出场角色：输入只要「名单 + 待判定镜头」两段文字，输出只要一个数组
         "shot_cast" => {
             let roster = join_or(inputs, "characters", "（没有角色名单，请输出空数组）");
@@ -540,6 +566,56 @@ fn scene_user(scene: &str, inputs: &Value) -> String {
             format!(
                 "动作目录（id｜说法）：\n{catalog}\n\n现场（只用于判断「这镜」「这集」指谁，不许当成参数硬填）：\n- 当前集：{ep}\n- 当前选中镜：{shot}\n- 最近失败任务：{failed}\n- 全自动：{auto}\n\n老板这一句原话：\n{say}\n\n只输出一个 JSON 对象：{{\"action\": \"目录里的某个 id，没有就给空字符串\", \"args\": {{}}, \"why\": \"≤20 字\"}}\n硬性约束：action 必须逐字来自上面的目录，不许自创；一句话只对应一个动作；没提到的参数一律留空对象。\
 现场信息只用来理解指代，不许把集号、镜号等现场值自动塞进 args —— 老板没说就不填。"
+            )
+        }
+        "character_design" => {
+            let tpl = join_or(inputs, "template_name", "短漫剧-角色设计-特写+三视图+局部细节 · 中文");
+            let short = join_or(inputs, "template_short_name", "特写+三视图+局部细节");
+            let lang = join_or(inputs, "lang", "zh");
+            let card = join_or(inputs, "character_card", "（暂无 9 行角色信息）");
+            let genre = join_or(inputs, "genre", "（未提供题材）");
+            let style = join_or(inputs, "style", "（未提供画风）");
+            let world = join_or(inputs, "world", "（未提供世界观）");
+            let adopted = join_or(inputs, "adopted_ref", "（暂无已采用参考图）");
+            let shots = join_or(inputs, "shot_refs", "（暂无相关分镜描述）");
+            let custom = join_or(inputs, "custom_req", "（无自定义要求）");
+            let cells = join_or(inputs, "detail_cells_hint", "发饰 / 眼部与瞳色 / 手部 / 随身配饰 / 衣领袖口 / 鞋履 / 纹身与痕迹 / 职业道具");
+            let neg = join_or(inputs, "negative_prompt", "多余手指，畸形手，换脸，五官不一致，三视图不一致，服装不一致，缺下装，缺鞋，裁切脚部，文字，字幕，水印，logo，模糊，低清晰度");
+            let ctx = |k: &str, label: &str| -> String {
+                let v = join_or(inputs, k, "");
+                if v.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("\n{label}：\n{v}\n")
+                }
+            };
+            let en = lang.trim() == "en";
+            let sections = if en {
+                "[Face Close-up] / [Three-View Turnaround] / [Detail Cells] / [Art Style]"
+            } else {
+                "【面部特写】/【三视图】/【局部细节】/【画风】"
+            };
+            let extra_section = if join_or(inputs, "with_bio", "") == "1" {
+                if en { " / [Character Bio]" } else { " / 【文字描述】" }
+            } else {
+                ""
+            };
+            let detail_rule = if join_or(inputs, "with_detail", "") == "1" {
+                if en {
+                    "Include [Detail Cells] with 4-6 numbered cells, one item per cell, each specifying material and texture."
+                } else {
+                    "【局部细节】必须 4-6 格，一格一物，每格写清材质、纹理、磨损与位置，只从角色已有的发饰/瞳/手/配饰/衣领袖口/鞋/纹身/职业道具里挑最有辨识度的"
+                }
+            } else {
+                ""
+            };
+            format!(
+                "模板：{tpl}\n首行模板名：{short}\n语言：{}\n\n角色 9 行剧中信息：\n{card}\n项目题材：{genre}\n项目画风：{style}\n世界观：{world}\n已采用参考图信息：{adopted}\n相关分镜描述：\n{shots}\n自定义要求：{custom}\n\n候选局部细节特征：{cells}\n{}{}{}{}\n\n只输出一个 JSON 对象（不要代码块包裹、不要解释）：\n{{\n  \"prompt\": \"首行逐字为「{short}」，随后按 {sections}{extra_section} 顺序分段写完整角色设计提示词；段落之间用换行分隔，不许逗号乱串；末尾附一致性锁句（同一人物/同一套服装配色/不得换脸换装/三视图脚底对齐）\",\n  \"negative_prompt\": \"通用负向提示词，覆盖多余手指、换脸、服装不一致、三视图不一致、模糊、水印等\",\n  \"detail_cells\": [\"4-6 个局部细节标题\"]\n}}\n\n硬性约束：\n1. prompt 首行必须是模板名「{short}」，各段标题一字不差、顺序固定；\n2. 【面部特写】写清脸型/发型/五官/瞳色/肤色/神态/光线，全部落到具体名词，禁止「精致」「高级感」空话；\n3. 【三视图】写清正面/侧面/背面并排、脚底对齐、体型/服装/发型完全一致、自然站姿；\n4. {detail_rule}\n5. 【画风】跟项目画风写清质感/色调/光线；文字描述版再加【文字描述】人物小传与身份气质；\n6. 角色 9 行信息和带入的选题/大纲/剧本/分镜/已采用参考图/相关镜头只作参考、不照抄，不得把大纲/剧本原文、上下文摘录或剧情动作写进 prompt 与设定板；\n7. negative_prompt 直接给可用的提示词文本，不要解释；detail_cells 为 4-6 项中文标题数组（英文模板也给中文标题即可），与【局部细节】格数一致。\n默认负向提示词参考：{neg}",
+                if en { "英文" } else { "简体中文" },
+                ctx("topic", "选题"),
+                ctx("outline", "大纲"),
+                ctx("script", "剧本"),
+                ctx("storyboard", "分镜"),
             )
         }
         other => format!("未知阶段 {other}，请直接按选题输出一集短剧大纲。"),
@@ -1150,7 +1226,7 @@ async fn run_stream<F: Fn(Value) + Send + Sync>(
 fn parse_scene(scene: &str, text: &str) -> Option<Value> {
     match scene {
         "shot" | "shot_cast" => extract_json_array(text).map(Value::Array),
-        "setting" | "asset" | "shot_fix" | "costume" | "cast" | "crew_intent" => extract_json(text),
+        "setting" | "asset" | "shot_fix" | "costume" | "cast" | "crew_intent" | "character_design" => extract_json(text),
         _ => None,
     }
 }
@@ -1186,6 +1262,12 @@ fn scene_parsed_ok(scene: &str, v: Option<&Value>) -> bool {
             })
             .unwrap_or(false),
         "asset" => arr_len("views") > 0,
+        // 角色设计模板：必须真的给出分段 prompt，空对象按失败重试
+        "character_design" => v
+            .get("prompt")
+            .and_then(|x| x.as_str())
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false),
         // 角色分析：至少要给出形象提示词或小传里的任一实质字段，空对象按失败重试。
         "cast" => {
             let text_ok = |k: &str| -> bool {
@@ -1361,6 +1443,7 @@ fn default_max_tokens(scene: &str) -> u64 {
         // 造型阶段：4-6 个人物 × 40-70 字锚点 + 推理型模型的 reasoning，与资产设定板同级。
         "costume" => 12000,
         "asset" => 12000,
+        "character_design" => 12000,
         // 角色分析：小传五字段 + 形象提示词 + 5 条 160-300 字视角提示词 + 音色，按推理模型用量留足。
         "cast" => 16000,
         // 出场角色判定：输出只有一个数组（最多几十条），但要留推理模型的 reasoning 预算
@@ -1373,6 +1456,8 @@ fn default_max_tokens(scene: &str) -> u64 {
         "plan" => 10000,
         "outline" | "topic" => 4000,
         "video" => 3500,
+        // 灵感：一段 120-220 字中文项目想法，给推理模型留足预算
+        "inspiration" => 1500,
         _ => 4000,
     }
 }
@@ -1388,7 +1473,7 @@ async fn generate_core<F: Fn(Value) + Send + Sync>(
     let temperature = inputs
         .get("temperature")
         .and_then(|v| v.as_f64())
-        .unwrap_or(if matches!(scene, "setting" | "costume" | "shot" | "shot_fix" | "asset" | "cast") { 0.6 } else { 0.85 });
+        .unwrap_or(if matches!(scene, "setting" | "costume" | "shot" | "shot_fix" | "asset" | "cast" | "character_design") { 0.6 } else { 0.85 });
     let default_max = default_max_tokens(scene);
     let max_tokens = inputs
         .get("max_tokens")
@@ -1751,6 +1836,38 @@ async fn generate_core<F: Fn(Value) + Send + Sync>(
             "description": description,
             "look": look_json,
             "invalid_reason": invalid_reason,
+        });
+    }
+
+    // 角色设计模板阶段回传分段提示词 + 负向提示词 + 局部细节格标题。
+    if scene == "character_design" {
+        let card = extract_json(&text).unwrap_or_else(|| json!({}));
+        let prompt = card
+            .get("prompt")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let negative_prompt = card
+            .get("negative_prompt")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let cells: Vec<String> = card
+            .get("detail_cells")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+                    .take(6)
+                    .collect()
+            })
+            .unwrap_or_default();
+        out["character_design"] = json!({
+            "prompt": prompt,
+            "negative_prompt": negative_prompt,
+            "detail_cells": cells,
         });
     }
 
@@ -2445,6 +2562,68 @@ mod tests {
         assert!(crate::contract::is_json_scene("shot_cast"));
         // 没有 schema：走 prompt 模式，不会强上 tool calling
         assert!(crate::contract::schema_for("shot_cast").is_none());
+    }
+
+    /// 首页灵感：纯文本场景，system/user 段约束成一段中文项目想法，不走 JSON 契约
+    #[test]
+    fn inspiration_scene_is_plain_text_and_uses_seed_and_angle() {
+        crate::skills::init(None);
+        assert!(!crate::contract::is_json_scene("inspiration"));
+        assert!(crate::contract::schema_for("inspiration").is_none());
+        let sys = scene_system("inspiration", &[]);
+        assert!(sys.contains("灵感阶段额外要求") && sys.contains("禁止 markdown 代码块"), "{sys}");
+        let user = scene_user("inspiration", &json!({
+            "seed": "雨夜便利店", "genre": "悬疑", "angle": "悬疑反转", "episode_count": 8
+        }));
+        assert!(user.contains("雨夜便利店") && user.contains("悬疑反转") && user.contains("悬疑"), "{user}");
+        assert_eq!(default_max_tokens("inspiration"), 1500);
+    }
+
+    #[test]
+    fn character_design_scene_uses_template_segments_and_context() {
+        crate::skills::init(None);
+        let sys = scene_system("character_design", &[]);
+        assert!(sys.contains("【面部特写】") && sys.contains("【三视图】") && sys.contains("【局部细节】"), "{sys}");
+        let user = scene_user("character_design", &json!({
+            "template_name": "短漫剧-角色设计-特写+三视图+局部细节+文字描述 · 中文",
+            "template_short_name": "特写+三视图+局部细节+文字描述",
+            "lang": "zh",
+            "with_detail": "1",
+            "with_bio": "1",
+            "character_card": "姓名：林渡\n外貌：短寸黑发，深灰冲锋衣",
+            "genre": "悬疑",
+            "style": "写实厚涂",
+            "world": "双界门",
+            "adopted_ref": "front.png",
+            "shot_refs": "镜1：雨夜巡查",
+            "custom_req": "加左眉旧疤",
+            "topic": "选题文本",
+            "outline": "大纲文本",
+            "script": "剧本文本",
+            "storyboard": "分镜文本"
+        }));
+        for k in [
+            "特写+三视图+局部细节+文字描述",
+            "姓名：林渡",
+            "写实厚涂",
+            "双界门",
+            "front.png",
+            "镜1：雨夜巡查",
+            "加左眉旧疤",
+            "【文字描述】",
+            "选题文本",
+            "大纲文本",
+            "剧本文本",
+            "分镜文本",
+        ] {
+            assert!(user.contains(k), "character_design 输入缺 {k}");
+        }
+        assert_eq!(default_max_tokens("character_design"), 12000);
+        let parsed = parse_scene(
+            "character_design",
+            "{\"prompt\":\"特写+三视图\\n【面部特写】x\",\"negative_prompt\":\"水印\",\"detail_cells\":[\"发饰\"]}",
+        );
+        assert!(scene_parsed_ok("character_design", parsed.as_ref()));
     }
 
     /// 设置里关掉某阶段技能包：scene_system 只保留 00-common，不出现该阶段方法

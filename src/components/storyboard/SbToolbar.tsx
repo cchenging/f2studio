@@ -74,9 +74,9 @@ export function SbToolbar({
 
   return (
     <SectionTitle
-      band
+      pageBand
       extra={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
           <Badge tone="accent" className="tabular-nums">
             {episode ? `第${Number(episode.index_no)}集` : "未选剧集"}
           </Badge>

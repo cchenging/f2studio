@@ -1,18 +1,18 @@
 /**
  * 2026-12-29 导航重构：项目内右上角「⋯」小菜单。
  *
- * 常驻内容：任务（jobs）/ 技能包（skills）/ 切换项目（回项目列表 projects-list）。
+ * 任务 / 技能包在全局侧栏常驻，菜单只留「切换项目」（回项目列表 projects-list），避免重复入口。
  * 进入前由 App 的 openProjectMenu 记住「当前项目 + 当前步骤」（store.inProject），
  * 从全局页返回会回到同一项目同一步骤（防丢项目）。
  */
 import { useEffect, useRef, useState } from "react";
-import { FolderKanban, MoreHorizontal, Sparkles, Wand2 } from "lucide-react";
+import { FolderKanban, MoreHorizontal } from "lucide-react";
 
 export function ProjectMenu({
   onPick,
 }: {
-  /** 选了什么：jobs = 任务，skills = 技能包，switch = 切换项目（回项目列表） */
-  onPick: (what: "jobs" | "skills" | "switch") => void;
+  /** 只保留切换项目：回项目列表 */
+  onPick: (what: "switch") => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -34,11 +34,6 @@ export function ProjectMenu({
     };
   }, [open]);
 
-  const pick = (what: "jobs" | "skills" | "switch") => {
-    setOpen(false);
-    onPick(what);
-  };
-
   return (
     <div className="relative" ref={wrapRef}>
       <button
@@ -46,7 +41,7 @@ export function ProjectMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="更多：任务 / 技能包 / 切换项目"
+        title="切换项目"
         aria-label="更多"
         className="f2-focus inline-flex h-7 w-7 items-center justify-center rounded-tag border border-[var(--f2-glass-line)] text-[var(--f2-t3)] transition-colors hover:border-[var(--f2-t3)] hover:text-[var(--f2-t1)]"
       >
@@ -61,26 +56,10 @@ export function ProjectMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={() => pick("jobs")}
-            className="f2-focus flex h-8 w-full items-center gap-2 rounded-ctl px-2 text-note text-ink-200 transition-colors hover:bg-ink-800 hover:text-ink-100"
-          >
-            <Sparkles size={14} strokeWidth={1.5} className="text-ink-400" />
-            任务
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => pick("skills")}
-            className="f2-focus flex h-8 w-full items-center gap-2 rounded-ctl px-2 text-note text-ink-200 transition-colors hover:bg-ink-800 hover:text-ink-100"
-          >
-            <Wand2 size={14} strokeWidth={1.5} className="text-ink-400" />
-            技能包
-          </button>
-          <div className="my-1 h-px bg-ink-800" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => pick("switch")}
+            onClick={() => {
+              setOpen(false);
+              onPick("switch");
+            }}
             className="f2-focus flex h-8 w-full items-center gap-2 rounded-ctl px-2 text-note text-ink-200 transition-colors hover:bg-ink-800 hover:text-ink-100"
           >
             <FolderKanban size={14} strokeWidth={1.5} className="text-ink-400" />

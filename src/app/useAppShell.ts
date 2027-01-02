@@ -26,12 +26,10 @@ export const NEED_PROJECT: WorkspaceKey[] = ["writing", "casting", "art", "story
 export const EPISODE_SCOPED: WorkspaceKey[] = ["storyboard", "shoot", "compose", "jobs"];
 /**
  * 2026-12-29 导航重构：项目工作区（进项目后的全铺开工作区）。
- * 在这些工作区里：全局侧栏隐藏、顶部一行「首页 + 项目名」、右上角常驻「⚙ 设置 / ⋯ 菜单」。
+ * 在这些工作区里：全局侧栏常驻、无「首页 + 项目名」条、右上角常驻「⚙ 设置 / ⋯ 菜单」。
  * 首页 / 项目 / 技能包 / 完整设置是全局页，不属于项目工作区。
  */
 export const PROJECT_WORKSPACES: WorkspaceKey[] = ["writing", "casting", "art", "storyboard", "shoot", "compose", "jobs"];
-/** 项目上下文菜单「切换项目」等场景：从项目工作区撤回全局页时记住的工位 */
-export type NavRecord = { pid: string; ws: WorkspaceKey; focus: FlowTabKey | null };
 
 /** asset_list 返回的资产行（含就绪字段） */
 type AssetRow = { id: string; ready?: boolean };
@@ -351,7 +349,7 @@ export function useAppShell() {
    *
    * 2026-12-29 导航重构（防丢项目）：
    *   - 项目工作区 → 全局页（任务 / 技能包 / 设置）之前，把「当前项目 + 当前步骤」记进 store.inProject，
-   *     返回（侧栏「← 项目」/ 关设置 / 项目内菜单）一律回到同一项目的同一步骤；
+   *     返回（关设置 / 项目内菜单）一律回到同一项目的同一步骤；
    *   - 从全局页直接点另一个项目时清掉记录；从项目内点「首页 / 切换项目」保留记录（可回）。
    */
   const stepLabel = (k: WorkspaceKey) => (FLOW_LABEL as Partial<Record<WorkspaceKey, string>>)[k] ?? String(k);
@@ -389,26 +387,6 @@ export function useAppShell() {
       setWs(next);
       setFocus(defaultFocusOf(next));
     }
-  };
-
-  /**
-   * 2026-12-29 导航重构：回到项目（防丢项目）。
-   * 优先级：store.inProject 记录（项目 + 步骤）→ 首页离开时的工位 homeReturn → 智能落脚兜底。
-   * 说明：inProject.back() 会切回记录里的项目并派发 f2-goto（{ws, focus, projectId}），
-   * 由上面的 f2-goto 监听统一落回「同一项目 + 同一步骤」；这里不要再重复 setProjectId，
-   * 否则会触发 reloadEpisodes 把刚恢复的剧集选择清掉。
-   */
-  const backToProject = (fallback: WorkspaceKey = "storyboard") => {
-    // 1) 先按 inProject 记录回到同一项目的同一步骤（记录里含项目 id，切项目后也能回）
-    if (inProject.sess) {
-      inProject.back();
-      return;
-    }
-    // 2) 旧逻辑兜底：首页离开时的工位
-    const dest = homeReturn?.ws && homeReturn.ws !== "projects" ? homeReturn.ws : fallback;
-    setWs(dest);
-    setFocus(homeReturn?.ws === dest ? (homeReturn.focus ?? defaultFocusOf(dest)) : defaultFocusOf(dest));
-    setHomeReturn(null);
   };
 
   /**
@@ -455,17 +433,14 @@ export function useAppShell() {
     setWs((cur) => (cur === "settings" ? wsBeforeSettings : cur));
   };
 
-  /** 2026-12-29 导航重构：项目内「⋯ 菜单」：任务 / 技能包 / 切换项目（回项目列表） */
-  const openProjectMenu = (what: "jobs" | "skills" | "switch") => {
-    // 进全局页前把「项目 + 步骤」记下来（标题栏「任务」/侧栏也走 gotoWorkspace 的同一逻辑）
+  /** 项目内「⋯ 菜单」只留切换项目（任务/技能包走全局侧栏，不重复） */
+  const openProjectMenu = (what: "switch") => {
+    // 离开项目前把「项目 + 步骤」记下来，便于回来时落回同一项目同一步骤
     if (projectId) inProject.remember(projectId, ws, focus);
     if (what === "switch") {
-      // 切项目：回「项目」页（项目墙列表），记录保留，便于回来
       setWs("projects-list");
       setFocus(null);
-      return;
     }
-    gotoWorkspace(what);
   };
 
   /**
@@ -524,7 +499,6 @@ export function useAppShell() {
     closePalette,
     // 首页项目闭环（2026-12-28）：首页项目卡「回到项目」直达按钮
     homeReturn,
-    backToProject,
     // NF-12 新手三分钟样片
     demoSeed,
     onDemoSeeded: (r: DemoSeedResult) => setDemoSeed(r),

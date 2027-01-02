@@ -44,7 +44,6 @@ export function useAssetsDerived(s: AssetsState) {
       if (cat === "character") return false;
       if (cat === "location" && k !== "location") return false;
       if (cat === "prop" && k !== "prop") return false;
-      if (cat === "ready" && !isReady(r, k)) return false;
       if (cat === "missing" && isReady(r, k)) return false;
       if (!kw) return true;
       const hay = [r.name, r.appearance, r.atmosphere, r.func_desc, r.sheet_prompt]
@@ -98,7 +97,6 @@ export function useAssetsDerived(s: AssetsState) {
     { key: "location", label: "场景参考图", count: kindCount.location },
     { key: "prop", label: "道具参考图", count: kindCount.prop },
     { key: "bgm", label: "配乐", count: bgmRows.length },
-    { key: "ready", label: "就绪", count: readyCount },
     { key: "missing", label: "缺项", count: dedupCards.length - readyCount },
   ];
 

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Shot } from "../../../../lib/api";
 import { evaluateAudiencePreview, type AudiencePreviewResult } from "../../../../lib/audiencePreview";
-import { Badge, Button, Card } from "../../../../components/ui";
+import { Badge, Card } from "../../../../components/ui";
 
 export function AudiencePreviewCard({ episodeId, script }: { episodeId?: string | number; script: string }) {
   const [remote, setRemote] = useState<AudiencePreviewResult | null>(null);
@@ -51,7 +51,7 @@ export function AudiencePreviewCard({ episodeId, script }: { episodeId?: string 
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 p-3">
           <span className="text-body font-semibold text-ink-100">观众视角预演</span>
           <Badge tone={v.total >= 65 ? "ok" : "warn"}>{v.total} 分 · {v.grade}</Badge>
-          <span className="text-micro text-ink-500">可选参考，不会修改正文</span>
+          <span className="text-micro text-ink-500">仅供参考，不改正文</span>
           <span className="ml-auto text-micro text-ink-500 group-open:hidden">展开详细建议</span>
           <span className="ml-auto hidden text-micro text-ink-500 group-open:inline">收起</span>
         </summary>
@@ -76,9 +76,6 @@ export function AudiencePreviewCard({ episodeId, script }: { episodeId?: string 
                 <div key={i} className="text-micro leading-5 text-ink-300">{i + 1}. {s}</div>
               ))}
             </div>
-          ) : null}
-          {!script.trim() ? (
-            <Button size="sm" variant="ghost" disabled>先写正文再预演</Button>
           ) : null}
         </div>
       </details>

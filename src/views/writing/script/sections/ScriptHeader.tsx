@@ -5,7 +5,7 @@
 import { ArrowRight } from "lucide-react";
 import type { Episode, Project } from "../../../../lib/api";
 import { isLocked } from "../../../../lib/episodeLock";
-import { Badge, Button, Select } from "../../../../components/ui";
+import { Button, Select } from "../../../../components/ui";
 import { EpisodeManageModal } from "../../sections/EpisodeManageModal";
 
 export function ScriptHeader({
@@ -33,14 +33,14 @@ export function ScriptHeader({
 }) {
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-micro text-ink-400">本集</span>
+      <div className="f2-band f2-band-page gap-2 px-3 py-2">
+        <span className="shrink-0 text-micro text-ink-400">本集</span>
         <Select
           className="h-7 w-[240px] text-micro"
           value={episode ? String(episode.id) : ""}
           onChange={(e) => setEpisodeId(e.target.value)}
           disabled={episodes.length === 0}
-          title="选择要写正文的剧集（项目级页面顶栏没有剧集选择器，这里页内自带）"
+          title="选择要写正文的剧集；单集增删与切换用「剧集管理」，需要按规划批量建集：去「项目设定 → 分集规划」"
         >
           {episodes.length === 0 ? <option value="">未建集</option> : null}
           {episodes.map((e) => (
@@ -50,10 +50,8 @@ export function ScriptHeader({
             </option>
           ))}
         </Select>
-        <Badge tone="neutral">剧集级</Badge>
-        <span className="text-micro text-ink-500">这里的所有操作只作用于上方选中的这一集</span>
         {/* PRD 页面 3 顶部流转：逐个工位把关 or 一键跑完 */}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button
             size="sm"
             variant="primary"

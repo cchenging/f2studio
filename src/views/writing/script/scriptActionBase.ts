@@ -13,5 +13,4 @@ export interface ScriptActionBase {
   data: ScriptData;
   reloadEpisodes: (projectId: string) => Promise<void> | void;
   reloadProjects: () => Promise<void> | void;
-  onLockChange?: (locked: boolean) => void;
 }

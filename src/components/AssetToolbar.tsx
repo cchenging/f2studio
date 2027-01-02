@@ -64,7 +64,7 @@ export function AssetToolbar({
   next,
 }: AssetToolbarProps) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pt-4">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 pt-3">
       {/* 搜索：无底色，聚焦时底部亮一条 ember 线 */}
       <div className="group relative w-[240px] shrink-0">
         <Search size={14} className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-ink-600" />

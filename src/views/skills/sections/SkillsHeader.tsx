@@ -1,51 +1,20 @@
 /**
- * 技能包页 · 页眉：加载进度徽标 + 重新读取 / 打开目录。
+ * 技能中心 · 页眉：唯一主操作「安装技能」。
+ * 安装 / 卸载 / 启禁均即时刷新，不额外提供重复的「重新读取」按钮。
  */
-import { FolderOpen, RefreshCw } from "lucide-react";
-import { Badge, Button, SectionTitle } from "../../../components/ui";
+import { Plus } from "lucide-react";
+import { Button, PageHead } from "../../../components/ui";
 
-export function SkillsHeader({
-  count,
-  loadedCount,
-  browser,
-  loading,
-  canOpenDir,
-  onReload,
-  onOpenDir,
-}: {
-  count: number;
-  loadedCount: number;
-  browser: boolean;
-  loading: boolean;
-  canOpenDir: boolean;
-  onReload: () => void;
-  onOpenDir: () => void;
-}) {
+export function SkillsHeader({ onInstall }: { onInstall: () => void }) {
   return (
-    <SectionTitle
-        band
-      extra={
-        <div className="flex items-center gap-2">
-          {count > 0 ? (
-            <Badge tone={loadedCount === count ? "ok" : "warn"}>
-              已加载 {loadedCount}/{count}
-            </Badge>
-          ) : null}
-          {browser ? <Badge tone="accent">浏览器预览</Badge> : null}
-          <Button size="sm" variant="outline" onClick={onReload} disabled={loading}>
-            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-            重新读取
-          </Button>
-          {canOpenDir ? (
-            <Button size="sm" variant="ghost" onClick={onOpenDir}>
-              <FolderOpen size={12} />
-              打开目录
-            </Button>
-          ) : null}
-        </div>
+    <PageHead
+      title="技能中心"
+      tools={
+        <Button size="sm" variant="primary" onClick={onInstall} data-f2-skill-install>
+          <Plus size={12} />
+          安装技能
+        </Button>
       }
-    >
-      技能包
-    </SectionTitle>
+    />
   );
 }

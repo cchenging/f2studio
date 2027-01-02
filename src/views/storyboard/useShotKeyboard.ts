@@ -109,14 +109,14 @@ export function useShotKeyboard(inputs: ShotKeyboardInputs) {
         }
         const withImage = shots.filter((s) => String(s.image_path ?? "").trim() !== "");
         if (!String(shot.image_path ?? "").trim()) {
-          toast({ tone: "info", text: `第${indexNo}镜还没有画面或视频，先出图再预览` });
+          toast({ tone: "info", text: `第${indexNo}镜未生成视频，也没有分镜静帧：先出图或生视频` });
           return;
         }
         const at = withImage.findIndex((s) => String(s.id) === String(shot.id));
         cur.setZoom({
           items: withImage.map((s) => ({
             src: assetUrl(String(s.image_path)),
-            caption: `第${Number(s.index_no)}镜 · 静帧预览`,
+            caption: `第${Number(s.index_no)}镜 · 分镜静帧（非视频封面，来源：出图/候选采用）`,
           })),
           index: at >= 0 ? at : 0,
         });

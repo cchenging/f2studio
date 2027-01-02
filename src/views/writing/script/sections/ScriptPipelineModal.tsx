@@ -144,7 +144,7 @@ export function ScriptPipelineModal({
         <div className="flex flex-wrap items-center gap-2">
           <label
             className="flex items-center gap-1 text-micro text-ink-400"
-            title="默认不重做已完成的内容：已有大纲 / 正文 / 分镜一律跳过（续跑语义，从失败那一步继续）。勾上才会按新上游重算并覆盖。"
+            title="默认跳过已完成内容；勾选后按新上游重算并覆盖。"
           >
             <input
               type="checkbox"

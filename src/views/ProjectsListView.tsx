@@ -4,10 +4,11 @@
  * 内容 = 首页原项目墙（ProjectShelf）+ 回收站入口 + 新手样片卡「雨夜便利店」（DemoStarterCard，从首页挪来）
  *       + 0 项目空态引导（ISS-005 位置随迁）。
  *
- * 首页（一句话建项目 / 模板 / 热门案例）不再包含这些；两边共用同一套 ProjectShelf 智能落脚逻辑。
+ * 首页（一句话建项目 / 热门案例）不再包含这些；两边共用同一套 ProjectShelf 智能落脚逻辑。
  */
 import { useState } from "react";
 import { FolderKanban, Sparkles } from "lucide-react";
+import { PageHead } from "../components/ui";
 import { DemoStarterCard } from "./home/DemoStarterCard";
 import { ProjectShelf } from "./home/ProjectShelf";
 import { ProjectTrash } from "./home/ProjectTrash";
@@ -33,23 +34,25 @@ export function ProjectsListView({
   };
 
   return (
-    <div className="f2-home-wrap">
-      {/* 顶部一行：标题 + 计数 + 回收站入口（G-04，常驻在区块头右侧） */}
-      <div className="f2-sect-head">
-        <h1 className="text-display font-medium tracking-tight text-ink-100">项目</h1>
-        <span className="f2-mono text-note text-ink-600">
-          {projects.length > 0 ? `${projects.length} 部` : "空"}
-        </span>
-        <div className="f2-sect-tools justify-end">
-          <button
-            type="button"
-            onClick={() => setTrashOpen(true)}
-            className="f2-focus inline-flex h-7 items-center rounded-ctl px-2 text-note text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-200"
-          >
-            回收站
-          </button>
-        </div>
-      </div>
+    <div className="pb-20">
+      {/* 顶部一行：标题 + 计数 + 回收站入口（G-04，全站统一 PageHead 基准） */}
+      <PageHead
+        title="项目"
+        tools={
+          <>
+            <span className="f2-mono text-note text-ink-600">
+              {projects.length > 0 ? `${projects.length} 部` : "空"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setTrashOpen(true)}
+              className="f2-focus inline-flex h-7 items-center rounded-ctl px-2 text-note text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-200"
+            >
+              回收站
+            </button>
+          </>
+        }
+      />
 
       {/* 新手三分钟样片（从首页挪来）：雨夜便利店一键载入，跟着四步点就能跑完 */}
       <div className="mt-3">

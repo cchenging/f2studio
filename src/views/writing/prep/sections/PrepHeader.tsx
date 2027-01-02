@@ -12,12 +12,9 @@ export function PrepHeader({
   onNext: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-card bg-ink-900/60 px-3 py-2">
-      <span className="text-body font-semibold text-ink-100">项目设定</span>
-      <span className="text-micro text-ink-500">
-        {episodeCount > 0
-          ? `已建 ${episodeCount} 集 · 规格与大纲随时可改`
-          : "还没建集：填故事梗概 → 生成分集规划 → 按规划建集"}
+    <div className="f2-band f2-band-page gap-2 px-3 py-2">
+      <span className="text-micro text-ink-400">
+        {episodeCount > 0 ? `已建 ${episodeCount} 集` : "未建集"}
       </span>
       <span className="min-w-2 flex-1" />
       <Button

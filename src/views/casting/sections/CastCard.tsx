@@ -43,9 +43,9 @@ export function OnstageBadge({ on }: { on: boolean }) {
   );
 }
 
-type CardProps = { r: CastRow; onstage: boolean; onOpen: OpenDrawer };
+type CardProps = { r: CastRow; onstage: boolean; selected?: boolean; onOpen: OpenDrawer };
 
-export function CastCard({ r, onstage, onOpen }: CardProps) {
+export function CastCard({ r, onstage, selected, onOpen }: CardProps) {
   const adopted = adoptedOf(r);
   const vp = viewProgress(r);
   const t = fmtTime(r.updated_at);
@@ -55,7 +55,10 @@ export function CastCard({ r, onstage, onOpen }: CardProps) {
     <div
       role="button"
       tabIndex={0}
-      className="group relative w-full cursor-pointer overflow-hidden rounded-card bg-ink-900/60 p-4 text-left transition duration-300 hover:-translate-y-[3px] hover:bg-ink-850/80"
+      className={cn(
+        "group relative w-full cursor-pointer overflow-hidden rounded-card bg-ink-900/60 p-4 text-left transition duration-300 hover:-translate-y-[3px] hover:bg-ink-850/80",
+        selected && "ring-2 ring-ember-400/80",
+      )}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === "Enter") open();
@@ -93,28 +96,6 @@ export function CastCard({ r, onstage, onOpen }: CardProps) {
             }}
           />
         </div>
-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex h-[34px] translate-y-[calc(100%+8px)] items-center gap-0.5 rounded-tag bg-ink-950/80 p-[3px] opacity-0 backdrop-blur-md transition duration-300 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
-          <button
-            type="button"
-            className="f2-focus h-7 flex-1 rounded-tag text-micro text-ink-200 hover:bg-ink-800 hover:text-ink-100"
-            onClick={(e) => {
-              e.stopPropagation();
-              open();
-            }}
-          >
-            详情
-          </button>
-          <button
-            type="button"
-            className="f2-focus h-7 flex-1 rounded-tag text-micro text-ink-200 hover:bg-ink-800 hover:text-ink-100"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen(String(r.id), "casting");
-            }}
-          >
-            三视图
-          </button>
-        </div>
       </div>
       {/* 底注：名称 + 出场 / 定位 / 视角进度 / 提示词时间 */}
       <div className="mt-3 flex items-center gap-1.5">
@@ -147,7 +128,7 @@ export function CastCard({ r, onstage, onOpen }: CardProps) {
   );
 }
 
-export function CastListRow({ r, onstage, onOpen }: CardProps) {
+export function CastListRow({ r, onstage, selected, onOpen }: CardProps) {
   const adopted = adoptedOf(r);
   const vp = viewProgress(r);
   const t = fmtTime(r.updated_at);
@@ -156,7 +137,10 @@ export function CastListRow({ r, onstage, onOpen }: CardProps) {
     <div
       role="button"
       tabIndex={0}
-      className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition hover:bg-ink-850/60 bg-ink-850"
+      className={cn(
+        "flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition hover:bg-ink-850/60 bg-ink-850",
+        selected && "ring-1 ring-ember-400/80",
+      )}
       onClick={() => onOpen(String(r.id), "")}
       onKeyDown={(e) => {
         if (e.key === "Enter") onOpen(String(r.id), "");

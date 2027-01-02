@@ -687,7 +687,7 @@ pub fn build(
     let method = if skill_disabled {
         String::new()
     } else {
-        crate::skills::stage_text(skill_stage)
+        crate::skills::stage_text_with(skill_stage, skill_off)
     };
     let method_chars = method.chars().count();
 

@@ -4,17 +4,24 @@ import { Badge, Button, Card, EmptyState, Input, SectionTitle, toastSticky } fro
 import { api, assetUrl, type ModelInfo, type ProviderConfig } from "../../../lib/api";
 import { invalidateChannels } from "../../../lib/channels";
 import {
+  canonicalModelName,
   cardStateOf,
+  checkedModelsOf,
+  currentModelOf,
+  dedupeModelNames,
   fetchedAgoText,
   lastFailText,
   logoColor,
   logoInitial,
   matchVendorKey,
+  mergeModelChoices,
   parseModelsCache,
   parseModelsJson,
+  sameModelName,
 } from "../../../lib/providerModels";
 import { cn } from "../../../lib/utils";
 import { KINDS, VENDORS, isLocalUrl } from "../shared";
+import { capabilityOf } from "../modelCapabilities";
 import { DangerAction } from "../DangerAction";
 import { FoldNote } from "../FoldNote";
 import { SaveState } from "../SaveState";
@@ -57,6 +64,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   const [enabled, setEnabled] = useState(true);
   const [proxyMode, setProxyMode] = useState<"auto" | "direct" | "proxy">("auto");
   const [localModels, setLocalModels] = useState<ModelInfo[]>([]);
+  const [localFetchedAt, setLocalFetchedAt] = useState("");
   const [localMsg, setLocalMsg] = useState("");
   /** 已配置厂商卡：API Key 默认掩码显示，点「修改」才展开输入框 */
   const [editingKey, setEditingKey] = useState(false);
@@ -106,6 +114,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
   const isAdd = openKey === "add";
   const activeEntry = cards.find((c) => c.cardKey === openKey) ?? null;
   const activeRow = activeEntry?.row ?? null;
+  const capBaseUrl = baseInput.trim() || String(activeRow?.base_url ?? "");
   const activeVendor = isAdd ? customVendor : activeEntry?.vendor ?? null;
 
   /** 当前展开的卡片（含顶部「+ 添加模型」临时表单） */
@@ -118,8 +127,16 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     setKeyInput("");
     setNameInput(row?.name ?? "");
     setBaseInput(String(row?.base_url ?? vendor.base ?? ""));
-    setChecked(parseModelsJson(row?.models_json));
-    setDefaultModel(String(row?.model ?? (vendor.models[kind] ?? [])[0] ?? ""));
+    const rowModel = String(row?.model ?? "").trim();
+    const rawChecked = parseModelsJson(row?.models_json);
+    // 老配置（models_json 为空但有 model）把已存 model 视为已勾选；新表单不凭空造默认模型
+    const seeded = rawChecked.length > 0 ? rawChecked : rowModel ? [rowModel] : [];
+    setChecked(seeded);
+    setDefaultModel(
+      rowModel && seeded.some((m) => sameModelName(m, rowModel))
+        ? canonicalModelName(rowModel, seeded)
+        : (seeded[0] ?? ""),
+    );
     setManualModel("");
     setEnabled(Number(row?.enabled ?? 1) !== 0);
     setProxyMode(row?.proxy_mode ?? "auto");
@@ -127,6 +144,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     setAdvOpen(false);
     const cached = parseModelsCache(row?.models_cache_json);
     setLocalModels(fetchedModels[row?.id ?? ""] ?? cached);
+    setLocalFetchedAt(String(row?.models_fetched_at ?? ""));
     setLocalMsg("");
   };
 
@@ -154,33 +172,71 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     setOpenKey("add");
   };
 
-  /** 模型候选优先级：本次拉取 > 缓存 > 该厂商预设 + 已勾/默认；都没有时回落库里已有模型 */
+  /**
+   * 模型候选：内置目录（规范名，补厂商 /models 缺项如 Reference）+ 本次拉取/持久缓存
+   * + 已勾选/行 model；全部大小写不敏感去重，内置目录写法优先。
+   */
   const baseChoices = useMemo(() => {
-    const set = new Set<string>();
-    for (const m of localModels) set.add(m.id);
-    const v = activeVendor;
-    for (const m of v?.models[kind] ?? []) set.add(m);
-    if (activeRow) {
-      for (const m of parseModelsJson(activeRow.models_json)) set.add(m);
-      if (String(activeRow.model ?? "").trim()) set.add(String(activeRow.model).trim());
+    const builtin = [...(activeVendor?.models[kind] ?? [])];
+    // Reference 接口即使厂商 /models 不返回/自定义中转未命中预设，也补进内置目录供勾选
+    if (
+      kind === "video" &&
+      (capBaseUrl.toLowerCase().includes("videogenreferencebl") ||
+        capBaseUrl.toLowerCase().includes("teleai.com.cn")) &&
+      !builtin.some((m) => sameModelName(m, "Xing-Video2.0-Reference"))
+    ) {
+      builtin.push("Xing-Video2.0-Reference");
     }
+    const fetched = localModels.map((m) => m.id);
+    const rowChecked = parseModelsJson(activeRow?.models_json);
+    const rowModel = String(activeRow?.model ?? "").trim();
+    const merged = mergeModelChoices(builtin, fetched, rowChecked, rowModel ? [rowModel] : []);
     // 自定义/没预设且没拉到列表：回落库里已有模型，保留手填兜底
-    if (set.size === 0) for (const m of modelChoicesOf(kind, activeRow)) set.add(m);
-    return [...set];
-  }, [localModels, activeVendor, kind, activeRow, modelChoicesOf]);
+    return merged.length > 0 ? merged : mergeModelChoices(modelChoicesOf(kind, activeRow));
+  }, [localModels, activeVendor, kind, activeRow, modelChoicesOf, capBaseUrl]);
 
   const shownChoices = useMemo(
-    () => [...new Set([...baseChoices, ...checked, ...(manualModel.trim() ? [manualModel.trim()] : [])])],
+    () => mergeModelChoices(baseChoices, checked, manualModel.trim() ? [manualModel.trim()] : []),
     [baseChoices, checked, manualModel],
   );
 
-  const toggleCheck = (id: string) => {
-    setChecked((cur) => {
-      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      if (next.length > 0 && !next.includes(defaultModel)) setDefaultModel(next[0]);
-      if (next.length === 0) setDefaultModel("");
-      return next;
-    });
+  /** 勾选/取消与当前模型同步；已存在的通道行立即落库，使顶部 ModelSelector 与实际调用同步 */
+  const commitModelState = (nextCheckedRaw: string[], nextDefaultRaw: string) => {
+    const nextChecked = dedupeModelNames(nextCheckedRaw.map((m) => canonicalModelName(m, baseChoices)));
+    const nextDefault = nextChecked.find((m) => sameModelName(m, nextDefaultRaw)) ?? nextChecked[0] ?? "";
+    setChecked(nextChecked);
+    setDefaultModel(nextDefault);
+    if (activeRow) void saveCheckedModels(activeRow, nextChecked, nextDefault);
+  };
+
+  const toggleCheck = (rawId: string) => {
+    if (capabilityOf(kind, rawId, capBaseUrl).disabled) return;
+    const id = canonicalModelName(rawId, baseChoices);
+    const on = checked.some((m) => sameModelName(m, id));
+    if (on) {
+      const nextChecked = checked.filter((m) => !sameModelName(m, id));
+      if (nextChecked.length === 0) {
+        toastSticky({ tone: "warn", text: "至少保留一个勾选模型；要停用该通道请关闭「启用」开关" });
+        return;
+      }
+      const removedCurrent = sameModelName(defaultModel, id) || !nextChecked.some((m) => sameModelName(m, defaultModel));
+      const nextDefault = removedCurrent ? nextChecked[0] : defaultModel;
+      if (removedCurrent) {
+        toastSticky({ tone: "warn", text: `已取消当前模型，自动切换为 ${nextDefault}` });
+      }
+      commitModelState(nextChecked, nextDefault);
+      return;
+    }
+    // 勾选一个模型即把它设为当前模型（用户可通过勾选切换模型）
+    commitModelState([...checked, id], id);
+  };
+
+  /** 设为默认：默认模型必须已勾选 */
+  const setAsDefault = (rawId: string) => {
+    const id = canonicalModelName(rawId, baseChoices);
+    if (capabilityOf(kind, id, capBaseUrl).disabled) return;
+    const nextChecked = dedupeModelNames([...checked, id]);
+    commitModelState(nextChecked, id);
   };
 
   /** 拉模型列表（免费 /models 接口，只自动一次；之后手点「刷新模型列表」） */
@@ -202,14 +258,28 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
         timeout_sec: Number(activeRow?.timeout_sec ?? 30),
       });
       if (r.ok) {
-        const list = r.models ?? [];
-        setLocalModels(list);
-        setLocalMsg(list.length > 0
-          ? `取到 ${list.length} 个模型，勾选常用的即可（也可手填）`
-          : "该厂商可能没开模型列表接口，可手动填模型名");
+        const rawList = r.models ?? [];
+        const fetchedNames = dedupeModelNames(rawList.map((m) => m.id));
+        const builtin = activeVendor?.models[kind] ?? [];
+        const supplement = builtin.filter((m) => !fetchedNames.some((x) => sameModelName(x, m)));
+        setLocalModels(rawList);
+        setLocalFetchedAt(String((r as { fetched_at?: string }).fetched_at ?? new Date().toISOString()));
+        setLocalMsg(
+          fetchedNames.length > 0
+            ? `取到 ${fetchedNames.length} 个模型${supplement.length ? `；内置目录补充 ${supplement.length} 个：${supplement.join("、")}` : ""}；勾选常用的即可（也可手填）`
+            : builtin.length > 0
+              ? `厂商 /models 未返回模型；已显示内置目录 ${builtin.length} 个模型，可直接勾选`
+              : "该厂商可能没开模型列表接口，可手动填模型名",
+        );
         if (activeRow?.id) await load();
       } else {
-        setLocalMsg(r.message || "模型列表拉取失败，可手动填模型名");
+        const builtin = activeVendor?.models[kind] ?? [];
+        const reason = r.message || "模型列表拉取失败";
+        setLocalMsg(
+          builtin.length > 0
+            ? `${reason}；仍可用内置目录 ${builtin.length} 个模型（如 Reference），可直接勾选`
+            : `${reason}，可手动填模型名`,
+        );
       }
     } catch (e) {
       setLocalMsg(String(e));
@@ -244,8 +314,18 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
       toastSticky({ tone: "err", text: "API Key 必填" });
       return;
     }
-    const finalChecked = [...checked, ...(manualModel.trim() ? [manualModel.trim()] : [])];
-    const finalDefault = defaultModel.trim() || manualModel.trim() || finalChecked[0] || "";
+    const manual = manualModel.trim();
+    const finalChecked = dedupeModelNames(
+      [...checked, ...(manual ? [manual] : [])].map((m) => canonicalModelName(m, baseChoices)),
+    );
+    if (finalChecked.length === 0) {
+      toastSticky({ tone: "err", text: "请先勾选至少一个模型（勾选后它才会成为当前模型并用于生成）" });
+      return;
+    }
+    const finalDefault =
+      finalChecked.find((m) => sameModelName(m, defaultModel)) ??
+      (manual ? finalChecked.find((m) => sameModelName(m, manual)) : undefined) ??
+      finalChecked[0];
     const finalName =
       v.key === "custom"
         ? nameInput.trim() || activeRow?.name || v.name
@@ -261,9 +341,13 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
         enabled: enabled ? 1 : 0,
         proxy_mode: proxyMode,
         models_json: JSON.stringify(finalChecked),
+        models_cache_json: localModels.length > 0 ? JSON.stringify(localModels) : activeRow?.models_cache_json,
+        models_fetched_at: localFetchedAt || activeRow?.models_fetched_at,
         ...(keyInput.trim() ? ({ api_key: keyInput.trim() } as unknown as Partial<ProviderConfig>) : {}),
       };
       const saved = await api.saveProvider(payload);
+      setChecked(finalChecked);
+      setDefaultModel(finalDefault);
       setKeyInput("");
       setEditingKey(false);
       invalidateChannels();
@@ -284,14 +368,22 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
     }
   };
 
-  /** 卡片上直接改模型、失焦即存（现有 quickSetModel 快捷路径） */
+  /** 卡片上直接改模型、失焦即存：只允许切换到已勾选的模型 */
   const quickSet = (p: ProviderConfig, val: string) => {
-    const checkedList = parseModelsJson(p.models_json);
-    if (checkedList.length > 0 && val && !checkedList.includes(val)) {
-      void saveCheckedModels(p, [...checkedList, val], val);
+    const requested = val.trim();
+    if (sameModelName(requested, p.model) || (!requested && !String(p.model ?? "").trim())) return;
+    const cap = capabilityOf(kind, requested, String(p.base_url ?? capBaseUrl));
+    if (cap.disabled) {
+      toastSticky({ tone: "warn", text: `模型「${requested}」当前不可用` });
       return;
     }
-    void quickSetModel(p, val);
+    const checkedList = checkedModelsOf(p);
+    if (!requested || !checkedList.some((m) => sameModelName(m, requested))) {
+      toastSticky({ tone: "warn", text: `模型「${requested}」还没勾选；请点「详情」先勾选，再设为当前模型` });
+      return;
+    }
+    const canonical = canonicalModelName(requested, checkedList);
+    void quickSetModel(p, canonical);
   };
 
   return (
@@ -349,7 +441,9 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
             const formLogo = logos[formLogoKey];
             const formLogoBusy = !!logoBusy[formLogoKey];
             const isOpen = openKey === entry.cardKey;
-            const choices = p ? modelChoicesOf(kind, p) : [];
+            const checkedChoices = p ? checkedModelsOf(p) : [];
+            const current = p ? currentModelOf(p) : "";
+            const choices = checkedChoices;
             const needKey = !isLocalUrl(baseInput);
             const cardName = v.key === "custom" ? (String(p?.name ?? "").trim() || v.name) : v.name;
             const formName = v.key === "custom" ? (String(p?.name ?? "").trim() || v.name) : v.name;
@@ -410,7 +504,11 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
 
                     <div className="text-micro text-ink-400">
                       {state === "active" ? (
-                        <span className="truncate" title={String(p?.model ?? "")}>当前模型：{p?.model || "未指定"}</span>
+                        current ? (
+                          <span className="truncate" title={current}>当前模型：{current}</span>
+                        ) : (
+                          <span>还没勾选模型，点「详情」勾选</span>
+                        )
                       ) : state === "failed" ? (
                         <span className="text-amber-300/90" title={lastFailText(p)}>最近测试失败 · 悬停看原因</span>
                       ) : (
@@ -422,7 +520,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       {p ? (
                         <input
                           list={`vm-${entry.cardKey}`}
-                          defaultValue={String(p.model ?? "")}
+                          defaultValue={current}
                           key={`${p.id}-${String(p.model ?? "")}`}
                           placeholder="改模型，失焦即存"
                           title="直接改默认模型，失焦即存；只显示该厂商勾选的模型"
@@ -512,7 +610,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                         data-f2-provider-status="1"
                       >
                         <span>
-                          当前模型：<span className="font-mono text-ink-200">{activeRow.model || "未指定"}</span>
+                          当前模型：<span className="font-mono text-ink-200" data-f2-current-model="1">{defaultModel || "未勾选"}</span>
                         </span>
                         <span>
                           上次测试：
@@ -523,6 +621,16 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                         {Number(activeRow.last_test_ok) === 0 && activeRow.last_test_msg ? (
                           <span className="text-amber-300" title={lastFailText(activeRow)}>{activeRow.last_test_msg}</span>
                         ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* 模型能力标注：视频与图像都显示完整口径（电信图像三款为纯文生图） */}
+                    {kind === "video" || kind === "image" ? (
+                      <div
+                        className="rounded bg-ink-950/50 px-2 py-1.5 text-micro text-ink-400"
+                        data-f2-model-cap="1"
+                      >
+                        {capabilityOf(kind, defaultModel, capBaseUrl).full}
                       </div>
                     ) : null}
 
@@ -620,7 +728,7 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                           刷新模型列表
                         </Button>
                         <span className="text-micro text-ink-500">
-                          {fetchedAgoText(activeRow?.models_fetched_at)}
+                          {fetchedAgoText(localFetchedAt || activeRow?.models_fetched_at)}
                         </span>
                       </div>
                       {localMsg || modelMsg[activeRow?.id ?? ""] ? (
@@ -631,27 +739,43 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       {shownChoices.length > 0 ? (
                         <div className="f2-thin-scroll max-h-[168px] space-y-1 overflow-y-auto rounded-md bg-ink-950/60 p-2">
                           {shownChoices.map((m) => {
-                            const on = checked.includes(m);
-                            const isDefault = defaultModel === m;
+                            const on = checked.some((x) => sameModelName(x, m));
+                            const isDefault = sameModelName(defaultModel, m);
+                            const cap = capabilityOf(kind, m, capBaseUrl);
                             return (
                               <div key={m} className="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-ink-850/60">
                                 <input
                                   type="checkbox"
                                   checked={on}
+                                  disabled={cap.disabled}
                                   onChange={() => toggleCheck(m)}
-                                  className="accent-ember-500"
+                                  className="accent-ember-500 disabled:opacity-40"
                                   aria-label={`勾选模型 ${m}`}
                                 />
-                                <span className="min-w-0 flex-1 truncate font-mono text-micro text-ink-200" title={m}>{m}</span>
+                                <span className={cn("min-w-0 flex-1 truncate font-mono text-micro", cap.disabled ? "text-ink-500 line-through" : "text-ink-200")} title={m}>{m}</span>
+                                {cap.short ? (
+                                  <span
+                                    data-f2-model-cap-tag="1"
+                                    title={cap.full}
+                                    className={cn(
+                                      "shrink-0 rounded px-1 py-px text-[10px] leading-none",
+                                      cap.deprecated
+                                        ? "bg-amber-500/15 text-amber-300"
+                                        : cap.short.includes("参考图")
+                                          ? "bg-emerald-500/15 text-emerald-300"
+                                          : "bg-ink-800 text-ink-400",
+                                    )}
+                                  >
+                                    {cap.short}
+                                  </span>
+                                ) : null}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (!on) setChecked((cur) => [...cur, m]);
-                                    setDefaultModel(m);
-                                  }}
-                                  title={isDefault ? "当前默认模型" : "设为默认模型"}
+                                  disabled={cap.disabled}
+                                  onClick={() => setAsDefault(m)}
+                                  title={cap.disabled ? cap.full : isDefault ? "当前默认模型" : "设为默认模型"}
                                   className={cn(
-                                    "f2-focus inline-flex items-center gap-0.5 rounded px-1 text-micro",
+                                    "f2-focus inline-flex items-center gap-0.5 rounded px-1 text-micro disabled:cursor-not-allowed disabled:opacity-40",
                                     isDefault ? "bg-ember-500/20 text-ember-300" : "text-ink-500 hover:text-ink-200",
                                   )}
                                 >
@@ -669,28 +793,35 @@ export function ProviderSection({ s }: { s: SettingsApi }) {
                       />
                     </div>
 
-                    {/* 启用开关（默认开） */}
-                    <div className="flex flex-wrap items-center gap-3">
+                    {/* 启用开关（默认开）：整行可点，文字与轨道左右分开，避免重叠/错位 */}
+                    <div className="flex items-center">
                       <button
                         type="button"
                         role="switch"
                         aria-checked={enabled}
+                        aria-label="启用这个通道"
                         onClick={() => setEnabled((x) => !x)}
                         className={cn(
-                          "f2-focus inline-flex items-center gap-1.5 text-micro",
+                          "f2-focus flex min-h-7 w-full cursor-pointer select-none items-center justify-between gap-3 rounded-md px-1 py-1 text-micro",
                           enabled ? "text-ink-200" : "text-ink-500",
                         )}
                         data-f2-enable-switch="1"
                       >
-                        <span className={cn("relative h-4 w-7 rounded-full transition-colors", enabled ? "bg-emerald-500" : "bg-ink-700")}>
+                        <span className="whitespace-nowrap">启用这个通道</span>
+                        <span
+                          className={cn(
+                            "inline-flex h-5 w-9 shrink-0 items-center rounded-full p-[3px] transition-colors",
+                            enabled ? "bg-emerald-500" : "bg-ink-700",
+                          )}
+                        >
                           <span
                             className={cn(
-                              "absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-transform",
-                              enabled ? "translate-x-3.5" : "translate-x-0.5",
+                              "h-3.5 w-3.5 shrink-0 rounded-full bg-white shadow-sm transition-transform",
+                              enabled ? "translate-x-4" : "translate-x-0",
                             )}
                           />
                         </span>
-                        启用
+                        <span className="sr-only">{enabled ? "启用" : "停用"}</span>
                       </button>
                     </div>
 

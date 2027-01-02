@@ -29,6 +29,18 @@ export function ShotPreviewPane({
 }) {
   return (
       <div className="space-y-2">
+        {/* 高级详情左栏是独立的「分镜静帧」区，不是视频封面；标明来源与状态 */}
+        <div className="text-micro leading-4 text-ink-400" data-sb-static-frame="1">
+          <div className="font-medium text-ink-200">分镜静帧（非视频封面）</div>
+          <div>来源：出图任务 / 候选采用（shot.image_path）</div>
+          <div>
+            状态：{editShot?.image_path || editing?.image_path
+              ? Number(editShot?.image_draft ?? editing?.image_draft ?? 0) === 1
+                ? "草案（没取到参考图，不进合成）"
+                : "已采用"
+              : "未出图"}
+          </div>
+        </div>
         <Thumb
           src={assetUrl(editShot?.image_path ?? editing?.image_path)}
           width={220}

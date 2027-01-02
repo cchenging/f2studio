@@ -19,9 +19,9 @@ export function useAssetsState() {
   const [err, setErr] = useState("");
 
   const [keyword, setKeyword] = useState("");
-  /** 类别筛选 chips：只列现有数据真实支持的类别（场景 / 道具），外加就绪与缺项 */
-  /** 默认只看「已就绪」：PRD 页面 7 要求全局素材库只展示成品，未出图/缺项草稿不在这里平铺（可手动切「缺项」去补） */
-  const [cat, setCat] = useState<CatKey>("ready");
+  /** 类别筛选 chips：只列现有数据真实支持的类别（场景 / 道具），外加缺项 */
+  /** 默认看「全部」：需要补缺项时可手动切「缺项」 */
+  const [cat, setCat] = useState<CatKey>("all");
   /** 详情弹层：卡片网格是主视图，编辑走弹层，不占常驻列 */
   const [panelOpen, setPanelOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");

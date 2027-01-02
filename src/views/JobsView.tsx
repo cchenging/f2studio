@@ -49,7 +49,7 @@ export function JobsView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div>
       <JobsToolbar
         episode={data.episode}
         metrics={derived.metrics}

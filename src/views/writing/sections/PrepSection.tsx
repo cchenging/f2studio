@@ -17,7 +17,7 @@ export function PrepSection({ initialStep, onGotoScript }: { initialStep: Step |
   const { episodes, state, derived, actions } = page;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* 顶部精简操作栏（PRD 页面 2）：左边说清这一步在干什么，右边固定两个流转按钮 */}
       <PrepHeader
         episodeCount={episodes.length}

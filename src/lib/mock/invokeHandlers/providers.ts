@@ -1,6 +1,45 @@
 import { loadMock, saveMock } from "../db";
 import { mockSkillList, mockSkillPreview } from "../skills";
-import type { AssetView, ProviderConfig } from "../../api";
+import {
+  installUserSkill,
+  loadUserSkills,
+  uninstallUserSkill,
+  updateSkillMeta,
+  DEFAULT_PROMPT_CATEGORY,
+  type InstallInput,
+  type SkillMeta,
+} from "../../skills/skillCenter";
+import type { AssetView, ProviderConfig, UserSkill } from "../../api";
+
+/** 浏览器预览：把本地用户技能转换为与后端 skill_user_list 同形的数据 */
+function asUserSkill(m: SkillMeta): UserSkill {
+  return {
+    id: m.id,
+    name: m.name,
+    intro: m.intro,
+    roles: m.roles,
+    prompt_category: m.promptCategory,
+    author: m.author,
+    origin: m.origin,
+    icon: m.icon,
+    enabled: m.enabled,
+    source: "user",
+    file: m.file,
+    created_at: m.createdAt,
+    content: m.content ?? "",
+    chars: (m.content ?? "").length,
+  };
+}
+
+function mockUserResult(r: { ok: boolean; skill?: SkillMeta; updated?: boolean; warn?: string }) {
+  return {
+    ok: r.ok,
+    error: r.warn,
+    updated: r.updated,
+    skill: r.skill ? asUserSkill(r.skill) : undefined,
+    items: loadUserSkills().map(asUserSkill),
+  };
+}
 
 /** mock 分发占位：db/now/a/ensure 与原实现同口径，未命中返回 null 交给下一个 handler */
 function ctxOf(args?: Record<string, unknown>) {
@@ -42,6 +81,51 @@ export function hitProviders<T>(cmd: string, args?: Record<string, unknown>): Pr
 
   if (cmd === "skill_preview") {
     return Promise.resolve(mockSkillPreview(String(a.stage ?? "")) as unknown as T);
+  }
+
+  if (cmd === "skill_user_list") {
+    return Promise.resolve({
+      dir: "(浏览器预览：用户技能保存在本地存储)",
+      items: loadUserSkills().map(asUserSkill),
+    } as unknown as T);
+  }
+
+  if (cmd === "skill_user_install") {
+    const input: InstallInput = {
+      name: String(a.name ?? ""),
+      intro: String(a.intro ?? ""),
+      roles: Array.isArray(a.roles) ? a.roles.map(String) : [],
+      promptCategory: String(a.prompt_category ?? DEFAULT_PROMPT_CATEGORY) as InstallInput["promptCategory"],
+      author: a.author === undefined ? undefined : String(a.author),
+      origin: a.origin === undefined ? undefined : String(a.origin),
+      icon: a.icon === undefined ? undefined : String(a.icon),
+      content: String(a.content ?? ""),
+      file: a.file ? String(a.file) : undefined,
+    };
+    return Promise.resolve(mockUserResult(installUserSkill(input)) as unknown as T);
+  }
+
+  if (cmd === "skill_user_update") {
+    const id = String(a.id ?? "");
+    const m = updateSkillMeta(id, {
+      name: a.name === undefined ? undefined : String(a.name),
+      intro: a.intro === undefined ? undefined : String(a.intro),
+      roles: Array.isArray(a.roles) ? a.roles.map(String) : undefined,
+      promptCategory: a.prompt_category === undefined ? undefined : (String(a.prompt_category) as InstallInput["promptCategory"]),
+      author: a.author === undefined ? undefined : String(a.author),
+      origin: a.origin === undefined ? undefined : String(a.origin),
+      icon: a.icon === undefined ? undefined : String(a.icon),
+      enabled: a.enabled === undefined ? undefined : Boolean(a.enabled),
+    });
+    return Promise.resolve(
+      (m ? mockUserResult({ ok: true, skill: m }) : { ok: false, error: "未找到该用户技能", items: loadUserSkills().map(asUserSkill) }) as unknown as T,
+    );
+  }
+
+  if (cmd === "skill_user_uninstall") {
+    const id = String(a.id ?? "");
+    const ok = uninstallUserSkill(id);
+    return Promise.resolve({ ok, error: ok ? undefined : "未找到该用户技能", items: loadUserSkills().map(asUserSkill) } as unknown as T);
   }
 
   if (cmd === "provider_test") {

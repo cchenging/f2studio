@@ -21,17 +21,16 @@ export function SbTopArea(props: ShellProps) {
     batch, batchGenVideos, batchVideoBusy, batchVideoNote,
     buildPreview, castMissing, epBuild, epBuildBusy, epBuildErr,
     epBuildOnly, epBuildTarget, episode, gate, gateAnchorEdit,
-    gateBlocked, gateOpen, genAllImages, genAllVoices, health,
-    healthBusy, healthOpen, healthSegments, healthStateText, healthItems,
+    gateBlocked, gateOpen, genAllImages, genAllVoices, healthItems,
     imgErr, isSubmitted, load, missingImg, missingName,
     missingVoice, openAssetsPanel, openCastForCharacter, openPlan,
     openRebind, orphans, pbBusy, refreshTasks, runEpisodeBuild,
     saveGateAnchor, setAuditNote, setAuditOpen, setEditing,
     setEpBuild, setEpBuildOnly, setEpBuildTarget, setGateAnchorEdit,
-    setGateNonce, setGateOpen, setHealthOpen, setHelpOpen, setOrphans,
+    setGateOpen, setHelpOpen, setOrphans,
     setTaskOpen, setView, shots, shotsNoCasting, splitBusy,
     splitNote, stale, staleShots, submittedCount, ttsNote,
-    unboundCount, unreadyDetail, unreadyNames, videoPending, view,
+    unboundCount, unreadyNames, videoPending, view,
   } = props;
 
   return (
@@ -90,14 +89,7 @@ moreActions={
 
       <StoryboardNotices
         shots={shots}
-        health={health}
-        healthBusy={healthBusy}
-        healthOpen={healthOpen}
-        setHealthOpen={setHealthOpen}
-        setGateNonce={setGateNonce}
         splitBusy={splitBusy}
-        healthSegments={healthSegments}
-        healthStateText={healthStateText}
         healthItems={healthItems}
         epBuild={epBuild}
         epBuildErr={epBuildErr}
@@ -113,9 +105,7 @@ moreActions={
         missingName={missingName}
         unboundCount={unboundCount}
         shotsNoCasting={shotsNoCasting}
-        unreadyDetail={unreadyDetail}
         unreadyNames={unreadyNames}
-        castMissing={castMissing}
         stale={stale}
         staleShots={staleShots}
         batch={batch}

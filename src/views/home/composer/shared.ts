@@ -49,25 +49,3 @@ export const MODES: { key: string; label: string; placeholder: string; epCount?:
   { key: "talk", label: "口播带货", placeholder: "写清主播人设与货品：先戳什么痛点，再给什么证据", epCount: 1 },
 ];
 
-/** 点菜器标签（PRD「无想法？点菜生成故事」）：不调模型，用标签拼出可编辑的梗概骨架 */
-export const PICK_HEROES = ["外卖员", "赘婿", "宗门弃徒", "退婚新娘", "殡仪馆化妆师", "退休刑警"];
-export const PICK_HOOKS = ["身份反转打脸", "极限时间压力", "系统降临", "记忆错位", "亲人失踪", "替身文学"];
-
-/** 三条不同结构的梗概骨架：开局冲突 / 强压迫 / 身份反差，各给一个，不做重复改写 */
-export function buildIdeas(genre: string, hero: string, hook: string) {
-  const g = genre || "都市";
-  return [
-    {
-      name: `${hero}·开局`,
-      text: `${g}短剧：${hero}在开场三十秒内撞上一件不该发生的事（${hook}），为了保住眼前这点东西硬着头皮往前走。第一集结尾必须让他露一手，但代价是暴露了身份。`,
-    },
-    {
-      name: `${hero}·强压迫`,
-      text: `${g}短剧：${hero}被人当众踩到最低点（${hook}），三分钟内完成第一次反转，让踩他的人当场失语。中段设一道他跨不过去的坎，靠一个不起眼的小物件翻盘。`,
-    },
-    {
-      name: `${hero}·身份反差`,
-      text: `${g}短剧：所有人以为${hero}是来打杂的，实际上他手里握着能改结局的东西（${hook}）。全片靠信息差撑张力，最后一分钟让真相当着所有人揭开。`,
-    },
-  ];
-}

@@ -60,8 +60,7 @@ export function ScriptToolbar({
         <div className="flex w-full flex-wrap items-center gap-2 rounded-md bg-emerald-950/25 px-3 py-2 text-micro leading-5 text-emerald-300">
           <span className="font-medium">剧本已定稿</span>
           <span className="text-emerald-400/90">
-            {epText} 的正文已定稿（{script.replace(/\s/g, "").length} 字），下游造型 / 分镜都按这版走。
-            改动请先解锁；解锁后下游的角色与场景、分镜会提示需要重做。
+            {epText}（{script.replace(/\s/g, "").length} 字）· 下游按这版走，改稿先解锁
           </span>
           <Button size="sm" className="ml-auto" disabled={busy === "save"} title="解锁后可以改正文（改完请重新定稿）" onClick={() => onSetLock(false)}>
             {busy === "save" ? <Loader2 size={12} className="animate-spin" /> : null}
@@ -94,9 +93,9 @@ export function ScriptToolbar({
           </Button>
         ))}
       </div>
-      {/* 定稿 · 解锁：写 status=locked 并记下这版正文；已锁时这里只显示状态，解锁在提示条里 */}
-      <div className="flex flex-wrap items-center gap-2">
-        {!locked ? (
+      {/* 定稿：写 status=locked 并记下这版正文；已锁时只显示上方提示条 */}
+      {!locked ? (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             disabled={busy === "save" || !lockable}
             title={lockable ? `把${epText}的正文定稿（记下这版，之后不会被生成覆盖）` : "正文还是空的：先写正文再定稿"}
@@ -105,26 +104,25 @@ export function ScriptToolbar({
             {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
             剧本定稿
           </Button>
-        ) : (
-          <Badge tone="ok">已定稿</Badge>
-        )}
-      </div>
+        </div>
+      ) : null}
       {/* 剧集管理 · 批量处理 · 历史版本：三块列表/重配置都收进抽屉，顶部只留入口 */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           onClick={onOpenEpMgr}
-          title={`打开剧集管理：新增/删除剧集、切集，顺带速览角色/道具/场景（全季共 ${totalEps} 集 · ${withScript} 集有正文 · ${lockedEps} 集已定稿）`}
+          title={`剧集管理：增删切集、速览角色/道具/场景（${totalEps} 集 · ${withScript} 有正文 · ${lockedEps} 定稿）；整季批量建集在「项目设定 → 分集规划」`}
         >
           <Layers size={14} />
           剧集管理
           {totalEps > 0 ? <span className="text-micro text-ink-500">{totalEps}</span> : null}
         </Button>
+        <span className="text-micro text-ink-500">整季批量建集：项目设定 → 分集规划</span>
         <Button onClick={onOpenPipe} title="打开批量处理抽屉：按集 / 按步骤批量跑设定、大纲、正文、分镜、生图">
           <Layers size={14} />
           批量处理
           {pipeRunning ? <Badge tone="accent">执行中</Badge> : null}
         </Button>
-        <Button onClick={onOpenHistory} title="查看并恢复到任一保存点：手动保存、定稿、AI 生成都会留档，恢复前会自动备份当前正文">
+        <Button onClick={onOpenHistory} title="查看与恢复历史版本（恢复前自动备份当前正文）">
           <History size={14} />
           历史版本
           {histTotal > 0 ? <span className="text-micro text-ink-500">{histTotal}</span> : null}

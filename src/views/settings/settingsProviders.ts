@@ -4,7 +4,7 @@ import { confirmAction, notify, toastSticky } from "../../components/ui";
 import { fmtSize } from "../../lib/utils";
 import { invalidateChannels } from "../../lib/channels";
 import { applyProxyPref, loadProxyPref, saveProxyPref, type ProxyPref } from "../../lib/netProxy";
-import { matchVendorKey, modelOptionsOf, parseModelsCache } from "../../lib/providerModels";
+import { checkedModelsOf, matchVendorKey, mergeModelChoices, modelOptionsOf, sameModelName } from "../../lib/providerModels";
 import {
   KINDS,
   ProbeState,
@@ -125,21 +125,27 @@ export function useSettingsProviders() {
   /** 某类模型的候选：内置预设 + 库里已有模型；传 p 时只显示该厂商勾选的模型 */
   function modelChoicesOf(pk: string, p?: ProviderConfig | null) {
     const k = (KINDS.find((x) => x.key === pk)?.key ?? "text") as ProviderKind;
-    const set = new Set<string>();
+    const builtin: string[] = [];
     for (const v of VENDORS) {
-      for (const m of v.models[k] ?? []) set.add(m);
+      for (const m of v.models[k] ?? []) builtin.push(m);
     }
+    const fromRows: string[] = [];
     for (const r of rows) {
-      if (String(r.kind ?? "") === pk && String(r.model ?? "").trim()) set.add(String(r.model));
+      if (String(r.kind ?? "") === pk && String(r.model ?? "").trim()) fromRows.push(String(r.model));
     }
-    const all = [...set];
+    const all = mergeModelChoices(builtin, fromRows);
     return p ? modelOptionsOf(p, k, all) : all;
   }
 
-  /** 卡片上直接改模型：不弹窗，失焦即存 */
+  /** 卡片上直接改模型：不弹窗，失焦即存；只接受该通道已勾选的模型 */
   async function quickSetModel(p: ProviderConfig, model: string) {
     const next = model.trim();
     if (next === String(p.model ?? "").trim()) return;
+    const checked = checkedModelsOf(p);
+    if (!next || !checked.some((m) => sameModelName(m, next))) {
+      toastSticky({ tone: "warn", text: `模型「${next}」还没勾选；请点「详情」先勾选，再设为当前模型` });
+      return;
+    }
     setSavedTip("");
     try {
       await api.saveProvider({ ...p, model: next });
@@ -213,6 +219,7 @@ export function useSettingsProviders() {
     patch: Partial<ProviderConfig>,
     plainKey?: string,
     autoTest = false,
+    silent = false,
   ) {
     setBusy(true);
     try {
@@ -225,7 +232,7 @@ export function useSettingsProviders() {
       invalidateChannels();
       await load();
       const name = String(saved?.name ?? p.name);
-      toastSticky({ tone: "ok", text: `已保存「${name}」的配置` });
+      if (!silent) toastSticky({ tone: "ok", text: `已保存「${name}」的配置` });
       if (autoTest && saved?.id) {
         await test({ ...p, ...saved } as ProviderConfig);
       }
@@ -328,13 +335,18 @@ export function useSettingsProviders() {
     void fetchModelsFor(p, plainKey, true);
   }
 
-  /** 勾选常用模型 + 标默认（写 models_json 与 model 字段） */
+  /** 勾选常用模型 + 标默认（写 models_json 与 model 字段）；当前默认必须在勾选里 */
   async function saveCheckedModels(p: ProviderConfig, checked: string[], defaultModel?: string) {
-    const next = [...new Set(checked.filter((x) => x.trim()))];
-    const patch: Partial<ProviderConfig> = { models_json: JSON.stringify(next) };
-    if (defaultModel !== undefined) patch.model = defaultModel;
-    else if (next.length > 0 && !next.includes(String(p.model ?? ""))) patch.model = next[0];
-    await saveVendor(p, patch);
+    const next = mergeModelChoices(checked);
+    const wanted = String(defaultModel ?? p.model ?? "").trim();
+    const inList = next.find((m) => sameModelName(m, wanted));
+    const fallback = inList ?? next[0] ?? "";
+    const patch: Partial<ProviderConfig> = {
+      models_json: JSON.stringify(next),
+      model: fallback,
+    };
+    const saved = await saveVendor(p, patch, undefined, false, true);
+    if (saved) setSavedTip(`「${String(saved.name ?? p.name)}」的模型勾选已保存，当前模型：${fallback || "未勾选"}`);
   }
 
   /** 静默抓官方 logo 的通用实现；失败不弹错不阻塞。每 key 每会话只试一次（logoTried 防护，失败不反复试）；

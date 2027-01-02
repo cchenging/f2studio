@@ -11,20 +11,14 @@
  * 定稿后提示「下一步：角色与场景」，用 f2-goto 跳 casting。
  */
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
 import { isLocked } from "../lib/episodeLock";
 import { readPrepStepRequest, type Step } from "../lib/writing/shared";
 import { useApp } from "../store";
-import { Button } from "../components/ui";
 import { EpisodeManageModal } from "./writing/sections/EpisodeManageModal";
 import { PrepSection } from "./writing/sections/PrepSection";
 import { ScriptSection } from "./writing/sections/ScriptSection";
 
 export { EpisodeManageModal };
-
-function gotoCasting() {
-  window.dispatchEvent(new CustomEvent("f2-goto", { detail: "casting" }));
-}
 
 export function WritingView({ initialTab }: { initialTab?: "setup" | "script" } = {}) {
   const { episodes } = useApp();
@@ -48,35 +42,16 @@ export function WritingView({ initialTab }: { initialTab?: "setup" | "script" } 
     setTab(episodes.some((e) => !isLocked(e)) ? "script" : "setup");
   }, [tabDecided, episodes]);
 
-  /** Tab B → 角色与场景的衔接提示：定稿即亮，可关 */
-  const [castingHint, setCastingHint] = useState(false);
-  const handleLockChange = (locked: boolean) => setCastingHint(locked);
-
   return (
     <div className="space-y-3">
-      {/* 页名与页内切换一律交给顶栏流程条（项目配置 / 剧本创作两格），这里不再写第二套 */}
-      <div className="flex flex-wrap items-center gap-2">
-        {castingHint ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-md bg-emerald-950/25 px-3 py-1 text-micro text-emerald-300">
-            <Check size={13} />
-            <span className="font-medium">本集剧本已定稿</span>
-            <span className="text-emerald-400/90">下一步：角色与场景</span>
-            <Button size="sm" variant="primary" title="带当前项目跳到角色与场景" onClick={gotoCasting}>
-              去角色与场景 <ArrowRight size={12} />
-            </Button>
-            <Button size="sm" variant="ghost" title="收起这条提示" onClick={() => setCastingHint(false)}>
-              知道了
-            </Button>
-          </div>
-        ) : null}
-      </div>
-
+      {/* 页名与页内切换一律交给顶栏流程条（项目配置 / 剧本创作两格），这里不再写第二套；
+          定稿去角色与场景的入口在 ScriptHeader，本层不再重复提示条 */}
       {/* 两个 tab 都保持挂载、用 hidden 切换：Tab B 里没保存的正文在换 tab 时不丢 */}
       <div className={tab === "setup" ? "" : "hidden"}>
         <PrepSection initialStep={prepStep} onGotoScript={() => setTab("script")} />
       </div>
       <div className={tab === "script" ? "" : "hidden"}>
-        <ScriptSection onGotoPrep={() => setTab("setup")} onLockChange={handleLockChange} />
+        <ScriptSection onGotoPrep={() => setTab("setup")} />
       </div>
     </div>
   );

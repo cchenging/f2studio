@@ -3,6 +3,7 @@
 use crate::db::{self, Db};
 use crate::dpapi;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::State;
@@ -49,6 +50,47 @@ pub fn providers_list(state: State<'_, Db>) -> Result<Vec<Value>, String> {
     Ok(clean_list(rows))
 }
 
+/// 保存前归一 models_json 与 model：
+/// - 勾选列表大小写不敏感去重（保留首次写法）；
+/// - 已勾选列表非空时，model 必须是其中一个（大小写不敏感匹配规范名），否则回落第一项，
+///   避免库里留下「当前模型未勾选」的脏数据，后续选路按勾选列表校验。
+fn normalize_models_fields(cfg: &mut Map<String, Value>) {
+    let Some(raw) = cfg.get("models_json").and_then(|v| v.as_str()).map(|s| s.to_string()) else {
+        return;
+    };
+    let mut seen = HashSet::new();
+    let mut list: Vec<String> = Vec::new();
+    if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) {
+        for x in arr {
+            let Some(s) = x.as_str() else { continue };
+            let s = s.trim();
+            if s.is_empty() {
+                continue;
+            }
+            let k = s.to_lowercase();
+            if seen.insert(k) {
+                list.push(s.to_string());
+            }
+        }
+    }
+    cfg.insert(
+        "models_json".into(),
+        Value::String(serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())),
+    );
+    if list.is_empty() {
+        return;
+    }
+    let current = cfg
+        .get("model")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let matched = list.iter().find(|m| m.eq_ignore_ascii_case(&current)).cloned();
+    let next_model = matched.unwrap_or_else(|| list[0].clone());
+    cfg.insert("model".into(), Value::String(next_model));
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn provider_upsert(state: State<'_, Db>, config: Value) -> Result<Value, String> {
     let mut cfg = config
@@ -76,6 +118,7 @@ pub fn provider_upsert(state: State<'_, Db>, config: Value) -> Result<Value, Str
     if let Some(k) = cfg.get("kind").and_then(|v| v.as_str()) {
         validate_kind(k)?;
     }
+    normalize_models_fields(&mut cfg);
 
     let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     let saved = db::upsert(&conn, "provider_config", &Value::Object(cfg))?;
@@ -85,8 +128,7 @@ pub fn provider_upsert(state: State<'_, Db>, config: Value) -> Result<Value, Str
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn provider_delete(state: State<'_, Db>, id: String) -> Result<bool, String> {
-    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
+pub fn provider_delete(state: State<'_, Db>, id: String) -> Result<bool, String> {    let conn = state.0.lock().map_err(|e| format!("数据库锁失败: {e}"))?;
     db::delete(&conn, "provider_config", &id)
 }
 
@@ -216,6 +258,7 @@ fn parse_models(v: &Value) -> Vec<Value> {
         Vec::new()
     };
     let mut out: Vec<Value> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for m in arr.into_iter().take(300) {
         let id = m
             .get("id")
@@ -225,7 +268,11 @@ fn parse_models(v: &Value) -> Vec<Value> {
             .map(|s| s.to_string())
             .or_else(|| m.as_str().map(|s| s.to_string()));
         let Some(id) = id else { continue };
-        if id.trim().is_empty() {
+        let id = id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        if !seen.insert(id.to_lowercase()) {
             continue;
         }
         let owner = m

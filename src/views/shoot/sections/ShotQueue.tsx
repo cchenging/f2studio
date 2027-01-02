@@ -41,7 +41,6 @@ type Props = Pick<ShootData,
   Pick<ShootActions, 
     "openAssets"
     | "probeVoice"
-    | "submitImage"
     | "submitVideo"
     | "submitVoice"
   > &
@@ -50,19 +49,16 @@ type Props = Pick<ShootData,
     | "shotCount"
     | "total"
     | "visibleShots"
-  > & {
-    /** PRD 7.5：单镜「出图」已收敛到分镜页，这里只做跳转兜底（不传则退回旧行为） */
-    onGotoImage?: () => void;
-  };
+  >;
 
 export function ShotQueue(p: Props) {
-  const { assetCount, avgSec, busy, focusId, focusRing, lineTab, now, onlyPending, runOfShot, setLineTab, setOnlyPending, shots, voiceHint, openAssets, probeVoice, submitImage, submitVideo, submitVoice, lineCount, shotCount, total, visibleShots, onGotoImage } = p;
+  const { assetCount, avgSec, busy, focusId, focusRing, lineTab, now, onlyPending, runOfShot, setLineTab, setOnlyPending, shots, voiceHint, openAssets, probeVoice, submitVideo, submitVoice, lineCount, shotCount, total, visibleShots } = p;
 
   return (
     shotCount === 0 ? (
         <EmptyState
           title="本集还没有镜头"
-          desc="分镜制作是出图 / 视频 / 配音的入口，但入口需要镜头：先到分镜页把正文拆成镜头，再回来提交任务。"
+          desc="先到分镜页拆镜，再回来提交视频 / 配音任务。"
           action={
             <Button size="sm" variant="primary" onClick={() => gotoWorkspace("storyboard")}>
               去分镜拆镜
@@ -100,6 +96,7 @@ export function ShotQueue(p: Props) {
                 );
               })}
             </div>
+            <span className="text-micro text-ink-500">出图主入口在分镜页</span>
             <label className="mb-1.5 ml-auto flex cursor-pointer items-center gap-1.5 text-micro text-ink-400">
               <input
                 type="checkbox"
@@ -155,7 +152,6 @@ export function ShotQueue(p: Props) {
               ) : null}
               {visibleShots.map((s) => {
                 const sid = String(s.id);
-                const imgBusy = busy.has(`image:${sid}`);
                 const vidBusy = busy.has(`video:${sid}`);
                 const ttsBusy = busy.has(`tts:${sid}`);
                 const draft = Number(s.image_draft ?? 0) === 1;
@@ -215,31 +211,7 @@ export function ShotQueue(p: Props) {
                       </Badge>
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      {/* 行内按钮：当前产线那个是主操作（primary），另两个降成 ghost。
-                          PRD 7.5：单镜「出图」改跳分镜页（出图主入口），本页不再直接调 imageGenerate；
-                          批量出图仍在工具栏（genAllImages），本轮保留。 */}
-                      <Button
-                        size="sm"
-                        variant={lineTab === "image" ? "primary" : "ghost"}
-                        className="gap-1"
-                        disabled={!isTauri()}
-                        title={
-                          !isTauri()
-                            ? "浏览器预览模式无法跳转分镜页，请在桌面版操作"
-                            : onGotoImage
-                              ? "去分镜页出图（出图主入口）：单镜出图统一在分镜页完成"
-                              : hasImg
-                                ? "重新出一版静帧（覆盖当前画面，旧图留在产物候选）"
-                                : "按提示词出一张静帧"
-                        }
-                        onClick={() => {
-                          if (onGotoImage) onGotoImage();
-                          else void submitImage(s);
-                        }}
-                      >
-                        {imgBusy ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />}
-                        {imgBusy ? "出图中" : "出图"}
-                      </Button>
+                      {/* 行内按钮：出图主入口在分镜页，本页只保留生视频 / 配音 */}
                       <Button
                         size="sm"
                         variant={lineTab === "video" ? "primary" : "ghost"}

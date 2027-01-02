@@ -9,7 +9,9 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, Modal, toast } from "../ui";
 import { api, isTauri, type Shot } from "../../lib/api";
+import { useSelectionTick } from "../../lib/modelSelector";
 import { VideoPlayer } from "./VideoPlayer";
+import { VideoCover } from "./VideoCover";
 import { cn } from "../../lib/utils";
 
 type RefFact = {
@@ -17,9 +19,14 @@ type RefFact = {
   channel: string;
   model: string;
   ref_supported: boolean;
+  deprecated?: boolean;
   limit: number;
   used: number;
-  refs: { path: string; kind: "cast" | "scene" | "prop"; label: string; order: number; used: boolean }[];
+  configured?: number;
+  frames_sent?: number;
+  refs_sent?: number;
+  note?: string;
+  refs: { path: string; kind: "cast" | "scene" | "prop"; label: string; order: number; used: boolean; sent?: boolean }[];
 };
 
 /** 视频预览（从 StoryboardView 外提）：播放镜头已生成的视频产物，可直接跳任务面板。 */
@@ -39,6 +46,7 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
   const list = (shots ?? []).filter((s) => String(s.video_path ?? "").trim() !== "");
   const curId = String(videoOpen?.shotId ?? "");
   const at = list.findIndex((s) => String(s.id) === curId);
+  const tick = useSelectionTick();
   const [fact, setFact] = useState<RefFact | null>(null);
   /** 影院模式：弹窗占满视口、播放器撑高，右侧事实栏收起（审片用） */
   const [cinema, setCinema] = useState(false);
@@ -62,7 +70,7 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
     return () => {
       alive = false;
     };
-  }, [curId]);
+  }, [curId, tick]);
 
   const go = (delta: number) => {
     if (list.length < 2 || at < 0) return;
@@ -93,7 +101,9 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoOpen?.shotId, at, list.length]);
 
-  const usedRefs = (fact?.refs ?? []).filter((r) => r.used);
+  const usedRefs = (fact?.refs ?? []).filter((r) => r.sent ?? r.used);
+  const refsSent = fact?.refs_sent ?? usedRefs.length;
+  const framesSent = fact?.frames_sent ?? Math.max(0, (fact?.used ?? 0) - refsSent);
 
   return (
     // 2026-12-28 用户拍板：播放界面一屏展示、不进滚动条；底部「关闭/任务」按钮撤掉
@@ -130,13 +140,8 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
                     )}
                     title={`切到第 ${String(s.index_no)} 镜`}
                   >
-                    {String(s.image_path ?? "").trim() ? (
-                      <img src={assetUrl(s.image_path)} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center bg-ink-850 text-micro text-ink-600">
-                        {String(s.index_no)} 镜
-                      </span>
-                    )}
+                    {/* 胶片条只列已生成视频的镜：封面取真实视频首帧，不用静帧冒充 */}
+                    <VideoCover videoPath={s.video_path} compact />
                     <span className="absolute inset-x-0 bottom-0 bg-ink-950/70 text-center text-micro text-ink-300">
                       {String(s.index_no)} 镜
                     </span>
@@ -232,9 +237,30 @@ export function VideoPreviewModal(props: VideoPreviewModalProps) {
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 text-micro">
-                  <span className="text-ink-500">参考张数</span>
-                  <span className="tabular-nums text-ink-200">{fact.used}</span>
+                  <span className="text-ink-500">资产参考图</span>
+                  <span className="tabular-nums text-ink-200">{refsSent} 张</span>
                 </div>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">首/尾帧</span>
+                  <span className="tabular-nums text-ink-200">{framesSent} 张</span>
+                </div>
+                <div className="flex justify-between gap-2 text-micro">
+                  <span className="text-ink-500">合计</span>
+                  <span className="tabular-nums text-ink-200">{fact.used} 张</span>
+                </div>
+                {fact.note ? (
+                  <div
+                    className={cn(
+                      "rounded border px-1.5 py-1 text-micro leading-4",
+                      fact.ref_supported && !fact.deprecated
+                        ? "border-ink-700 text-ink-400"
+                        : "border-amber-700/60 text-amber-300/90",
+                    )}
+                    data-f2-ref-cap-note="1"
+                  >
+                    {fact.note}
+                  </div>
+                ) : null}
 
                 {usedRefs.length > 0 ? (
                   <div className="mt-1 flex flex-col gap-1.5">

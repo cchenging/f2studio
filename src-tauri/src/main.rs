@@ -242,8 +242,15 @@ fn main() {
                 }
                 // 阶段技能包：优先打包目录 <resource_dir>/skills，缺失时回退源码目录
                 skills::init(Some(res_dir.join("skills")));
+                // 用户安装技能：写用户数据目录，绝不碰只读内置资源；目录不存在也不阻断启动
+                if let Ok(data_dir) = app.path().app_data_dir() {
+                    skills::init_user(Some(data_dir.join("skills")));
+                }
             } else {
                 skills::init(None);
+                if let Ok(data_dir) = app.path().app_data_dir() {
+                    skills::init_user(Some(data_dir.join("skills")));
+                }
             }
             Ok(())
         })
@@ -314,6 +321,10 @@ fn main() {
             llm::llm_dump_raw,
             skills::skill_list,
             skills::skill_preview,
+            skills::skill_user_list,
+            skills::skill_user_install,
+            skills::skill_user_update,
+            skills::skill_user_uninstall,
             media::ffmpeg_probe,
 
             media::net_proxy_set,

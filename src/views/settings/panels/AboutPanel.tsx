@@ -23,7 +23,7 @@ import { SaveState } from "../SaveState";
 import { EnvCheckCard } from "../../../components/env/EnvCheckCard";
 import type { SettingsApi } from "../useSettings";
 
-const GROUPS: PrefGroup[] = ["model", "skills", "ui"];
+const GROUPS: PrefGroup[] = ["model", "ui"];
 
 export function AboutPanel({ s }: { s: SettingsApi }) {
   const { info } = s;
@@ -209,7 +209,7 @@ export function AboutPanel({ s }: { s: SettingsApi }) {
           </span>
         </div>
 
-        {/* 四个重置动作成组排布：同一块底 + 发丝线，不逐条竖排 */}
+        {/* 三组重置动作成组排布：同一块底 + 发丝线，不逐条竖排 */}
         <div className="flex flex-wrap items-center gap-2 rounded-ctl border border-ink-800/70 bg-ink-950/30 p-2">
           {GROUPS.map((g) => (
             <DangerAction

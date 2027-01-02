@@ -6,8 +6,8 @@ import type { ProviderConfig, ProviderKind } from "../../lib/api";
 
 export const KINDS: { key: ProviderKind; label: string; hint: string; badge: string }[] = [
   { key: "text", label: "文本", hint: "写大纲、剧本、改提示词，就用这一类模型", badge: "文" },
-  { key: "image", label: "图像", hint: "按文字描述画镜头画面，暂时不吃参考图", badge: "图" },
-  { key: "video", label: "视频", hint: "把画面变成动态镜头，单段不超过 12 秒", badge: "视频" },
+  { key: "image", label: "图像", hint: "按文字描述画镜头画面；电信预置三款当前均为纯文生图（Subject/Inpaint 协议未接），非电信兼容通道才可能支持参考图/局部重绘", badge: "图" },
+  { key: "video", label: "视频", hint: "把参考图/首尾帧变成动态镜头；要一致性就选支持参考图的通道（如 Xing-Video2.0-Reference）", badge: "视频" },
   { key: "tts", label: "语音", hint: "给角色配音，请选可商用的音色服务", badge: "语音" },
 ];
 
@@ -31,7 +31,9 @@ export const VENDORS: Vendor[] = [
     models: {
       text: ["Xing4.1-Preview"],
       image: ["Xing-Image2.0", "Xing-Image2.0-Subject", "Xing-Image2.0-Inpaint"],
-      video: ["Xing-Video2.1"],
+      // 内置视频目录：厂商 /models 不返回时也靠这里补上（Reference 与 2.1 都可勾选）
+      // Reference：参考图≤6（Base64 reference_image）+ 首/尾帧；2.1：仅首/尾帧（公网 URL），不吃资产参考图
+      video: ["Xing-Video2.0-Reference", "Xing-Video2.1"],
       tts: ["yixiaoling"],
     },
   },

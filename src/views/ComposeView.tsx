@@ -54,10 +54,11 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
 
   return (
     <div className="space-y-3">
+      {/* 2027-01-01：空标题带并入统一工具带（pageBand 固定 44px），剧集说明保留 */}
       <SectionTitle
-        band
+        pageBand
         extra={
-          <span className="text-micro text-ink-500">
+          <span className="shrink-0 text-micro text-ink-500">
             {episode ? `第${Number(episode.index_no)}集 · ${String(episode.title ?? "")}` : "未选剧集"}（剧集级 · 只合成这一集）
           </span>
         }
@@ -109,7 +110,7 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
                   逐镜修改（可选）：字幕时间、镜头顺序、单镜画面和配音
                 </summary>
                 <p className="mt-1 text-micro leading-5 text-ink-500">
-                  只想快速出片可以先不管这里。需要精修某一镜时再展开；点击上方缩略图会自动打开并定位到对应镜头。
+                  精修某镜时再展开；点击上方缩略图会自动打开并定位到对应镜头。
                 </p>
                 <div className="mt-3 space-y-3">
                   {/* G-22：字幕逐句对轴 —— 复用 G-20 逐句时间码，微调起止时间并即时预览，保存后合成直接采用 */}
@@ -177,7 +178,7 @@ export function ComposeView({ focus }: { focus?: "audio" | "final" } = {}) {
               检查与数据（可选）：成片质量、费用、耗时、返工和导出审片清单
             </summary>
             <p className="mt-1 text-micro leading-5 text-ink-500">
-              这些是辅助检查和记录，不影响完成“生成成片”。先出片，发现问题再回来展开。
+              辅助检查，不影响出片；有问题再展开。
             </p>
             <div className="mt-3 space-y-3">
               {/* G-24：单集累计数据洞察（复用 cost.rs 与 job/shot 数据） */}

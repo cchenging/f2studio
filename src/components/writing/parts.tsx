@@ -3,8 +3,7 @@
  *
  * 从 src/views/WritingView.tsx 外提（P3 拆分，只搬不改）：纯展示，props 进 props 出。
  */
-import { ArrowRight, Check } from "lucide-react";
-import { Badge, Button } from "../ui";
+import { Check } from "lucide-react";
 
 import type { StylePreset } from "../../lib/writing/shared";
 import { styleThumb } from "../../lib/writing/shared";
@@ -95,43 +94,3 @@ export function Pick({ label, active, onClick, disabled }: { label: string; acti
     </button>
   );
 }
-
-/**
- * 每步底部的「下一步」：本步没完成时按钮灰掉并直接写出原因（不靠 tooltip 猜）。
- * 完成态统一走这里，保证三步的判定与文案只有一处。
- */
-export function NextStep({
-  done,
-  doneText,
-  todoText,
-  todoHint,
-  actionLabel,
-  onClick,
-  className,
-}: {
-  done: boolean;
-  doneText: string;
-  todoText: string;
-  todoHint?: string;
-  actionLabel: string;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    <div className={`flex flex-wrap items-center gap-2 rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2 ${className ?? ""}`}>
-      <Badge tone={done ? "ok" : "neutral"}>{done ? "本步已完成" : "本步未完成"}</Badge>
-      <span className="text-micro leading-5 text-ink-400">{done ? doneText : todoHint ?? todoText}</span>
-      <Button
-        size="sm"
-        variant={done ? "primary" : "outline"}
-        className="ml-auto"
-        disabled={!done}
-        title={done ? actionLabel : todoText}
-        onClick={onClick}
-      >
-        {actionLabel} <ArrowRight size={12} />
-      </Button>
-    </div>
-  );
-}
-

@@ -160,13 +160,13 @@ test("后端契约：配音执行链、分轨拼接、回写与日志留痕", ()
   assert.ok(read("src-tauri/src/task.rs").includes('g("emotion")'));
 });
 
-test("后端契约：角色音色带出 pitch/emotion、按角色解析、shot 列迁移到 48 列", () => {
+test("后端契约：角色音色带出 pitch/emotion、按角色解析、shot 列迁移到 49 列", () => {
   const v = read("src-tauri/src/voice.rs");
   for (const k of ["pub pitch: Option<f64>", "pub emotion: Option<String>", "pub character_id: Option<String>", "pub fn resolve_for_character", "pub fn expression_support_for", "\"expression\": expr.json()", "TtsOptions"]) {
     assert.ok(v.includes(k), `voice.rs 缺 ${k}`);
   }
   const d = read("src-tauri/src/db.rs");
-  assert.ok(d.includes("const SHOT_COLUMNS: [&str; 48]"));
+  assert.ok(d.includes("const SHOT_COLUMNS: [&str; 49]"));
   assert.ok(d.includes('"audio_tracks",'));
   assert.ok(d.includes("audio_tracks TEXT"));
 });
@@ -178,7 +178,8 @@ test("前端契约：API 客户端、类型、分轨展示与音色卡音高输�
   assert.ok(read("src/lib/api/model/llm.ts").includes("track_mixed?: boolean"));
   const row = read("src/components/storyboard/shotControls/sections/VoiceRow.tsx");
   for (const k of ["data-voice-track-panel", "data-voice-track", "data-voice-expression", "data-voice-track-audio", "data-voice-lip", "parseVoiceTracks", "trackTitle"]) assert.ok(row.includes(k));
-  assert.ok(read("src/views/casting/sections/VoiceCard.tsx").includes("data-voice-pitch"));
+  assert.ok(read("src/views/casting/sections/VoiceCard.tsx").includes("data-voice-pitch"), "§3.74 角色页音色卡恢复");
   assert.ok(read("src/views/casting/useCastingMiscActions.ts").includes("pitch: Number(voicePitch) || 0"));
+  assert.ok(read("src/views/casting/sections/CastDrawer.tsx").includes("<VoiceCard"), "音色卡平铺在角色抽屉右栏");
   assert.ok(read("src/views/storyboard/useStoryboardActions.ts").includes("voiceDoneText"));
 });

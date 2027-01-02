@@ -939,6 +939,16 @@ async fn replay_job(
                         g("size"),
                         g("provider_id"),
                         g("model_override"),
+                        // 角色页图片生成设置：重试沿用请求快照里的负向/质量/比例/参考图
+                        g("negative_prompt"),
+                        g("quality"),
+                        g("ratio"),
+                        // 请求快照里 ref_paths 是 JSON 数组；兼容存量 JSON 字符串快照
+                        match req.get("ref_paths") {
+                            Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
+                            Some(v) => Some(v.clone()),
+                            None => None,
+                        },
                     )
                     .await
                 }

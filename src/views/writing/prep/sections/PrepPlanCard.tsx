@@ -5,12 +5,11 @@ import { Loader2, Plus, Save, Sparkles } from "lucide-react";
 import { Button, Card, Field, Input, Textarea } from "../../../../components/ui";
 import { BlockedHint } from "../../../../components/BlockedHint";
 import { SubmitForecast } from "../../../../components/SubmitForecast";
-import { NextStep, Pick } from "../../../../components/writing/parts";
+import { Pick } from "../../../../components/writing/parts";
 import { EP_COUNT_PRESETS } from "../../../../lib/writing/shared";
 
 export function PrepPlanCard({
   episodeCount,
-  hasPlan,
   epCount,
   planDraft,
   planParsed,
@@ -26,10 +25,8 @@ export function PrepPlanCard({
   onApplyPlan,
   onEditRow,
   onAppendRow,
-  onGotoScript,
 }: {
   episodeCount: number;
-  hasPlan: boolean;
   epCount: string;
   planDraft: string;
   planParsed: {
@@ -48,7 +45,6 @@ export function PrepPlanCard({
   onApplyPlan: () => void;
   onEditRow: (idx: number, patch: Partial<{ title: string; plot: string; hook: string }>) => void;
   onAppendRow: () => void;
-  onGotoScript: () => void;
 }) {
   const hasEpisodes = episodeCount > 0;
   const hasDraft = planDraft.trim().length > 0 || planParsed.rows.length > 0 || planParsed.skipped.length > 0;
@@ -57,7 +53,7 @@ export function PrepPlanCard({
       <Card className="space-y-3 p-3">
         {hasEpisodes ? (
           <div className="rounded-md bg-ink-950/40 px-3 py-2 text-micro leading-5 text-ink-400">
-            已有 {episodeCount} 集。重新生成规划只会改下方草稿，不会自动覆盖或删除已有剧集；确认后再点「更新剧集」。
+            已有 {episodeCount} 集。重新生成规划只会改下方草稿，不会覆盖已有剧集；确认后点「更新剧集」。
           </div>
         ) : null}
         <div className="flex flex-wrap items-end gap-3">
@@ -101,9 +97,11 @@ export function PrepPlanCard({
           {hasDraft ? <span className="text-micro text-ink-500">{planFormatText}</span> : null}
         </div>
 
+        <p className="text-micro leading-5 text-ink-500">整季批量建集在这里；单集增删、切换去「剧本 → 分集管理」。</p>
+
         {hasEpisodes && !hasDraft ? (
           <p className="text-micro leading-5 text-ink-500">
-            当前没有待写入的新规划，已建好的 {episodeCount} 集不受影响。要调整分集时再点「重新生成分集规划」。
+            当前没有待写入的新规划，已建好的 {episodeCount} 集不受影响。要调整再点「重新生成分集规划」。
           </p>
         ) : null}
 
@@ -157,7 +155,7 @@ export function PrepPlanCard({
         ) : null}
 
         <details className="rounded-md bg-ink-950/30 px-2 py-1">
-          <summary className="cursor-pointer text-micro text-ink-400">规划原文（高级：直接改文本，改完自动重新解析）</summary>
+          <summary className="cursor-pointer text-micro text-ink-400">规划原文（高级）</summary>
           <div className="pt-1.5">
             <Textarea
               rows={10}
@@ -178,18 +176,6 @@ export function PrepPlanCard({
           </p>
         ) : null}
       </Card>
-      <NextStep
-        done={hasPlan}
-        doneText={`已建 ${episodeCount} 集，切到「剧本正文」逐集写大纲与正文。`}
-        todoText={
-          planParsed.rows.length
-            ? "规划还没落库：点上方「按规划建集」才算出分集。"
-            : "还没有分集规划：先生成或手写规划，再点「按规划建集」。"
-        }
-        todoHint="先写故事梗概 → 生成分集规划 → 核对每一集 → 按规划建立剧集"
-        actionLabel="下一步：剧本创作"
-        onClick={onGotoScript}
-      />
     </div>
   );
 }

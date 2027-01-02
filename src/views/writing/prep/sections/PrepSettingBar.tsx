@@ -1,5 +1,5 @@
 /**
- * 立项与设定页 · 全局设定块：题材调性 / 目标平台 / 一句话梗概（项目级输入）。
+ * 立项与设定页 · 全局设定块：题材调性 / 目标平台 / 一句话点子（项目级补充输入）。
  */
 import { Input, Textarea } from "../../../../components/ui";
 import { Pick } from "../../../../components/writing/parts";
@@ -26,9 +26,7 @@ export function PrepSettingBar({
 }) {
   return (
     <details className="rounded-md bg-white/3 p-3">
-      <summary className="cursor-pointer text-micro text-ink-400">
-        补充信息（可选）：题材调性、目标平台、一句话梗概
-      </summary>
+      <summary className="cursor-pointer text-micro text-ink-400">补充信息（可选）</summary>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="space-y-2">
           <h3 className="text-micro font-medium text-ink-400">题材调性</h3>
@@ -41,7 +39,7 @@ export function PrepSettingBar({
             className="mt-1 h-8 text-micro"
             value={genre}
             onChange={(e) => onGenreChange(e.target.value)}
-            placeholder="也可以自己填"
+            placeholder="自定义题材"
           />
         </div>
         <div className="space-y-2">
@@ -53,13 +51,13 @@ export function PrepSettingBar({
           </div>
         </div>
         <div className="space-y-2">
-          <h3 className="text-micro font-medium text-ink-400">一句话梗概</h3>
+          <h3 className="text-micro font-medium text-ink-400">一句话点子</h3>
           <Textarea
             rows={2}
             className="text-micro"
             value={brief}
             onChange={(e) => onBriefChange(e.target.value)}
-            placeholder="主角一句话干什么"
+            placeholder="主角 + 目标 + 阻力"
           />
         </div>
       </div>

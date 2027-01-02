@@ -13,7 +13,7 @@ export function useComposerPage(props: {
 }) {
   const state = useComposerState(props);
   const actions = useComposerActions(state, props.onCreated);
-  return { state, actions, aspectShort: state.advAspect.replace(/\s*(竖版|横版|方形)$/, "") };
+  return { state, actions };
 }
 
 export type ComposerPage = ReturnType<typeof useComposerPage>;

@@ -106,6 +106,7 @@ export function PrepBasicInfo({
               );
             })}
           </div>
+          <p className="text-micro leading-4 text-ink-500">生视频时按此比例提交，默认 9:16。</p>
         </section>
 
         <section className="space-y-2">
@@ -114,7 +115,7 @@ export function PrepBasicInfo({
         </section>
 
         <details className="rounded-md bg-ink-950/35 px-2 py-1.5">
-          <summary className="cursor-pointer text-micro text-ink-400">高级设置：模型策略与创作模式（不知道就保持默认）</summary>
+          <summary className="cursor-pointer text-micro text-ink-400">高级设置：模型策略与创作模式</summary>
           <div className="space-y-4 pt-3">
             <section className="space-y-2">
               <h3 className="text-micro font-medium text-ink-400">模型策略</h3>
@@ -123,7 +124,7 @@ export function PrepBasicInfo({
                 value={cfg.model_strategy}
                 onChange={(v) => onSaveCfg({ model_strategy: v })}
               />
-              <p className="text-micro leading-4 text-ink-500">决定自动制作时更看重质量还是速度；具体用哪个模型仍在「设置 → 模型配置」里管理。</p>
+              <p className="text-micro leading-4 text-ink-500">自动制作偏重质量或速度；具体模型在「设置 → 模型配置」里选。</p>
               {noProvider ? (
                 <p className="text-micro leading-4 text-ink-500">还没有可用的文字模型：到「设置」配置</p>
               ) : null}
@@ -136,7 +137,7 @@ export function PrepBasicInfo({
                 value={cfg.creation_mode}
                 onChange={(v) => onSaveCfg({ creation_mode: v })}
               />
-              <p className="text-micro leading-4 text-ink-500">决定每一步由系统自动处理，还是停下来等你确认。</p>
+              <p className="text-micro leading-4 text-ink-500">自动推进或逐步确认。</p>
             </section>
           </div>
         </details>

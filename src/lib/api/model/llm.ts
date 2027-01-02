@@ -13,6 +13,8 @@ export interface LlmResult {
   parsed?: SettingPayload;
   /** 仅 asset 阶段：一致性提示词 + 多视角提示词 */
   asset_sheet?: AssetSheet;
+  /** 仅 character_design 阶段：分段角色设计提示词 + 负向提示词 + 局部细节格 */
+  character_design?: { prompt?: string; negative_prompt?: string; detail_cells?: string[] };
   /** 仅 cast 阶段：角色卡（小传 + 形象提示词 + 各视角提示词 + 音色建议） */
   cast?: CastAuto;
   /** 仅 topic 阶段：后端切好的结构化方案数组 */
@@ -156,6 +158,14 @@ export interface AssetImageResult {
   prompt: string;
   provider: string;
   bytes: number;
+  /** 角色页图片生成设置：真实生效尺寸/质量/比例/参考图数与降级说明 */
+  size?: string;
+  quality?: string;
+  ratio?: string;
+  negative_prompt?: string;
+  ref_count?: number;
+  ref_limit?: number;
+  downgrade?: string[];
 }
 
 export interface ComposeResult {

@@ -333,15 +333,36 @@ export interface VideoDurationPlan {
   note: string;
 }
 
-/** `shot_video_refs` 返回（G-19 起带 frames 首/尾帧计划） */
+/** 视频通道的输入参考能力声明（与后端 media.rs VideoCaps 同口径） */
+export interface VideoCapsInfo {
+  reference_images: number;
+  first_frame: boolean;
+  last_frame: boolean;
+  reference_video: boolean;
+  ratio_9_16: boolean;
+  deprecated: boolean;
+}
+
+/** `shot_video_refs` 返回（G-19 起带 frames 首/尾帧计划；2027-01-01 起带真实送模型能力与 note） */
 export interface ShotVideoRefsResult {
   ok: boolean;
   mode: "reference_images" | "text_only";
+  /** 项目配置生效的视频画面比例（与 video_generate 实际请求体 ratio 同源） */
+  ratio?: string;
   channel: string;
   model: string;
   ref_supported: boolean;
+  deprecated?: boolean;
   limit: number;
+  /** 真正会送进模型的张数（参考图 + 首/尾帧），与 video_generate 的 reference_images 同口径 */
   used: number;
+  /** 已配置的可用参考张数（即使当前通道不支持也会列出，方便用户补通道） */
+  configured?: number;
+  frames_sent?: number;
+  refs_sent?: number;
+  /** 人话说明：本次送了什么 / 为什么没送参考 / 该换哪个通道 */
+  note?: string;
+  caps?: VideoCapsInfo | null;
   frames: VideoFramePlan | null;
-  refs: { path: string; kind: "cast" | "scene" | "prop"; label: string; order: number; used: boolean }[];
+  refs: { path: string; kind: "cast" | "scene" | "prop"; label: string; order: number; used: boolean; sent?: boolean }[];
 }

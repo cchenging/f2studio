@@ -76,6 +76,7 @@ test("保存状态位已接入主要编辑区", () => {
     "src/views/writing/script/useScriptGenerate.ts",
     "src/components/setting/useSettingPanel.ts",
     "src/views/casting/useCastingMiscActions.ts",
+    "src/views/casting/useCastingSheetActions.ts",
     "src/views/storyboard/shotPromptEdit.ts",
   ];
   for (const f of files) {
@@ -87,6 +88,7 @@ test("保存状态位已接入主要编辑区", () => {
     "src/components/setting/SettingToolbar.tsx",
     "src/components/setting/SettingPresets.tsx",
     "src/views/casting/sections/detail/BioCard.tsx",
+    "src/views/casting/sections/detail/PromptCard.tsx",
     "src/components/storyboard/ShotEditModal.tsx",
   ];
   for (const f of ui) {

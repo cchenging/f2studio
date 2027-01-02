@@ -30,7 +30,6 @@ export function ScriptBodyCard({
             return <span className={tone}>≈ {sec} 秒{tone === "text-amber-400" ? "（偏长）" : sec < 25 ? "（偏短）" : ""}</span>;
           })()}
         </span>
-        {locked ? <Badge tone="ok">已定稿</Badge> : null}
         <div className="ml-auto flex overflow-hidden rounded bg-ink-850">
           <button
             type="button"

@@ -92,7 +92,7 @@ export function ScriptHistoryModal({
           <Loader2 size={14} className="animate-spin" /> 正在读取版本…
         </div>
       ) : histItems.length === 0 ? (
-        <EmptyState title="暂无历史记录" desc="保存一次、定稿一次，或让 AI 生成一次正文，这里就会留下可回退的版本。" />
+        <EmptyState title="暂无历史记录" desc="保存、定稿或 AI 生成后会自动留档。" />
       ) : (
         <div className="space-y-2">
           {histItems.map((v) => {

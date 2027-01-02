@@ -60,23 +60,6 @@ export const base = {
     return res.text();
   },
 
-  /**
-   * 外部公开页面直取（返回 HTML 原文）。
-   *
-   * 与 httpGetText 的区别：走 Rust 侧 `http_get_text`，Accept 按浏览器文档流协商、
-   * 不带别站 Referer，适合抓服务端渲染的榜单页再交给前端正则解析。
-   */
-  async httpGetHtml(url: string): Promise<string> {
-    if (TAURI) return invoke<string>("http_get_text", { url });
-    const res = await fetch(url, {
-      headers: {
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.7",
-      },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.text();
-  },
-
   list<T extends Row>(table: string, parentKey?: string, parentId?: string) {
     return invoke<T[]>("db_list", { table, parent_key: parentKey, parent_id: parentId });
   },

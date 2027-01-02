@@ -1,10 +1,11 @@
 /** ShotGrid：故事板网格（方案 A 第二视图）。160px 最小列宽自动填充、9:16 单元、徽章左上、镜号右上、缺图虚线槽、生成中底部 2px 进度条；点任意位置开 480 抽屉 */
-import { ImageIcon, Video } from "lucide-react";
-import { assetUrl, type Shot } from "../../lib/api";
+import { Video } from "lucide-react";
+import type { Shot } from "../../lib/api";
 import { Badge } from "../ui";
 import { cn } from "../../lib/utils";
 import { ReasonChip } from "../health/UnavailableReason";
 import type { Badge as QcBadge } from "./shotView";
+import { VideoCover } from "./VideoCover";
 
 const TONE: Record<QcBadge["tone"], "neutral" | "warn" | "ok"> = {
   neutral: "neutral",
@@ -64,21 +65,8 @@ export function ShotGrid({ shots, focusId = "", busyIds, badgesOf, badges, onOpe
               }
             }}
           >
-            {hasVideo ? (
-              <video className="h-full w-full object-cover" src={assetUrl(s.video_path)} preload="metadata" muted />
-            ) : hasImage ? (
-              <img
-                className="h-full w-full object-cover"
-                src={assetUrl(s.image_path)}
-                alt={`第${i + 1}镜`}
-                loading="lazy"
-              />
-            ) : (
-              <span className="flex h-full w-full flex-col items-center justify-center gap-1 border border-dashed border-ink-800 text-ink-600">
-                <ImageIcon size={16} />
-                <span className="font-mono text-title tabular-nums">{shotNo(i)}</span>
-              </span>
-            )}
+            {/* 视频封面槽：有视频取真实首帧，无视频统一「未生成视频」，不拿静帧顶替 */}
+            <VideoCover videoPath={s.video_path} compact />
 
             {/* 左上徽章（最多 2）：带状态码的可点开统一「不可用原因」解释面板 */}
             {(hasImage || hasVideo) && list.length > 0 ? (

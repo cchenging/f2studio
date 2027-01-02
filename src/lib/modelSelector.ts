@@ -20,14 +20,34 @@ function checkedModelsOf(raw?: string | null): string[] {
   try {
     const v = JSON.parse(String(raw ?? ""));
     if (!Array.isArray(v)) return [];
-    return [
-      ...new Set(
-        v.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()),
-      ),
-    ];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const x of v) {
+      if (typeof x !== "string") continue;
+      const s = x.trim();
+      if (!s) continue;
+      const k = s.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(s);
+    }
+    return out;
   } catch {
     return [];
   }
+}
+
+function sameModel(a?: string | null, b?: string | null): boolean {
+  const x = String(a ?? "").trim().toLowerCase();
+  return x !== "" && x === String(b ?? "").trim().toLowerCase();
+}
+
+/** 行 model 不在勾选里时，应回落到第一个勾选模型（作为 override 保证实际调用也用勾选项） */
+function defaultCheckedOverrideOf(p: ProviderConfig): string {
+  const checked = checkedModelsOf(p.models_json);
+  if (checked.length === 0) return "";
+  const def = String(p.model ?? "").trim();
+  return checked.some((m) => sameModel(m, def)) ? "" : checked[0];
 }
 
 const SEL_PREFIX = "f2studio.model.sel";
@@ -117,13 +137,17 @@ export function setSelectedProviderId(projectId: string, kind: ProviderKind, pro
   setSelection(projectId, kind, providerId, "");
 }
 
-/** 模型是否属于该通道可选范围：空=默认；等于通道行 model 或在 models_json 勾选列表里 */
+/** 模型是否属于该通道可选范围：空=默认；必须等于通道行 model 或在 models_json 勾选列表里（大小写不敏感） */
 export function modelValidForChannel(p: ProviderConfig, model: string): boolean {
   const m = String(model ?? "").trim();
   if (!m) return true;
   const def = String(p.model ?? "").trim();
-  if (def && m === def) return true;
-  return checkedModelsOf(p.models_json).includes(m);
+  const checked = checkedModelsOf(p.models_json);
+  if (checked.length > 0) {
+    // 已勾选列表优先：即使行 model 没勾选，也不能路由到它
+    return checked.some((x) => sameModel(x, m));
+  }
+  return sameModel(def, m);
 }
 
 /** 记忆模型仍可用才生效，否则回落通道默认（返回空串） */
@@ -165,9 +189,11 @@ export function resolveSelection(
   if (e) {
     // 显式通道：通道本身原样透传；模型只在「与记忆通道一致且在快照里有效」时才带上
     let model = sel.providerId === e ? sel.model : "";
-    if (model && channelSnapshot) {
+    if (channelSnapshot) {
       const hit = channelSnapshot.find((p) => p.id === e);
-      if (!hit || !modelValidForChannel(hit, model)) model = "";
+      if (model && (!hit || !modelValidForChannel(hit, model))) model = "";
+      // 行 model 未在勾选里（历史脏数据）→ 用第一个勾选项覆盖，禁止路由到未勾选模型
+      if (!model && hit && Number(hit.enabled ?? 0) !== 0) model = defaultCheckedOverrideOf(hit);
     }
     const out: { providerId?: string; model?: string } = { providerId: e };
     if (model) out.model = model;
@@ -184,6 +210,7 @@ export function resolveSelection(
       return {};
     }
     if (model && !modelValidForChannel(hit, model)) model = "";
+    if (!model) model = defaultCheckedOverrideOf(hit);
   }
   const out: { providerId?: string; model?: string } = { providerId };
   if (model) out.model = model;

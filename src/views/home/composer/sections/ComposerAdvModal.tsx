@@ -1,27 +1,21 @@
 /**
- * 首页输入条 · 高级选项弹窗：名称 / 画幅（画幅暂无库字段，写进剧本方向备注）。
+ * 首页输入条 · 高级选项弹窗：只保留真实落库的「项目名称」。
  */
 import { Modal } from "../../../../components/ui";
-import { cn } from "../../../../lib/utils";
-import { ASPECTS } from "../../mockHome";
 
 export function ComposerAdvModal({
   open,
   busy,
   advName,
-  advAspect,
   onClose,
   onName,
-  onAspect,
   onCreate,
 }: {
   open: boolean;
   busy: boolean;
   advName: string;
-  advAspect: string;
   onClose: () => void;
   onName: (v: string) => void;
-  onAspect: (v: string) => void;
   onCreate: () => void;
 }) {
   return (
@@ -49,36 +43,15 @@ export function ComposerAdvModal({
         </>
       }
     >
-      <div className="space-y-3">
-        <label className="block space-y-1.5">
-          <span className="block text-note font-medium text-ink-300">项目名称</span>
-          <input
-            value={advName}
-            onChange={(e) => onName(e.target.value)}
-            placeholder="留空则自动取名"
-            className="f2-focus h-9 w-full rounded-md bg-white/5 px-2.5 text-ink-100 outline-none placeholder:text-ink-500"
-          />
-        </label>
-        <div className="space-y-1.5">
-          <span className="block text-note font-medium text-ink-300">画幅</span>
-          <div className="flex flex-wrap gap-1.5">
-            {ASPECTS.map((a) => (
-              <button
-                key={a}
-                type="button"
-                onClick={() => onAspect(a)}
-                className={cn(
-                  "f2-focus inline-flex h-7 items-center rounded-md px-2.5 text-note transition-colors",
-                  advAspect === a ? "bg-white/12 font-medium text-ink-100" : "bg-white/5 text-ink-300 hover:text-ink-100",
-                )}
-              >
-                {a}
-              </button>
-            ))}
-          </div>
-          <p className="text-note text-ink-600">画幅暂无独立库字段，作为备注写进剧本方向。</p>
-        </div>
-      </div>
+      <label className="block space-y-1.5">
+        <span className="block text-note font-medium text-ink-300">项目名称</span>
+        <input
+          value={advName}
+          onChange={(e) => onName(e.target.value)}
+          placeholder="留空则自动取名"
+          className="f2-focus h-9 w-full rounded-md bg-white/5 px-2.5 text-ink-100 outline-none placeholder:text-ink-500"
+        />
+      </label>
     </Modal>
   );
 }

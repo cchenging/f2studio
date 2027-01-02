@@ -4,7 +4,7 @@
 import { ArrowRight } from "lucide-react";
 import { Modal } from "../../../../components/ui";
 import { StyleCard } from "../../../../components/writing/parts";
-import { STYLE_CATEGORIES, STYLE_LIBRARY, styleThumb, type ProjectConfig, type StylePreset } from "../../../../lib/writing/shared";
+import { STYLE_CATEGORIES, STYLE_LIBRARY, type ProjectConfig, type StylePreset } from "../../../../lib/writing/shared";
 
 export function PrepStyleLibrary({
   cfg,
@@ -31,41 +31,12 @@ export function PrepStyleLibrary({
         <div className="f2-panel-head flex h-10 shrink-0 items-center gap-2 px-3">
           <span className="shrink-0 text-body font-semibold text-ink-100">我的风格库</span>
         </div>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-          <div className="space-y-2">
-            <h4 className="text-micro font-semibold text-ink-300">我的风格库</h4>
-            <div className="grid grid-cols-7 gap-2">
-              {currentStyle ? (
-                <div
-                  className="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-ember-500/15 ring-0"
-                  style={{ background: currentStyle.from }}
-                  title={currentStyle.name}
-                >
-                  {styleThumb(currentStyle.key) ? (
-                    <img
-                      src={styleThumb(currentStyle.key)}
-                      alt={currentStyle.name}
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  ) : null}
-                  <span className="absolute left-1 top-1 rounded bg-ember-500 px-1 text-micro leading-4 text-ink-950">
-                    当前风格
-                  </span>
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-1 pt-3 text-micro leading-4 text-ink-100">
-                    {currentStyle.name}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex aspect-[3/4] w-full items-center justify-center rounded-md text-center text-micro leading-4 text-ink-500 bg-ink-850">
-                  未选择
-                </div>
-              )}
-            </div>
-          </div>
-
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="text-micro font-semibold text-ink-300">视觉画风（选一张定全局画风）</h4>
+              <h4 className="text-micro font-semibold text-ink-300">
+                视觉画风{currentStyle ? ` · 当前：${currentStyle.name}` : " · 未选择"}
+              </h4>
               <button
                 type="button"
                 onClick={() => onStyleMoreOpen(true)}
@@ -74,7 +45,7 @@ export function PrepStyleLibrary({
                 更多 <ArrowRight size={12} />
               </button>
             </div>
-            {/* PRD 页面 2「中部视觉画风大图卡片墙」：6 张带预览的大卡平铺，选中高亮 */}
+            {/* 视觉画风卡片墙：带预览的大卡平铺，选中高亮 */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               {STYLE_LIBRARY.slice(0, 6).map((s) => (
                 <StyleCard

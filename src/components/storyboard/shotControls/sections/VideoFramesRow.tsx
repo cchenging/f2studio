@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ImagePlus, RotateCcw } from "lucide-react";
 import type { Shot, VideoFrameOption, VideoFramePick, VideoFramePlan } from "../../../../lib/api";
 import { api, assetUrl } from "../../../../lib/api";
+import { useSelectionTick } from "../../../../lib/modelSelector";
 import { pickImageFile } from "../../../../lib/pickFile";
 import { framePlanHint, frameTileTitle, groupFrameOptions } from "../../../../lib/videoFrames";
 import { Button, Modal, toast } from "../../../ui";
@@ -82,6 +83,7 @@ export function VideoFramesRow({
   onPatch: (patch: Partial<Shot>) => void;
 }) {
   const [plan, setPlan] = useState<VideoFramePlan | null>(null);
+  const tick = useSelectionTick();
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [picking, setPicking] = useState<"first" | "last" | null>(null);
@@ -108,7 +110,7 @@ export function VideoFramesRow({
     return () => {
       alive = false;
     };
-  }, [shot.id, shot.image_path, shot.video_drive, shot.reference_video, shot.video_first_frame, shot.video_last_frame, reloadKey]);
+  }, [shot.id, shot.image_path, shot.video_drive, shot.reference_video, shot.video_first_frame, shot.video_last_frame, reloadKey, tick]);
 
   const openPicker = async (which: "first" | "last") => {
     setPicking(which);

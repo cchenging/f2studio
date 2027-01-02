@@ -26,7 +26,6 @@ export function useScriptActions({
   data,
   reloadEpisodes,
   reloadProjects,
-  onLockChange,
 }: {
   project: Project | null;
   episode: Episode | null;
@@ -36,7 +35,6 @@ export function useScriptActions({
   data: ScriptData;
   reloadEpisodes: (projectId: string) => Promise<void> | void;
   reloadProjects: () => Promise<void> | void;
-  onLockChange?: (locked: boolean) => void;
 }) {
   const base: ScriptActionBase = {
     project,
@@ -47,7 +45,6 @@ export function useScriptActions({
     data,
     reloadEpisodes,
     reloadProjects,
-    onLockChange,
   };
   const {
     script,

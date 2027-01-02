@@ -1,56 +1,133 @@
 /**
- * 技能包页 · 动作层：复制全文 / 复制目录 / 复制单文件路径 / 打开目录。
+ * 技能中心 · 动作层：启禁 / 编辑元数据 / 安装卸载。
+ * 内置启禁走 skillPrefs 同一口径（真实影响 skill_off）；用户技能走后端用户数据目录命令。
+ * 按「不展示技能实际内容」口径，不提供全文读取/复制全文/复制路径/打开目录。
  */
-import { api, isTauri } from "../../lib/api";
-import { joinPath } from "./shared";
-import type { SkillsState } from "./useSkillsState";
+import { api } from "../../lib/api";
+import {
+  toggleSkill,
+  updateSkillMeta,
+  type InstallInput,
+  type SkillMeta,
+} from "../../lib/skills/skillCenter";
+import type { SkillFilters, SkillsState } from "./useSkillsState";
 
 export function useSkillsActions(state: SkillsState) {
-  const { list, active, preview, setCopied, pathCopied, setPathCopied, setErr } = state;
+  const { setErr, bumpMeta, setUserSkills, setModal, setActiveId, setFilters } = state;
 
-  async function copyText() {
-    if (!preview?.text) return;
+  function openDetail(id: string) {
+    setActiveId(id);
+    setModal("detail");
+  }
+
+  function openEdit(id: string) {
+    setActiveId(id);
+    setModal("edit");
+  }
+
+  function openInstall() {
+    setModal("install");
+  }
+
+  function closeModal() {
+    setModal(null);
+  }
+
+  async function toggle(id: string, enabled: boolean) {
+    if (id.startsWith("builtin:")) {
+      if (!toggleSkill(id, enabled)) setErr("无法切换该技能状态（系统阶段不可禁用或本地存储不可用）");
+      else bumpMeta();
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(preview.text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setErr("复制失败，可手动全选文本框内容");
+      const r = await api.skillUserUpdate({ id, enabled });
+      if (!r.ok) setErr(r.error ?? "启用状态保存失败");
+      else if (r.items) setUserSkills(r.items);
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
     }
   }
 
-  /** 复制技能包目录（路径是次级信息，但必须能一键复制去改 md） */
-  async function copyDir() {
-    if (!list?.dir) return;
+  async function saveMeta(
+    id: string,
+    patch: Partial<Pick<SkillMeta, "name" | "intro" | "roles" | "promptCategory" | "author" | "origin" | "icon" | "enabled">>,
+  ) {
+    if (id.startsWith("builtin:")) {
+      const r = updateSkillMeta(id, patch);
+      if (!r) setErr("本地存储不可用，技能信息未保存");
+      else {
+        bumpMeta();
+        setModal(null);
+      }
+      return !!r;
+    }
     try {
-      await navigator.clipboard.writeText(list.dir);
-      setPathCopied(true);
-      setTimeout(() => setPathCopied(false), 1600);
-    } catch {
-      setErr("复制目录失败，可手动选中路径复制");
+      const r = await api.skillUserUpdate({
+        id,
+        name: patch.name,
+        intro: patch.intro,
+        roles: patch.roles,
+        prompt_category: patch.promptCategory,
+        author: patch.author,
+        origin: patch.origin,
+        icon: patch.icon,
+        enabled: patch.enabled,
+      });
+      if (!r.ok) {
+        setErr(r.error ?? "技能信息保存失败");
+        return false;
+      }
+      if (r.items) setUserSkills(r.items);
+      setModal(null);
+      return true;
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+      return false;
     }
   }
 
-  /** 复制当前阶段 md 的完整绝对路径 */
-  function copyStagePath() {
-    const p = active ? joinPath(list?.dir ?? "", active.file) : "";
-    if (!p) return;
-    void navigator.clipboard.writeText(p).then(
-      () => {
-        setPathCopied(true);
-        setTimeout(() => setPathCopied(false), 1600);
-      },
-      () => setErr("复制路径失败，可手动选中复制"),
-    );
+  async function install(input: InstallInput) {
+    try {
+      const r = await api.skillUserInstall({
+        name: input.name,
+        intro: input.intro,
+        roles: input.roles,
+        prompt_category: input.promptCategory,
+        author: input.author,
+        origin: input.origin,
+        icon: input.icon,
+        content: input.content,
+        file: input.file,
+      });
+      if (!r.ok) return { ok: false, warn: r.error ?? "安装失败" };
+      if (r.items) setUserSkills(r.items);
+      else bumpMeta();
+      return { ok: true, updated: r.updated };
+    } catch (e) {
+      return { ok: false, warn: String((e as Error)?.message ?? e) };
+    }
   }
 
-  function openDir() {
-    if (!list?.dir) return;
-    void api.openDirectory(list.dir).catch(() => undefined);
+  async function uninstall(id: string) {
+    try {
+      const r = await api.skillUserUninstall(id);
+      if (!r.ok) setErr(r.error ?? "卸载失败（内置技能不能卸载）");
+      else {
+        if (r.items) setUserSkills(r.items);
+        else bumpMeta();
+        setModal(null);
+      }
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
   }
 
-  /** 桌面版才给「打开目录」，浏览器预览下不给假按钮 */
-  const canOpenDir = isTauri() && !!list?.dir;
+  function patchFilters(patch: Partial<SkillFilters>) {
+    setFilters((cur) => ({ ...cur, ...patch }));
+  }
 
-  return { copyText, copyDir, copyStagePath, openDir, canOpenDir, pathCopied, copied: state.copied };
+  return {
+    openDetail, openEdit, openInstall, closeModal,
+    toggle, saveMeta, install, uninstall, patchFilters,
+  };
 }

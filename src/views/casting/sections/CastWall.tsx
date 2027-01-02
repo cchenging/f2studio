@@ -37,6 +37,7 @@ type CastWallProps = Pick<CastingPage,
   | "onstageIds"
   | "openDrawer"
   | "openPick"
+  | "openId"
   | "project"
   | "rows"
   | "setChip"
@@ -48,7 +49,7 @@ type CastWallProps = Pick<CastingPage,
 export function CastWall(p: CastWallProps) {
   const { anchorBusy, anchorProg, castingBusy, castingProg, chip, createChar, episode, fillAnchors, syncFromScript,
     filtered, gate, genAllCasting, gotoStoryboard, hasScript, keyword, mode, nocastN, onstageIds,
-    openDrawer, openPick, project, rows, setChip, setKeyword, setMode, setSettingOpen, settingOpen,
+    openDrawer, openId, openPick, project, rows, setChip, setKeyword, setMode, setSettingOpen, settingOpen,
   } = p;
   return (
     <>
@@ -124,16 +125,16 @@ export function CastWall(p: CastWallProps) {
               variant="ghost"
               size="sm"
               className="h-8 shrink-0 px-2 text-micro"
-              title="世界观 / 人物 / 道具 / 场景：一次生成并入库，入库后角色直接进卡墙"
+              title="生成世界观 / 人物 / 道具 / 场景并入库"
               onClick={() => setSettingOpen(true)}
             >
-              项目设定
+              世界观设定
             </Button>
           </>
         }
       />
 
-      <Modal open={settingOpen} onClose={() => setSettingOpen(false)} title="项目设定 · 世界观 / 人物 / 道具 / 场景" size="xl">
+      <Modal open={settingOpen} onClose={() => setSettingOpen(false)} title="世界观 / 人物 / 道具 / 场景" size="xl">
         <SettingPanel />
       </Modal>
 
@@ -191,7 +192,7 @@ export function CastWall(p: CastWallProps) {
         ) : mode === "wall" ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,196px),1fr))] gap-3">
             {filtered.map((r) => (
-              <CastCard key={String(r.id)} r={r} onstage={onstageIds.has(String(r.id))} onOpen={openDrawer} />
+              <CastCard key={String(r.id)} r={r} onstage={onstageIds.has(String(r.id))} selected={String(r.id) === openId} onOpen={openDrawer} />
             ))}
             <button
               type="button"
@@ -205,7 +206,7 @@ export function CastWall(p: CastWallProps) {
         ) : (
           <div className="space-y-0.5">
             {filtered.map((r) => (
-              <CastListRow key={String(r.id)} r={r} onstage={onstageIds.has(String(r.id))} onOpen={openDrawer} />
+              <CastListRow key={String(r.id)} r={r} onstage={onstageIds.has(String(r.id))} selected={String(r.id) === openId} onOpen={openDrawer} />
             ))}
           </div>
         )}
